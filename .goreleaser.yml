@@ -50,3 +50,25 @@ changelog:
     exclude:
       - "^docs:"
       - "^test:"
+
+# Publishes Casks/tickbox.rb to github.com/fadyelgendy/homebrew-tap, so users
+# can `brew install fadyelgendy/tap/tickbox`. HOMEBREW_TAP_TOKEN must be a
+# token with write access to that repository (GITHUB_TOKEN can't push there).
+homebrew_casks:
+  - name: tickbox
+    repository:
+      owner: fadyelgendy
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    homepage: https://github.com/fadyelgendy/tickbox
+    description: Keyboard-driven terminal task manager
+    license: MIT
+    commit_msg_template: "tickbox {{ .Tag }}"
+    hooks:
+      post:
+        # The binary isn't notarized; drop the quarantine flag so macOS
+        # Gatekeeper doesn't refuse to run it.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/tickbox"]
+          end
