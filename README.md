@@ -1,0 +1,167 @@
+# tickbox
+
+`tickbox` is a keyboard-driven terminal task manager built with Go, Bubble Tea v2,
+Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
+`modernc.org/sqlite` driver, so the installed program has no C dependency.
+
+![tickbox main view](docs/screenshot.png)
+
+## Features
+
+- Projects, tasks, colored tags, priorities, notes, and subtasks
+- All / Today / Upcoming / Done views with live counts
+- Sidebar project filtering and tag filtering
+- Natural-language due dates (`today 9am`, `fri 15:00`, `in 3d`, `dec 20`)
+- Fuzzy search over titles, notes, and tags
+- Toggle, delete confirmation, priority cycling, project movement, and in-memory undo
+- Toast notifications, help overlay, and responsive panes
+- Embedded SQLite migrations with WAL and foreign keys enabled
+- `NO_COLOR` support and graceful fallback for limited-color terminals
+
+## Install
+
+**Prebuilt binary (Linux, macOS, Windows):** download the archive for your
+platform from the [latest release](https://github.com/fadyelgendy/tickbox/releases/latest),
+unpack it, and put `tickbox` somewhere on your `PATH`:
+
+```sh
+# Example: Linux x86_64
+curl -LO https://github.com/fadyelgendy/tickbox/releases/latest/download/tickbox_Linux_x86_64.tar.gz
+tar -xzf tickbox_Linux_x86_64.tar.gz tickbox
+sudo install tickbox /usr/local/bin/
+```
+
+**With Go** (1.27 or newer):
+
+```sh
+go install github.com/fadyelgendy/tickbox/cmd/tickbox@latest
+```
+
+For local development:
+
+```sh
+make build
+./tickbox --seed
+```
+
+`--seed` only inserts sample tasks when the selected database is empty.
+
+## Usage
+
+```sh
+tickbox                 # use the platform default data location
+tickbox --seed          # seed an empty database with sample tasks
+tickbox --db ~/tasks.db # use a custom SQLite database
+tickbox --version
+```
+
+The default database is:
+
+- Linux / macOS: `$XDG_DATA_HOME/tickbox/tickbox.db`
+  (fallback: `~/.local/share/tickbox/tickbox.db`)
+- Windows: `%APPDATA%\tickbox\tickbox.db`
+
+## Keyboard shortcuts
+
+### Navigation and views
+
+| Key | Action |
+| --- | --- |
+| `↑` / `k` | Move up |
+| `↓` / `j` | Move down |
+| `g` / `G` | Jump to top / bottom |
+| `tab` | Move to next pane |
+| `shift+tab` | Move to previous pane |
+| `1` / `2` / `3` / `4` | All / Today / Upcoming / Done |
+| `enter` | Focus details; pin/unpin them on narrow terminals |
+| `?` | Toggle help |
+| `q` / `ctrl+c` | Quit |
+
+### Tasks
+
+| Key | Action |
+| --- | --- |
+| `a` | Add task |
+| `e` | Edit selected task |
+| `x` / `space` | Toggle done |
+| `d` | Delete with confirmation |
+| `p` | Cycle priority |
+| `m` | Move to project: type to filter, `↑`/`↓` to choose, `enter` to move |
+| `u` | Undo last toggle, delete, priority, or move |
+| `enter` | Save form (`ctrl+s` also works) |
+| `esc` | Cancel form / confirmation |
+| `tab` / `shift+tab` | Next / previous form field |
+| `←` / `→` | Cycle project or priority |
+| `enter` on Due | Open the calendar (type dates like `fri 3pm` directly, too) |
+
+In the calendar: arrow keys (or `h`/`j`/`k`/`l`) move by day and week, `[` / `]`
+change month, `tab` moves to the hour and minute (`↑`/`↓` adjust, minutes in
+5-minute steps), `t` jumps to today, `enter` sets the date, `backspace` clears it,
+and `esc` goes back to the form without changes.
+
+### Projects and tags
+
+Focus the sidebar with `tab`, then:
+
+| Key | Action |
+| --- | --- |
+| `n` | New project (type a name, `enter` to save, `esc` to cancel) |
+| `r` | Rename selected project |
+| `d` | Delete selected project; its tasks move to Inbox |
+
+Inbox is the fallback project and can't be renamed or deleted.
+
+`↑`/`↓` continue past the last project into the tag list. With a tag selected:
+
+| Key | Action |
+| --- | --- |
+| `enter` | Filter tasks by the tag across all projects (press again to clear) |
+| `r` | Rename the tag on every task that uses it |
+| `d` | Delete the tag and remove it from its tasks (the tasks are kept) |
+
+The sidebar only lists tags that at least one task uses. A tag that falls out
+of use is hidden but keeps its colour if you use it again.
+
+### Filtering and sorting
+
+| Key | Action |
+| --- | --- |
+| `/` | Fuzzy filter titles, notes, and tags |
+| `#` | Filter by tag |
+| `s` | Cycle due, priority, created, and title sort |
+| `h` | Hide/show completed tasks |
+| `esc` | Clear active filter |
+
+## Screens
+
+The main screen has a header with live view tabs, a project/tag sidebar, grouped
+task list, task detail pane, status line, and contextual help line.
+
+At least 100 columns shows the detail pane; at least 70 columns shows the
+sidebar. The add/edit form is a centered modal, and `?` opens a keyboard shortcut
+overlay.
+
+## Development
+
+```sh
+make test
+make lint
+make build
+```
+
+Migrations are embedded in `internal/store/migrations` and applied at startup.
+Tests use temporary SQLite databases and directly exercise Bubble Tea model
+updates for add, toggle, delete, undo, filtering, and responsive layout flows.
+
+## Releases
+
+A GoReleaser configuration is included for macOS, Linux, and Windows archives.
+Run:
+
+```sh
+goreleaser release --snapshot --clean
+```
+
+## License
+
+[MIT](LICENSE) © 2026 Fady G Andrawes

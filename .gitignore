@@ -1,0 +1,17 @@
+# Build output
+/tickbox
+/tickbox.exe
+/dist/
+
+# Local databases created while testing
+*.db
+*.db-shm
+*.db-wal
+
+# Design references (kept locally, not published)
+/mockups/
+
+# Editor / OS noise
+.DS_Store
+.idea/
+.vscode/

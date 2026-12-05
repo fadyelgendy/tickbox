@@ -1,0 +1,859 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/fadyelgendy/tickbox/internal/model"
+	"github.com/fadyelgendy/tickbox/internal/store"
+)
+
+type screen int
+
+const (
+	screenNormal screen = iota
+	screenForm
+)
+
+type focusPane int
+
+const (
+	paneList focusPane = iota
+	paneSidebar
+	paneDetail
+)
+
+type viewTab int
+
+const (
+	tabAll viewTab = iota
+	tabToday
+	tabUpcoming
+	tabDone
+)
+
+const (
+	toastDuration = 3 * time.Second
+	undoCapacity  = 25
+)
+
+type snapshotMsg struct {
+	tasks    []model.Task
+	projects []model.Project
+	tags     []model.Tag
+	stats    store.Stats
+	err      error
+}
+
+type actionDoneMsg struct {
+	message string
+	undo    UndoAction
+}
+
+type undoDoneMsg struct{ message string }
+
+type savedMsg struct{ title string }
+
+type errorMsg struct{ err error }
+
+type toastExpiredMsg struct{ id int }
+
+// projectSavedMsg reports a finished project create/rename/delete. selectID
+// is the project to select once the project list has been reloaded.
+type projectSavedMsg struct {
+	selectID int64
+	message  string
+}
+
+type projectEditMode int
+
+const (
+	projectEditNone projectEditMode = iota
+	projectEditNew
+	projectEditRename
+	projectEditTag // renaming the tag under the sidebar cursor
+)
+
+// tagSavedMsg reports a finished tag rename or delete so an active tag
+// filter can follow the change.
+type tagSavedMsg struct {
+	oldName string
+	newName string // empty when the tag was deleted
+	message string
+}
+
+type UndoAction struct {
+	Kind   string
+	Before model.Task
+	Label  string
+}
+
+type taskRow struct {
+	task    model.Task
+	section string
+}
+
+type App struct {
+	store     *store.Store
+	dbPath    string
+	keys      keymap
+	helpModel help.Model
+	viewport  viewport.Model
+	filter    textinput.Model
+	form      formModel
+
+	width     int
+	height    int
+	screen    screen
+	focus     focusPane
+	helpOpen  bool
+	filtering bool
+	filterTag bool
+
+	tasks    []model.Task
+	projects []model.Project
+	tags     []model.Tag
+	stats    store.Stats
+
+	view         viewTab
+	project      int
+	selected     int
+	sort         store.Sort
+	hideDone     bool
+	detailPinned bool
+	query        string
+	tagFilter    string
+	errorText    string
+	toast        string
+	toastID      int
+	toastUndo    bool
+	confirmText  string
+	undoStack    []UndoAction
+
+	projectInput     textinput.Model
+	projectEdit      projectEditMode
+	projectEditID    int64
+	confirmProjectID int64
+	pendingProjectID int64
+
+	// sidebarTag is the index of the tag under the sidebar cursor, or -1
+	// while the cursor is on the project list.
+	sidebarTag   int
+	confirmTagID int64
+
+	picker   projectPicker
+	calendar calendar
+}
+
+func New(db *store.Store, dbPath string) App {
+	keys := newKeymap()
+	filter := textinput.New()
+	filter.Placeholder = "fuzzy filter…"
+	filter.Prompt = "/"
+	form := newForm()
+	projectInput := textinput.New()
+	projectInput.Prompt = ""
+	projectInput.Placeholder = "project name"
+	projectInput.CharLimit = store.MaxProjectName
+	vp := viewport.New()
+	vp.SoftWrap = true
+	help := help.New()
+	help.Styles.ShortKey = keyStyle
+	help.Styles.ShortDesc = mutedStyle
+	help.Styles.ShortSeparator = faintStyle
+	help.Styles.Ellipsis = faintStyle
+	currentStore = db
+	app := App{
+		store:     db,
+		dbPath:    dbPath,
+		keys:      keys,
+		helpModel: help,
+		viewport:  vp,
+		filter:    filter,
+		form:      form,
+
+		projectInput: projectInput,
+		picker:       newProjectPicker(),
+		sidebarTag:   -1,
+		focus:        paneList,
+		sort:         store.SortDue,
+	}
+	return app
+}
+
+func (a App) Init() tea.Cmd {
+	return loadSnapshot(a.currentFilter())
+}
+
+func (a App) currentFilter() store.TaskFilter {
+	var projectID *int64
+	// Tags cut across projects, so a tag filter searches every project.
+	if a.tagFilter == "" && a.project >= 0 && a.project < len(a.projects) {
+		id := a.projects[a.project].ID
+		projectID = &id
+	}
+	view := store.ViewAll
+	switch a.view {
+	case tabToday:
+		view = store.ViewToday
+	case tabUpcoming:
+		view = store.ViewUpcoming
+	case tabDone:
+		view = store.ViewDone
+	}
+	return store.TaskFilter{
+		ProjectID: projectID,
+		View:      view,
+		Query:     a.query,
+		Tag:       a.tagFilter,
+		HideDone:  a.hideDone && view == store.ViewAll,
+		Sort:      a.sort,
+	}
+}
+
+func loadSnapshot(filter store.TaskFilter) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		projects, err := aProjects(ctx)
+		if err != nil {
+			return errorMsg{err}
+		}
+		if filter.ProjectID == nil && filter.Tag == "" && len(projects) > 0 {
+			first := projects[0].ID
+			filter.ProjectID = &first
+		}
+		tasks, err := aTasks(ctx, filter)
+		if err != nil {
+			return errorMsg{err}
+		}
+		tags, err := aTags(ctx)
+		if err != nil {
+			return errorMsg{err}
+		}
+		stats, err := store.Counters(ctx, storeSnapshot(ctx))
+		if err != nil {
+			return errorMsg{err}
+		}
+		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats}
+	}
+}
+
+// These thin wrappers make the snapshot command explicit while retaining store ownership.
+func aTasks(ctx context.Context, filter store.TaskFilter) ([]model.Task, error) {
+	return currentStore.Tasks(ctx, filter)
+}
+
+func aProjects(ctx context.Context) ([]model.Project, error) { return currentStore.Projects(ctx) }
+
+func aTags(ctx context.Context) ([]model.Tag, error) { return currentStore.Tags(ctx) }
+
+func storeSnapshot(ctx context.Context) *store.Store { return currentStore }
+
+var currentStore *store.Store
+
+func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		a.width, a.height = msg.Width, msg.Height
+		if a.width >= 100 {
+			a.detailPinned = false
+		}
+		a.refreshLayout()
+		return a, nil
+
+	case errorMsg:
+		a.errorText = msg.err.Error()
+		return a, nil
+
+	case snapshotMsg:
+		if msg.err != nil {
+			a.errorText = msg.err.Error()
+			return a, nil
+		}
+		a.errorText = ""
+		a.tasks, a.projects, a.tags, a.stats = msg.tasks, msg.projects, msg.tags, msg.stats
+		if a.project >= len(a.projects) {
+			a.project = 0
+		}
+		if a.sidebarTag >= len(a.tags) {
+			a.sidebarTag = len(a.tags) - 1
+		}
+		if a.pendingProjectID != 0 {
+			// A project was just created, renamed or deleted: select the
+			// target project and reload its tasks.
+			a.project = projectIndexByID(a.projects, a.pendingProjectID)
+			a.pendingProjectID = 0
+			a.selected = 0
+			a.refreshLayout()
+			return a, loadSnapshot(a.currentFilter())
+		}
+		a.selected = clamp(a.selected, 0, max(len(a.tasks)-1, 0))
+		a.refreshLayout()
+		return a, nil
+
+	case actionDoneMsg:
+		a.pushUndo(msg.undo)
+		a.showToast(msg.message)
+		a.toastUndo = msg.undo.Kind != ""
+		return a, loadSnapshot(a.currentFilter())
+
+	case undoDoneMsg:
+		a.showToast(msg.message)
+		return a, loadSnapshot(a.currentFilter())
+
+	case savedMsg:
+		a.screen = screenNormal
+		a.form.reset()
+		a.showToast("✓ Saved " + msg.title)
+		return a, loadSnapshot(a.currentFilter())
+
+	case tagSavedMsg:
+		if strings.EqualFold(a.tagFilter, msg.oldName) {
+			a.tagFilter = msg.newName
+		}
+		cmd := a.showToast(msg.message)
+		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
+
+	case projectSavedMsg:
+		a.pendingProjectID = msg.selectID
+		cmd := a.showToast(msg.message)
+		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
+
+	case toastExpiredMsg:
+		if msg.id == a.toastID {
+			a.toast = ""
+		}
+		return a, nil
+	}
+
+	if a.screen == screenForm {
+		return a.updateForm(msg)
+	}
+	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
+		return a.updateNormal(keyMsg)
+	}
+	return a, nil
+}
+
+func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	// Text inputs come first so typing "q" doesn't quit; ctrl+c always does.
+	switch {
+	case msg.String() == "ctrl+c":
+		return a, tea.Quit
+	case a.projectEdit != projectEditNone:
+		return a.updateProjectInput(msg)
+	case a.filtering:
+		return a.updateFilter(msg)
+	case a.picker.open:
+		return a.updatePicker(msg)
+	}
+
+	switch {
+	case key.Matches(msg, a.keys.Quit):
+		return a, tea.Quit
+	case a.confirmText != "":
+		return a.updateConfirm(msg)
+	case a.helpOpen:
+		if key.Matches(msg, a.keys.Help, a.keys.Clear) {
+			a.helpOpen = false
+		}
+		return a, nil
+	}
+
+	switch {
+	case key.Matches(msg, a.keys.Help):
+		a.helpOpen = true
+		return a, nil
+	case key.Matches(msg, a.keys.NextPane):
+		a.focus = focusPane((int(a.focus) + 1) % 3)
+		a.refreshDetail()
+		return a, nil
+	case key.Matches(msg, a.keys.PrevPane):
+		a.focus = focusPane((int(a.focus) + 2) % 3)
+		a.refreshDetail()
+		return a, nil
+	case key.Matches(msg, a.keys.ViewAll):
+		return a.setView(tabAll)
+	case key.Matches(msg, a.keys.ViewToday):
+		return a.setView(tabToday)
+	case key.Matches(msg, a.keys.ViewNext):
+		return a.setView(tabUpcoming)
+	case msg.String() == "4":
+		return a.setView(tabDone)
+	case key.Matches(msg, a.keys.Filter):
+		a.filtering, a.filterTag = true, false
+		a.filter.SetValue(a.query)
+		a.filter.Focus()
+		return a, textinput.Blink
+	case key.Matches(msg, a.keys.TagFilter):
+		a.filtering, a.filterTag = true, true
+		a.filter.SetValue(a.tagFilter)
+		a.filter.Focus()
+		return a, textinput.Blink
+	case key.Matches(msg, a.keys.Sort):
+		return a.cycleSort()
+	case key.Matches(msg, a.keys.HideDone):
+		a.hideDone = !a.hideDone
+		return a, loadSnapshot(a.currentFilter())
+	case key.Matches(msg, a.keys.Add):
+		a.screen = screenForm
+		a.form.loadNew(a.activeProjectName(), a.projects)
+		a.form.setSize(a.formWidth(), a.height)
+		return a, nil
+	case key.Matches(msg, a.keys.Edit):
+		if task := a.selectedTask(); task != nil {
+			a.screen = screenForm
+			a.form.load(*task, a.projects)
+			a.form.setSize(a.formWidth(), a.height)
+		}
+		return a, nil
+	case a.focus == paneSidebar && key.Matches(msg, a.keys.NewProject):
+		return a.startProjectEdit(projectEditNew)
+	case a.focus == paneSidebar && a.sidebarTag >= 0 && key.Matches(msg, a.keys.RenameProject):
+		return a.startTagRename()
+	case a.focus == paneSidebar && a.sidebarTag >= 0 && key.Matches(msg, a.keys.Delete):
+		return a.confirmDeleteTag()
+	case a.focus == paneSidebar && a.sidebarTag >= 0 && key.Matches(msg, a.keys.Enter):
+		return a.toggleSidebarTagFilter()
+	case a.focus == paneSidebar && key.Matches(msg, a.keys.RenameProject):
+		return a.startProjectEdit(projectEditRename)
+	case a.focus == paneSidebar && key.Matches(msg, a.keys.Delete):
+		return a.confirmDeleteProject()
+	case key.Matches(msg, a.keys.Toggle, a.keys.Space):
+		return a.toggleSelected()
+	case key.Matches(msg, a.keys.Delete):
+		return a.confirmDelete()
+	case key.Matches(msg, a.keys.Priority):
+		return a.cyclePriority()
+	case key.Matches(msg, a.keys.Move):
+		return a.openPicker()
+	case key.Matches(msg, a.keys.Undo):
+		return a.undo()
+	case key.Matches(msg, a.keys.Enter):
+		if a.width < 100 {
+			a.detailPinned = !a.detailPinned
+		}
+		if a.detailPinned {
+			a.focus = paneDetail
+		} else if a.focus == paneDetail {
+			a.focus = paneList
+		}
+		a.refreshDetail()
+		return a, nil
+	}
+
+	return a.updateNavigation(msg)
+}
+
+func (a App) updateNavigation(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case key.Matches(msg, a.keys.Up):
+		if a.focus == paneSidebar {
+			// The cursor runs from the projects straight into the tags.
+			if a.sidebarTag >= 0 {
+				a.sidebarTag--
+				return a, nil
+			}
+			a.project = clamp(a.project-1, 0, max(len(a.projects)-1, 0))
+			return a, loadSnapshot(a.currentFilter())
+		}
+		if a.focus == paneDetail {
+			a.viewport.ScrollUp(1)
+			return a, nil
+		}
+		a.moveSelection(-1)
+	case key.Matches(msg, a.keys.Down):
+		if a.focus == paneSidebar {
+			if a.sidebarTag >= 0 || a.project >= len(a.projects)-1 {
+				a.sidebarTag = min(a.sidebarTag+1, len(a.tags)-1)
+				return a, nil
+			}
+			a.project = clamp(a.project+1, 0, max(len(a.projects)-1, 0))
+			return a, loadSnapshot(a.currentFilter())
+		}
+		if a.focus == paneDetail {
+			a.viewport.ScrollDown(1)
+			return a, nil
+		}
+		a.moveSelection(1)
+	case key.Matches(msg, a.keys.Top):
+		a.selected = 0
+	case key.Matches(msg, a.keys.Bottom):
+		a.selected = max(len(a.tasks)-1, 0)
+	default:
+		return a, nil
+	}
+	a.refreshDetail()
+	return a, nil
+}
+
+func (a App) updateFilter(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case key.Matches(msg, a.keys.Clear):
+		a.filtering = false
+		a.filter.Blur()
+		if a.filterTag {
+			a.tagFilter = ""
+		} else {
+			a.query = ""
+		}
+		return a, loadSnapshot(a.currentFilter())
+	case msg.String() == "enter":
+		a.filtering = false
+		a.filter.Blur()
+		if a.filterTag {
+			a.tagFilter = strings.TrimSpace(strings.TrimPrefix(a.filter.Value(), "#"))
+		} else {
+			a.query = strings.TrimSpace(a.filter.Value())
+		}
+		a.selected = 0
+		return a, loadSnapshot(a.currentFilter())
+	}
+	var cmd tea.Cmd
+	a.filter, cmd = a.filter.Update(msg)
+	value := strings.TrimSpace(a.filter.Value())
+	if a.filterTag {
+		a.tagFilter = strings.TrimPrefix(value, "#")
+	} else {
+		a.query = value
+	}
+	a.selected = 0
+	return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
+}
+
+func (a App) updateConfirm(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if key.Matches(msg, a.keys.ConfirmYes) {
+		if a.confirmProjectID != 0 {
+			return a.deleteProjectConfirmed()
+		}
+		if a.confirmTagID != 0 {
+			return a.deleteTagConfirmed()
+		}
+		return a.deleteConfirmed()
+	}
+	if key.Matches(msg, a.keys.ConfirmNo, a.keys.Clear) {
+		a.confirmText = ""
+		a.confirmProjectID = 0
+		a.confirmTagID = 0
+	}
+	return a, nil
+}
+
+func (a App) setView(view viewTab) (tea.Model, tea.Cmd) {
+	a.view, a.selected = view, 0
+	a.refreshDetail()
+	return a, loadSnapshot(a.currentFilter())
+}
+
+func (a App) cycleSort() (tea.Model, tea.Cmd) {
+	sortOrder := []store.Sort{store.SortDue, store.SortPriority, store.SortCreated, store.SortTitle}
+	a.sort = sortOrder[(indexSort(sortOrder, a.sort)+1)%len(sortOrder)]
+	a.selected = 0
+	return a, loadSnapshot(a.currentFilter())
+}
+
+func indexSort(values []store.Sort, target store.Sort) int {
+	for i, value := range values {
+		if value == target {
+			return i
+		}
+	}
+	return 0
+}
+
+func (a App) selectedTask() *model.Task {
+	if a.selected < 0 || a.selected >= len(a.tasks) {
+		return nil
+	}
+	task := a.tasks[a.selected]
+	return &task
+}
+
+func (a *App) moveSelection(delta int) {
+	a.selected = clamp(a.selected+delta, 0, max(len(a.tasks)-1, 0))
+}
+
+func (a App) activeProjectName() string {
+	if a.project >= 0 && a.project < len(a.projects) {
+		return a.projects[a.project].Name
+	}
+	return "Inbox"
+}
+
+func (a *App) pushUndo(action UndoAction) {
+	if action.Kind == "" {
+		return
+	}
+	a.undoStack = append(a.undoStack, action)
+	if len(a.undoStack) > undoCapacity {
+		a.undoStack = a.undoStack[1:]
+	}
+}
+
+func (a *App) showToast(message string) tea.Cmd {
+	a.errorText = ""
+	a.toast = message
+	a.toastUndo = false
+	a.toastID++
+	id := a.toastID
+	return tea.Tick(toastDuration, func(time.Time) tea.Msg {
+		return toastExpiredMsg{id}
+	})
+}
+
+func (a App) toggleSelected() (tea.Model, tea.Cmd) {
+	task := a.selectedTask()
+	if task == nil {
+		return a, nil
+	}
+	target := model.StatusDone
+	if task.Status == model.StatusDone {
+		target = model.StatusTodo
+	}
+	id, before, message := task.ID, task.Clone(), statusVerb(task.Status)
+	return a, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := currentStore.SetStatus(ctx, id, target); err != nil {
+			return errorMsg{err}
+		}
+		return actionDoneMsg{message: "✓ " + message, undo: UndoAction{Kind: "toggle", Before: before, Label: before.Title}}
+	}
+}
+
+func (a App) confirmDelete() (tea.Model, tea.Cmd) {
+	task := a.selectedTask()
+	if task == nil {
+		return a, nil
+	}
+	a.confirmText = fmt.Sprintf("Delete “%s”?  y yes  n no", titleLine(task.Title, 42))
+	return a, nil
+}
+
+func (a App) deleteConfirmed() (tea.Model, tea.Cmd) {
+	task := a.selectedTask()
+	if task == nil {
+		return a, nil
+	}
+	id, before := task.ID, task.Clone()
+	a.confirmText = ""
+	return a, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := currentStore.DeleteTask(ctx, id); err != nil {
+			return errorMsg{err}
+		}
+		return actionDoneMsg{message: "✓ Deleted", undo: UndoAction{Kind: "delete", Before: before, Label: before.Title}}
+	}
+}
+
+func (a App) cyclePriority() (tea.Model, tea.Cmd) {
+	task := a.selectedTask()
+	if task == nil {
+		return a, nil
+	}
+	next := model.Priority((int(task.Priority) + 1) % 4)
+	id, before := task.ID, task.Clone()
+	return a, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := currentStore.SetPriority(ctx, id, next); err != nil {
+			return errorMsg{err}
+		}
+		return actionDoneMsg{message: "✓ Priority " + priorityMarker(next), undo: UndoAction{Kind: "priority", Before: before, Label: before.Title}}
+	}
+}
+
+// moveTaskTo moves task into target, recording an undo step.
+func (a App) moveTaskTo(task model.Task, target model.Project) (tea.Model, tea.Cmd) {
+	if task.ProjectID == target.ID {
+		return a, nil
+	}
+	id, before := task.ID, task.Clone()
+	return a, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := currentStore.MoveTask(ctx, id, target.ID); err != nil {
+			return errorMsg{err}
+		}
+		return actionDoneMsg{message: "✓ Moved to " + target.Name, undo: UndoAction{Kind: "move", Before: before, Label: before.Title}}
+	}
+}
+
+func (a App) undo() (tea.Model, tea.Cmd) {
+	if len(a.undoStack) == 0 {
+		a.showToast("Nothing to undo")
+		return a, nil
+	}
+	action := a.undoStack[len(a.undoStack)-1]
+	a.undoStack = a.undoStack[:len(a.undoStack)-1]
+	return a, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := currentStore.RestoreTask(ctx, action.Before); err != nil {
+			return errorMsg{err}
+		}
+		return undoDoneMsg{message: "✓ Undid " + action.Kind}
+	}
+}
+
+func (a App) formWidth() int {
+	return clamp(min(a.width-6, 70), 40, 70)
+}
+
+func (a App) paneGeometry() (sidebarWidth, listWidth, detailWidth, paneHeight int) {
+	paneHeight = max(a.height-3-2*a.verticalMargin(), 5)
+	showSidebar := a.width >= 70
+	showDetail := a.width >= 100 || a.detailPinned
+	contentWidth := a.contentWidth()
+	// Panes keep the mockup's proportions (about 19% / 49% / 32%) so the
+	// list doesn't stretch on wide terminals.
+	if showSidebar {
+		sidebarWidth = 24
+		if showDetail {
+			sidebarWidth = clamp(contentWidth*19/100, 24, 36)
+		}
+	}
+	if showDetail {
+		detailWidth = clamp(contentWidth*32/100, 42, 64)
+	}
+	gaps := 0
+	paneCount := 1
+	if showSidebar {
+		paneCount++
+	}
+	if showDetail {
+		paneCount++
+	}
+	if paneCount > 1 {
+		gaps = paneCount - 1
+	}
+	listWidth = max(contentWidth-sidebarWidth-detailWidth-gaps, 12)
+	return sidebarWidth, listWidth, detailWidth, paneHeight
+}
+
+func (a App) horizontalMargin() int {
+	switch {
+	case a.width >= 100:
+		return 2
+	case a.width >= 80:
+		return 1
+	default:
+		return 0
+	}
+}
+
+// verticalMargin adds breathing room above the header and below the key
+// hints when the terminal is tall enough, matching the mockup layout.
+func (a App) verticalMargin() int {
+	if a.height >= 30 {
+		return 1
+	}
+	return 0
+}
+
+func (a App) contentWidth() int {
+	return max(a.width-2*a.horizontalMargin(), 20)
+}
+
+func (a App) frame(block string) string {
+	margin := a.horizontalMargin()
+	pad := strings.Repeat(" ", margin)
+	lines := strings.Split(block, "\n")
+	for i := range lines {
+		lines[i] = padRight(pad+lines[i], a.width)
+	}
+	if vertical := a.verticalMargin(); vertical > 0 {
+		blank := strings.Repeat(" ", max(a.width, 0))
+		lines = append([]string{blank}, append(lines, blank)...)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (a *App) refreshLayout() {
+	_, listWidth, _, _ := a.paneGeometry()
+	a.filter.SetWidth(max(listWidth-10, 8))
+	a.helpModel.SetWidth(max(a.width-2, 10))
+	a.form.setSize(a.formWidth(), a.height)
+	a.refreshDetail()
+}
+
+func (a *App) refreshDetail() {
+	task := a.selectedTask()
+	if task == nil {
+		a.viewport.SetContent(mutedStyle.Render("No task selected"))
+	} else {
+		a.viewport.SetContent(detailContent(*task, a.detailWidth()))
+	}
+	_, _, detailWidth, paneHeight := a.paneGeometry()
+	if detailWidth == 0 {
+		detailWidth = min(max(a.width-8, 20), 80)
+	}
+	a.viewport.SetWidth(max(detailWidth-4, 10))
+	innerHeight := paneHeight - 2
+	a.viewport.SetHeight(max(innerHeight-1, 1))
+}
+
+func (a App) detailWidth() int {
+	_, _, width, _ := a.paneGeometry()
+	if width == 0 {
+		return min(max(a.width-8, 20), 80)
+	}
+	return width - 4
+}
+
+func (a App) View() tea.View {
+	view := a.normalView()
+	if a.screen == screenForm {
+		view = a.formOverlay()
+		if a.calendar.open {
+			view = a.placeOver(view, a.calendarView())
+		}
+	} else if a.picker.open {
+		view = a.overlay(a.pickerView())
+	} else if a.helpOpen {
+		view = a.helpScreen()
+	}
+	v := tea.NewView(paint(view, colorPalette.Background))
+	if !noColor() {
+		// Also set the terminal's own background so window padding matches.
+		v.BackgroundColor = c(colorPalette.Background)
+	}
+	v.AltScreen = true
+	v.WindowTitle = "tickbox"
+	return v
+}
+
+func (a App) normalView() string {
+	parts := []string{a.headerView(), a.paneView(), a.statusView()}
+	if !a.helpOpen {
+		parts = append(parts, a.helpView())
+	}
+	return a.frame(strings.Join(parts, "\n"))
+}
+
+func max(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+var _ = errors.New

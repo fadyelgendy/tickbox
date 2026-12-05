@@ -1,0 +1,677 @@
+package ui
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"charm.land/lipgloss/v2"
+
+	"github.com/fadyelgendy/tickbox/internal/model"
+	"github.com/fadyelgendy/tickbox/internal/store"
+)
+
+func (a App) headerView() string {
+	labels := []string{"All", "Today", "Upcoming", "Done"}
+	counts := []int{a.stats.Total, a.stats.DueToday, a.stats.Upcoming, a.stats.Done}
+	if counts[2] < 0 {
+		counts[2] = 0
+	}
+	tabs := make([]string, len(labels))
+	for i, label := range labels {
+		text := fmt.Sprintf("%s %d", label, counts[i])
+		if viewTab(i) == a.view {
+			tabs[i] = tabActiveStyle.Render(text)
+		} else {
+			tabs[i] = tabStyle.Render(text)
+		}
+	}
+	filterHint := mutedStyle.Render("/ filter…")
+	if a.query != "" || a.tagFilter != "" {
+		parts := make([]string, 0, 2)
+		if a.query != "" {
+			parts = append(parts, "/ "+a.query)
+		}
+		if a.tagFilter != "" {
+			parts = append(parts, "#"+a.tagFilter)
+		}
+		filterHint = accentStyle.Render(strings.Join(parts, "  "))
+	}
+	width := a.contentWidth()
+	tabGap := "   "
+	if width < 90 {
+		tabGap = "  "
+	}
+	header := badgeStyle.Render("TICKBOX") + tabGap + strings.Join(tabs, tabGap)
+	gap := max(width-lipgloss.Width(header)-lipgloss.Width(filterHint), 1)
+	return lipgloss.NewStyle().MaxWidth(width).Render(padRight(header+strings.Repeat(" ", gap)+filterHint, width))
+}
+
+func (a App) paneView() string {
+	sidebarWidth, listWidth, detailWidth, paneHeight := a.paneGeometry()
+	panes := make([]string, 0, 5)
+	if sidebarWidth > 0 {
+		panes = append(panes, a.sidebarView(sidebarWidth, paneHeight), paneSpacer(paneHeight))
+	}
+	panes = append(panes, a.listView(listWidth, paneHeight))
+	if detailWidth > 0 {
+		panes = append(panes, paneSpacer(paneHeight), a.detailView(detailWidth, paneHeight))
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Top, panes...)
+}
+
+func paneSpacer(height int) string {
+	if height <= 0 {
+		return ""
+	}
+	return strings.Repeat(" \n", height-1) + " "
+}
+
+func pane(width, height int, focused bool) lipgloss.Style {
+	if focused {
+		return focusedPaneStyle.Width(width).Height(height)
+	}
+	return paneStyle.Width(width).Height(height)
+}
+
+func (a App) sidebarView(width, height int) string {
+	innerWidth, innerHeight := width-4, height-2
+	lines := []string{headingStyle.Render("PROJECTS")}
+	inputRow := func() string {
+		input := a.projectInput
+		input.SetWidth(max(innerWidth-3, 4))
+		return paint(padRight(cursorStyle.Render("› ")+input.View(), innerWidth), colorPalette.Selected)
+	}
+	for i, project := range a.projects {
+		if a.projectEdit == projectEditRename && project.ID == a.projectEditID {
+			lines = append(lines, inputRow())
+			continue
+		}
+		selected := i == a.project
+		name := project.Name
+		nameStyle, countStyle := textStyle, mutedStyle
+		switch {
+		case selected && a.tagFilter != "":
+			// A tag filter spans every project, so the project marker is
+			// shown dimmed and hollow rather than as the active project.
+			name = "○ " + name
+			nameStyle, countStyle = mutedStyle, mutedStyle
+		case selected:
+			name = "● " + name
+			nameStyle = accentStyle.Bold(true)
+			countStyle = accentStyle.Bold(true)
+		}
+		count := fmt.Sprintf("%d", project.OpenCount)
+		name = truncate(name, max(innerWidth-len(count)-1, 4))
+		gap := max(innerWidth-lipgloss.Width(name)-lipgloss.Width(count), 1)
+		row := nameStyle.Render(name) + strings.Repeat(" ", gap) + countStyle.Render(count)
+		if selected && a.focus == paneSidebar && a.sidebarTag < 0 {
+			row = paint(row, colorPalette.Selected)
+		}
+		lines = append(lines, row)
+	}
+	if a.projectEdit == projectEditNew {
+		lines = append(lines, inputRow())
+	}
+	lines = append(lines, "", headingStyle.Render("TAGS"))
+	if len(a.tags) == 0 {
+		lines = append(lines, mutedStyle.Render("none"))
+	}
+	for i, tag := range a.tags {
+		if a.projectEdit == projectEditTag && tag.ID == a.projectEditID {
+			lines = append(lines, inputRow())
+			continue
+		}
+		active := strings.EqualFold(strings.TrimPrefix(a.tagFilter, "#"), tag.Name)
+		marker := ""
+		if active {
+			marker = accentStyle.Render("filter")
+		}
+		name := "#" + truncate(tag.Name, max(innerWidth-lipgloss.Width(marker)-2, 4))
+		style := tagColor(tag.Color)
+		if active {
+			style = style.Bold(true)
+		}
+		row := padRight(style.Render(name), innerWidth-lipgloss.Width(marker)) + marker
+		if a.focus == paneSidebar && i == a.sidebarTag {
+			row = paint(row, colorPalette.Selected)
+		}
+		lines = append(lines, row)
+	}
+	if len(lines) > innerHeight {
+		lines = lines[:innerHeight]
+	}
+	for len(lines) < innerHeight {
+		lines = append(lines, "")
+	}
+	return pane(width, height, a.focus == paneSidebar).Render(strings.Join(lines, "\n"))
+}
+
+func (a App) rows() []taskRow {
+	now := time.Now()
+	out := make([]taskRow, 0, len(a.tasks))
+	seenSections := make(map[string]struct{})
+	for _, task := range a.tasks {
+		section := ""
+		if a.view == tabAll || a.view == tabToday {
+			switch {
+			case task.Status == model.StatusDone:
+				section = "DONE"
+			case isOverdue(task.DueAt, task.Status, now):
+				section = "OVERDUE"
+			case task.DueAt != nil && sameDay(*task.DueAt, now):
+				section = "TODAY"
+			case task.DueAt != nil:
+				section = "UPCOMING"
+			default:
+				section = "NO DUE"
+			}
+		}
+		if a.view == tabUpcoming {
+			section = "UPCOMING"
+		}
+		if a.view == tabDone {
+			section = "DONE"
+		}
+		if _, seen := seenSections[section]; !seen {
+			seenSections[section] = struct{}{}
+			out = append(out, taskRow{section: section})
+		}
+		out = append(out, taskRow{task: task})
+	}
+	return out
+}
+
+func sameDay(a, b time.Time) bool {
+	al, bl := a.Local(), b.Local()
+	return al.Year() == bl.Year() && al.YearDay() == bl.YearDay()
+}
+
+func (a App) listView(width, height int) string {
+	now := time.Now()
+	innerWidth, innerHeight := width-4, height-2
+	project := a.activeProjectName()
+	heading := fmt.Sprintf("%s · %d TASKS", strings.ToUpper(project), len(a.tasks))
+	if a.tagFilter != "" {
+		heading = fmt.Sprintf("#%s · %d TASKS · ALL PROJECTS", strings.ToUpper(a.tagFilter), len(a.tasks))
+	}
+	sortLabels := map[store.Sort]string{
+		store.SortDue: "due ↑", store.SortPriority: "priority ↓", store.SortCreated: "created ↓", store.SortTitle: "title ↑",
+	}
+
+	// Build the scrollable body, remembering which lines belong to the
+	// selected task so it can be kept in view.
+	body := make([]string, 0, len(a.tasks)*2)
+	selStart, selEnd := 0, 0
+	firstSection := true
+	for _, row := range a.rows() {
+		if row.task.ID == 0 {
+			style := sectionStyle
+			if row.section == "OVERDUE" {
+				style = sectionDangerStyle
+			}
+			if !firstSection {
+				body = append(body, "")
+			}
+			body = append(body, style.Render(row.section))
+			firstSection = false
+			continue
+		}
+		selected := rowIndexByID(a.tasks, row.task.ID) == a.selected
+		lines := a.taskRowView(row.task, innerWidth, now, selected)
+		if selected {
+			selStart, selEnd = len(body), len(body)+len(lines)-1
+		}
+		body = append(body, lines...)
+	}
+	if len(a.tasks) == 0 {
+		body = append(body,
+			mutedStyle.Render("No tasks yet."),
+			mutedStyle.Render("Press ")+keyStyle.Render("a")+mutedStyle.Render(" to add one."),
+		)
+	}
+
+	sortText := mutedStyle.Render("sort: " + sortLabels[a.sort])
+	headingText := headingStyle.Render(truncate(heading, max(innerWidth-lipgloss.Width(sortText)-1, 4)))
+	headingGap := max(innerWidth-lipgloss.Width(headingText)-lipgloss.Width(sortText), 1)
+	lines := []string{headingText + strings.Repeat(" ", headingGap) + sortText, ""}
+	if a.filtering {
+		prompt := a.filter.View()
+		if a.filterTag {
+			prompt = accentStyle.Render("#") + prompt
+		}
+		lines = append(lines, inputFocusedBorderStyle.Width(innerWidth).Render(prompt))
+	}
+
+	var footer []string
+	if a.confirmText != "" {
+		footer = strings.Split(confirmBox(a.confirmText, innerWidth), "\n")
+	} else {
+		positionText := fmt.Sprintf("%d/%d", min(a.selected+1, len(a.tasks)), len(a.tasks))
+		position := mutedStyle.Render(positionText)
+		trackWidth := max(innerWidth-lipgloss.Width(position)-1, 1)
+		thumbWidth := trackWidth
+		if len(body) > 0 {
+			visible := max(innerHeight-len(lines)-1, 1)
+			thumbWidth = clamp(trackWidth*min(visible, len(body))/len(body), 1, trackWidth)
+		}
+		thumbStart := 0
+		if len(a.tasks) > 1 {
+			thumbStart = (trackWidth - thumbWidth) * a.selected / (len(a.tasks) - 1)
+		}
+		track := faintStyle.Render(strings.Repeat("─", thumbStart)) +
+			mutedStyle.Render(strings.Repeat("─", thumbWidth)) +
+			faintStyle.Render(strings.Repeat("─", trackWidth-thumbStart-thumbWidth))
+		footer = []string{position + " " + track}
+	}
+
+	visibleRows := max(innerHeight-len(lines)-len(footer), 1)
+	offset := clamp(selEnd-visibleRows+1, 0, max(len(body)-visibleRows, 0))
+	offset = clamp(offset, 0, selStart)
+	end := min(offset+visibleRows, len(body))
+	lines = append(lines, body[offset:end]...)
+	for len(lines) < innerHeight-len(footer) {
+		lines = append(lines, "")
+	}
+	lines = append(lines[:min(len(lines), innerHeight-len(footer))], footer...)
+	return pane(width, height, a.focus == paneList).Render(strings.Join(lines, "\n"))
+}
+
+// rowLeadWidth covers the cursor, checkbox and priority marker of a task row:
+// " › [ ] !!! Title…   #tag   Due".
+const rowLeadWidth = 11
+
+// rowColumns sizes the tag and due columns to the widest visible values so
+// titles get as much room as possible.
+func (a App) rowColumns(now time.Time) (tagWidth, dueWidth int) {
+	dueWidth = 5
+	for _, task := range a.tasks {
+		dueWidth = max(dueWidth, lipgloss.Width(dueLabel(task.DueAt, now)))
+		if tag, ok := firstTag(task.Tags); ok {
+			tagWidth = max(tagWidth, lipgloss.Width("#"+tag.Name))
+		}
+	}
+	return min(tagWidth, 12), min(dueWidth, 9)
+}
+
+func (a App) taskRowView(task model.Task, width int, now time.Time, selected bool) []string {
+	done := task.Status == model.StatusDone
+	showMeta := width >= 40
+	rowTagWidth, rowDueWidth := a.rowColumns(now)
+	showTag := width >= 50 && rowTagWidth > 0
+
+	cursor := "   "
+	if selected {
+		cursor = " " + cursorStyle.Render("›") + " "
+	}
+	check := textStyle.Render("[ ]")
+	marker := priorityStyle(int(task.Priority)).Render(padRight(priorityMarker(task.Priority), 3))
+	titleStyle := textStyle
+	if selected {
+		titleStyle = brightStyle
+	}
+	if done {
+		check = doneCheckStyle.Render("[x]")
+		marker = mutedStyle.Render(padRight(priorityMarker(task.Priority), 3))
+		titleStyle = doneStyle
+	}
+	lead := cursor + check + " " + marker + " "
+
+	_, hasTag := firstTag(task.Tags)
+	meta, tagStart := 0, 0
+	if showMeta {
+		meta = rowDueWidth + 2
+		if showTag {
+			meta += rowTagWidth + 1
+		}
+	}
+	titleWidth := max(width-rowLeadWidth-meta-1, 4)
+	tagStart = rowLeadWidth + titleWidth + 1
+	if showTag && !hasTag {
+		// Let tagless titles run into the empty tag column.
+		titleWidth += rowTagWidth + 1
+	}
+
+	titleLines := strings.Split(wrapText(strings.ReplaceAll(task.Title, "\n", " "), titleWidth), "\n")
+	if len(titleLines) > 2 {
+		titleLines = []string{titleLines[0], truncate(strings.Join(titleLines[1:], " "), titleWidth)}
+	}
+	for i, line := range titleLines {
+		titleLines[i] = truncate(line, titleWidth)
+	}
+
+	var tagText, dueText string
+	if showMeta {
+		if tag, ok := firstTag(task.Tags); ok && showTag {
+			name := truncate("#"+tag.Name, rowTagWidth)
+			if done {
+				tagText = mutedStyle.Render(name)
+			} else {
+				tagText = tagColor(tag.Color).Render(name)
+			}
+		}
+		due := truncate(dueLabel(task.DueAt, now), rowDueWidth)
+		switch {
+		case done:
+			dueText = mutedStyle.Render(due)
+		case isOverdue(task.DueAt, task.Status, now):
+			dueText = priorityHighStyle.Render(due)
+		case task.DueAt != nil && sameDay(*task.DueAt, now):
+			dueText = textStyle.Render(due)
+		default:
+			dueText = mutedStyle.Render(due)
+		}
+	}
+
+	out := make([]string, len(titleLines))
+	for i, title := range titleLines {
+		row := strings.Repeat(" ", rowLeadWidth)
+		if i == 0 {
+			row = lead
+		}
+		row += titleStyle.Render(title)
+		if i == 0 && showMeta {
+			if showTag {
+				row = padRight(row, tagStart) + padRight(tagText, rowTagWidth)
+			}
+			row = padRight(row, width-rowDueWidth-1) + padLeft(dueText, rowDueWidth)
+		}
+		row = padRight(row, width)
+		if selected {
+			row = paint(row, colorPalette.Selected)
+		}
+		out[i] = row
+	}
+	return out
+}
+
+func rowIndexByID(tasks []model.Task, id int64) int {
+	for i, task := range tasks {
+		if task.ID == id {
+			return i
+		}
+	}
+	return 0
+}
+
+func (a App) detailView(width, height int) string {
+	innerHeight := height - 2
+	titleWidth := width - 4
+	styledTitle := mutedStyle.Render(titleLine("No task selected", titleWidth))
+	if task := a.selectedTask(); task != nil {
+		styledTitle = brightStyle.Render(titleLine(task.Title, titleWidth))
+	}
+	body := a.viewport.View()
+	lines := strings.Split(body, "\n")
+	visibleHeight := max(innerHeight-2, 1)
+	if len(lines) > visibleHeight {
+		lines = lines[:visibleHeight]
+	}
+	for len(lines) < visibleHeight {
+		lines = append(lines, "")
+	}
+	return pane(width, height, a.focus == paneDetail).Render(styledTitle + "\n\n" + strings.Join(lines, "\n"))
+}
+
+func detailContent(task model.Task, width int) string {
+	created := task.CreatedAt.Local()
+	createdText := created.Format("Jan 2")
+	if created.Year() != time.Now().Year() {
+		createdText = created.Format("Jan 2, 2006")
+	}
+	rows := []string{
+		keyValue("Status", statusLabel(task.Status), width, statusForeground(task.Status)),
+		keyValue("Priority", priorityLabel(task.Priority), width, priorityForeground(int(task.Priority))),
+		keyValue("Due", localDue(task.DueAt), width, dueForeground(task.DueAt, task.Status)),
+		keyValue("Project", task.ProjectName, width, colorPalette.Text),
+		detailLabel("Tags") + styledTags(task.Tags, max(width-10, 4)),
+		keyValue("Created", createdText, width, colorPalette.Muted),
+	}
+	divider := faintStyle.Render(strings.Repeat("╌", max(width, 4)))
+	noteBody := textStyle.Render(wrapText(task.Notes, width))
+	if strings.TrimSpace(task.Notes) == "" {
+		noteBody = mutedStyle.Render("No notes")
+	}
+	done := 0
+	for _, sub := range task.Subtasks {
+		if sub.Done {
+			done++
+		}
+	}
+	subs := []string{sectionHeading("SUBTASKS", fmt.Sprintf("%d/%d", done, len(task.Subtasks)), width)}
+	if len(task.Subtasks) > 0 {
+		barWidth := max(width, 8)
+		filled := done * barWidth / max(len(task.Subtasks), 1)
+		bar := progressStyle.Render(strings.Repeat("━", filled)) +
+			faintStyle.Render(strings.Repeat("━", barWidth-filled))
+		subs = append(subs, bar)
+	}
+	for _, sub := range task.Subtasks {
+		title := titleLine(sub.Title, width-4)
+		if sub.Done {
+			subs = append(subs, doneCheckStyle.Render("[x]")+" "+doneStyle.Render(title))
+		} else {
+			subs = append(subs, textStyle.Render("[ ]")+" "+textStyle.Render(title))
+		}
+	}
+	if len(task.Subtasks) == 0 {
+		subs = append(subs, mutedStyle.Render("None"))
+	}
+	content := append(rows, "", divider, "", headingStyle.Render("NOTES"), noteBody, "", strings.Join(subs, "\n"))
+	return lipgloss.JoinVertical(lipgloss.Left, content...)
+}
+
+func styledTags(tags []model.Tag, width int) string {
+	if len(tags) == 0 {
+		return mutedStyle.Render("none")
+	}
+	parts := make([]string, 0, len(tags))
+	used := 0
+	for _, tag := range tags {
+		name := "#" + tag.Name
+		if used+len(name) > width {
+			parts = append(parts, mutedStyle.Render("…"))
+			break
+		}
+		used += len(name) + 1
+		parts = append(parts, tagColor(tag.Color).Render(name))
+	}
+	return strings.Join(parts, " ")
+}
+
+func sectionHeading(left, right string, width int) string {
+	gap := max(width-lipgloss.Width(left)-lipgloss.Width(right), 1)
+	return headingStyle.Render(left) + strings.Repeat(" ", gap) + mutedStyle.Render(right)
+}
+
+func statusForeground(status model.Status) string {
+	switch status {
+	case model.StatusInProgress:
+		return colorPalette.Medium
+	case model.StatusDone:
+		return colorPalette.Low
+	default:
+		return colorPalette.Info
+	}
+}
+
+func priorityForeground(priority int) string {
+	switch priority {
+	case 1:
+		return colorPalette.Low
+	case 2:
+		return colorPalette.Medium
+	case 3:
+		return colorPalette.Danger
+	default:
+		return colorPalette.Muted
+	}
+}
+
+func dueForeground(due *time.Time, status model.Status) string {
+	if isOverdue(due, status, time.Now()) {
+		return colorPalette.Danger
+	}
+	return colorPalette.Text
+}
+
+func tagNames(tags []model.Tag) []string {
+	if len(tags) == 0 {
+		return []string{"none"}
+	}
+	out := make([]string, len(tags))
+	for i, tag := range tags {
+		out[i] = "#" + tag.Name
+	}
+	return out
+}
+
+func detailLabel(key string) string { return mutedStyle.Render(padRight(key, 10)) }
+
+func keyValue(key, value string, width int, foreground string) string {
+	valueWidth := max(width-10, 4)
+	return detailLabel(key) + lipgloss.NewStyle().Foreground(c(foreground)).Render(truncate(value, valueWidth))
+}
+
+func wrapText(text string, width int) string {
+	if width < 8 {
+		width = 8
+	}
+	var out []string
+	for _, paragraph := range strings.Split(text, "\n") {
+		words := strings.Fields(paragraph)
+		if len(words) == 0 {
+			out = append(out, "")
+			continue
+		}
+		line := ""
+		for _, word := range words {
+			if line == "" {
+				line = word
+			} else if utf8.RuneCountInString(line)+1+utf8.RuneCountInString(word) <= width {
+				line += " " + word
+			} else {
+				out = append(out, line)
+				line = word
+			}
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
+}
+
+func (a App) statusView() string {
+	width := a.contentWidth()
+	innerWidth := max(width-2, 4)
+	stats := fmt.Sprintf("%d tasks · %d due today · %d overdue · %d done", a.stats.Total, a.stats.DueToday, a.stats.Overdue, a.stats.Done)
+	mode := modeNormal.Render("NORMAL")
+	if a.screen == screenForm || a.filtering || a.projectEdit != projectEditNone || a.picker.open {
+		mode = modeInsert.Render("INSERT")
+	} else if a.helpOpen {
+		mode = modeHelp.Render("HELP")
+	}
+	inlineConfirm := a.confirmText != "" && a.screen != screenForm
+	priorityMessage := a.errorText != "" || (a.confirmText != "" && !inlineConfirm)
+	pathText := ""
+	if !priorityMessage {
+		pathText = truncate(shortenHome(a.dbPath), max(innerWidth/3, 8))
+	}
+	available := max(innerWidth-lipgloss.Width(mode)-lipgloss.Width(pathText)-3, 8)
+	message := textStyle.Render(truncate(stats, available))
+	switch {
+	case a.confirmText != "" && !inlineConfirm:
+		message = errorStyle.Render(truncate(a.confirmText, available))
+	case a.errorText != "":
+		message = errorStyle.Render(truncate(a.errorText, available))
+	case a.toast != "":
+		message = toastStyle.Render(truncate(a.toast, available))
+		if a.toastUndo && lipgloss.Width(a.toast)+18 <= available {
+			message += "  " + mutedStyle.Render("press ") + keyStyle.Render("u") + mutedStyle.Render(" to undo")
+		}
+	case a.picker.open:
+		message = textStyle.Render(truncate("Moving “"+titleLine(a.picker.task.Title, 40)+"”", available))
+	case a.projectEdit == projectEditNew:
+		message = textStyle.Render("New project")
+	case a.projectEdit == projectEditRename:
+		message = textStyle.Render("Rename project")
+	case a.projectEdit == projectEditTag:
+		message = textStyle.Render("Rename tag")
+	case a.screen == screenForm:
+		verb := "New task"
+		if a.form.editing != 0 {
+			verb = "Edit task"
+		}
+		message = textStyle.Render(truncate(verb+" in "+a.projectName(a.form.project), available))
+	case a.helpOpen:
+		message = textStyle.Render("Press ? or esc to close")
+	}
+	path := mutedStyle.Render(pathText)
+	gap := max(innerWidth-lipgloss.Width(mode)-lipgloss.Width(message)-lipgloss.Width(path)-1, 1)
+	content := " " + mode + " " + message + strings.Repeat(" ", gap) + path + " "
+	return paint(padRight(content, width), colorPalette.Surface)
+}
+
+func shortenHome(path string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return path
+	}
+	if rest, ok := strings.CutPrefix(path, home); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+		return "~" + rest
+	}
+	return path
+}
+
+func (a App) helpView() string {
+	if a.helpOpen {
+		return ""
+	}
+	width := a.contentWidth()
+	line := a.helpModel.ShortHelpView(shortHelp(a.keys))
+	if a.focus == paneSidebar {
+		line = a.helpModel.ShortHelpView(sidebarHelp(a.keys, a.sidebarTag >= 0))
+	}
+	if a.projectEdit != projectEditNone {
+		line = hint([2]string{"enter", "save"}, [2]string{"esc", "cancel"})
+	}
+	if a.picker.open {
+		line = hint(
+			[2]string{"↑/↓", "choose"},
+			[2]string{"enter", "move"},
+			[2]string{"type", "to filter"},
+			[2]string{"esc", "cancel"},
+		)
+	}
+	if a.screen == screenForm && a.calendar.open {
+		line = hint(
+			[2]string{"←→↑↓", "day"},
+			[2]string{"[ ]", "month"},
+			[2]string{"tab", "time"},
+			[2]string{"t", "today"},
+			[2]string{"enter", "set"},
+			[2]string{"⌫", "clear"},
+			[2]string{"esc", "back"},
+		)
+	} else if a.screen == screenForm && a.form.field == formDue {
+		line = hint(
+			[2]string{"enter", "calendar"},
+			[2]string{"tab", "next field"},
+			[2]string{"shift+tab", "previous"},
+			[2]string{"ctrl+s", "save"},
+			[2]string{"esc", "cancel"},
+		)
+	} else if a.screen == screenForm {
+		line = hint(
+			[2]string{"tab", "next field"},
+			[2]string{"shift+tab", "previous"},
+			[2]string{"←/→", "change option"},
+			[2]string{"ctrl+s", "save"},
+			[2]string{"esc", "cancel"},
+		)
+	}
+	return padRight(lipgloss.NewStyle().MaxWidth(width).Render(line), width)
+}
+
+func utf8Width(value string) int { return lipgloss.Width(value) }
