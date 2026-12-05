@@ -16,6 +16,7 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 - Toggle, delete confirmation, priority cycling, project movement, and in-memory undo
 - Toast notifications, help overlay, and responsive panes
 - Embedded SQLite migrations with WAL and foreign keys enabled
+- Follows your terminal's colour theme (background, text and ANSI colours)
 - `NO_COLOR` support and graceful fallback for limited-color terminals
 
 ## Install
@@ -64,8 +65,19 @@ make build
 tickbox                 # use the platform default data location
 tickbox --seed          # seed an empty database with sample tasks
 tickbox --db ~/tasks.db # use a custom SQLite database
+tickbox --theme builtin # use tickbox's own colours instead of the terminal's
 tickbox --version
 ```
+
+### Colours
+
+By default tickbox asks the terminal for its colours at startup and builds its
+palette from them: text and background from your theme, borders and panels
+mixed between the two, and accents from the theme's ANSI colours (magenta for
+focus, red/yellow/green for priorities, blue for info). Switching terminal
+themes is picked up the next time tickbox starts. Terminals that don't report
+their colours get the built-in palette, which you can also choose with
+`--theme builtin` or `TICKBOX_THEME=builtin`.
 
 The default database is:
 

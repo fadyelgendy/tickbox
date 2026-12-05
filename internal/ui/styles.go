@@ -25,7 +25,9 @@ type palette struct {
 	Info       string
 }
 
-var colorPalette = palette{
+// defaultPalette is the built-in theme, used when the terminal doesn't
+// report its colours (or with --theme builtin).
+var defaultPalette = palette{
 	Background: "#0B0B10",
 	Surface:    "#16161E",
 	Selected:   "#2A2B3D",
@@ -39,6 +41,11 @@ var colorPalette = palette{
 	Low:        "#7DD3C0",
 	Info:       "#8AB4F8",
 }
+
+// colorPalette is the active palette; set it with applyPalette.
+var colorPalette palette
+
+func init() { applyPalette(defaultPalette) }
 
 // Version is set by cmd/tickbox so the help screen can display the build version.
 var Version = "dev"
@@ -63,101 +70,145 @@ func c(name string) color.Color {
 	return lipgloss.Color(name)
 }
 
+// Styles are rebuilt by applyPalette whenever the palette changes.
 var (
+	base,
+	textStyle,
+	badgeStyle,
+	tabStyle,
+	tabActiveStyle,
+	paneStyle,
+	focusedPaneStyle,
+	headingStyle,
+	accentStyle,
+	sectionStyle,
+	sectionDangerStyle,
+	mutedStyle,
+	faintStyle,
+	brightStyle,
+	keyStyle,
+	doneStyle,
+	doneCheckStyle,
+	cursorStyle,
+	priorityNoneStyle,
+	priorityLowStyle,
+	priorityMediumStyle,
+	priorityHighStyle,
+	modeNormal,
+	modeInsert,
+	modeHelp,
+	errorStyle,
+	toastStyle,
+	formModalStyle,
+	inputLabelStyle,
+	inputFocusedLabelStyle,
+	inputBorderStyle,
+	inputFocusedBorderStyle,
+	inputBoxStyle,
+	inputFocusedBoxStyle,
+	buttonStyle,
+	helpOverlayStyle,
+	progressStyle lipgloss.Style
+)
+
+// applyPalette makes p the active palette and rebuilds every style from it.
+func applyPalette(p palette) {
+	colorPalette = p
+	dimColor = blend(p.Background, p.Muted, 0.35)
 	base = lipgloss.NewStyle().Foreground(c(colorPalette.Text))
 
 	textStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Text))
 
 	badgeStyle = lipgloss.NewStyle().
-			Background(c(colorPalette.Accent)).
-			Foreground(c(colorPalette.Background)).
-			Bold(true).
-			Padding(0, 1)
+		Background(c(colorPalette.Accent)).
+		Foreground(c(colorPalette.Background)).
+		Bold(true).
+		Padding(0, 1)
 
-	tabStyle       = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
+	tabStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
 	tabActiveStyle = lipgloss.NewStyle().
-			Foreground(c(colorPalette.Accent)).
-			Underline(true).
-			Bold(true)
+		Foreground(c(colorPalette.Accent)).
+		Underline(true).
+		Bold(true)
 
 	paneStyle = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(c(colorPalette.Border)).
-			Padding(0, 1)
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(c(colorPalette.Border)).
+		Padding(0, 1)
 
 	focusedPaneStyle = lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(c(colorPalette.Accent)).
-				Padding(0, 1)
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(c(colorPalette.Accent)).
+		Padding(0, 1)
 
 	headingStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
-	accentStyle  = lipgloss.NewStyle().Foreground(c(colorPalette.Accent))
+	accentStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Accent))
 
-	sectionStyle       = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
+	sectionStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
 	sectionDangerStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Danger))
 
-	mutedStyle  = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
-	faintStyle  = lipgloss.NewStyle().Foreground(c(colorPalette.Border))
+	mutedStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
+	faintStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Border))
 	brightStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Bright)).Bold(true)
-	keyStyle    = lipgloss.NewStyle().Foreground(c(colorPalette.Bright))
+	keyStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Bright))
 
 	doneStyle = lipgloss.NewStyle().
-			Foreground(c(colorPalette.Muted)).
-			Strikethrough(true)
+		Foreground(c(colorPalette.Muted)).
+		Strikethrough(true)
 	doneCheckStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Low))
 
 	cursorStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Accent)).Bold(true)
 
-	priorityNoneStyle   = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
-	priorityLowStyle    = lipgloss.NewStyle().Foreground(c(colorPalette.Low))
+	priorityNoneStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
+	priorityLowStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Low))
 	priorityMediumStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Medium))
-	priorityHighStyle   = lipgloss.NewStyle().Foreground(c(colorPalette.Danger))
+	priorityHighStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Danger))
 
 	modeNormal = lipgloss.NewStyle().Background(c(colorPalette.Accent)).Foreground(c(colorPalette.Background)).Bold(true).Padding(0, 1)
 	modeInsert = lipgloss.NewStyle().Background(c(colorPalette.Medium)).Foreground(c(colorPalette.Background)).Bold(true).Padding(0, 1)
-	modeHelp   = lipgloss.NewStyle().Background(c(colorPalette.Info)).Foreground(c(colorPalette.Background)).Bold(true).Padding(0, 1)
+	modeHelp = lipgloss.NewStyle().Background(c(colorPalette.Info)).Foreground(c(colorPalette.Background)).Bold(true).Padding(0, 1)
 
 	errorStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Danger)).Bold(true)
 	toastStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Low)).Bold(true)
 
 	formModalStyle = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(c(colorPalette.Accent))
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(c(colorPalette.Accent))
 
-	inputLabelStyle        = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
+	inputLabelStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
 	inputFocusedLabelStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Accent))
-	inputBorderStyle       = lipgloss.NewStyle().
-				BorderStyle(lipgloss.NormalBorder()).
-				BorderBottom(true).
-				BorderForeground(c(colorPalette.Border)).
-				Padding(0, 1)
+	inputBorderStyle = lipgloss.NewStyle().
+		BorderStyle(lipgloss.NormalBorder()).
+		BorderBottom(true).
+		BorderForeground(c(colorPalette.Border)).
+		Padding(0, 1)
 	inputFocusedBorderStyle = lipgloss.NewStyle().
-				BorderStyle(lipgloss.NormalBorder()).
-				BorderBottom(true).
-				BorderForeground(c(colorPalette.Accent)).
-				Padding(0, 1)
+		BorderStyle(lipgloss.NormalBorder()).
+		BorderBottom(true).
+		BorderForeground(c(colorPalette.Accent)).
+		Padding(0, 1)
 	inputBoxStyle = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(c(colorPalette.Border)).
-			Padding(0, 1)
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(c(colorPalette.Border)).
+		Padding(0, 1)
 	inputFocusedBoxStyle = lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(c(colorPalette.Accent)).
-				Padding(0, 1)
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(c(colorPalette.Accent)).
+		Padding(0, 1)
 
 	buttonStyle = lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(c(colorPalette.Border)).
-			Foreground(c(colorPalette.Text)).
-			Padding(0, 2)
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(c(colorPalette.Border)).
+		Foreground(c(colorPalette.Text)).
+		Padding(0, 2)
 
 	helpOverlayStyle = lipgloss.NewStyle().
-				Border(lipgloss.RoundedBorder()).
-				BorderForeground(c(colorPalette.Accent)).
-				Padding(1, 3)
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(c(colorPalette.Accent)).
+		Padding(1, 3)
 
 	progressStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Low))
-)
+}
 
 // sgrPattern matches SGR (Select Graphic Rendition) escape sequences.
 var sgrPattern = regexp.MustCompile(`\x1b\[([0-9;:]*)m`)
@@ -230,7 +281,7 @@ func blend(from, to string, amount float64) string {
 func tint(accent string) string { return blend(colorPalette.Background, accent, 0.14) }
 
 // dimColor is used for content sitting behind a modal.
-var dimColor = blend(colorPalette.Background, colorPalette.Muted, 0.35)
+var dimColor string
 
 // hint renders "key desc • key desc" with bright keys and muted descriptions.
 func hint(pairs ...[2]string) string {
@@ -293,10 +344,7 @@ func priorityStyle(priority int) lipgloss.Style {
 }
 
 func tagColor(color string) lipgloss.Style {
-	if color == "" {
-		color = colorPalette.Info
-	}
-	return lipgloss.NewStyle().Foreground(c(color))
+	return lipgloss.NewStyle().Foreground(c(themedTagColor(color)))
 }
 
 func priorityPill(label string, selected bool, foreground string) string {

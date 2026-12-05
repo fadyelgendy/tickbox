@@ -824,8 +824,11 @@ func (a App) View() tea.View {
 	} else if a.helpOpen {
 		view = a.helpScreen()
 	}
-	v := tea.NewView(paint(view, colorPalette.Background))
-	if !noColor() {
+	if !terminalBackground {
+		view = paint(view, colorPalette.Background)
+	}
+	v := tea.NewView(view)
+	if !noColor() && !terminalBackground {
 		// Also set the terminal's own background so window padding matches.
 		v.BackgroundColor = c(colorPalette.Background)
 	}

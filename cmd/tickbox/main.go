@@ -6,10 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/fadyelgendy/tickbox/internal/store"
+	"github.com/fadyelgendy/tickbox/internal/termcolors"
 	"github.com/fadyelgendy/tickbox/internal/ui"
 )
 
@@ -20,10 +22,16 @@ func run() error {
 		dbPath     string
 		shouldSeed bool
 		showVer    bool
+		theme      string
 	)
+	defaultTheme := os.Getenv("TICKBOX_THEME")
+	if defaultTheme == "" {
+		defaultTheme = "terminal"
+	}
 	flag.StringVar(&dbPath, "db", "", "SQLite database path (default follows XDG_DATA_HOME)")
 	flag.BoolVar(&shouldSeed, "seed", false, "insert sample tasks on first run")
 	flag.BoolVar(&showVer, "version", false, "print version")
+	flag.StringVar(&theme, "theme", defaultTheme, `colour theme: "terminal" follows the terminal's colours, "builtin" uses tickbox's own (env TICKBOX_THEME)`)
 	flag.Parse()
 
 	if showVer {
@@ -31,6 +39,16 @@ func run() error {
 		return nil
 	}
 	ui.Version = version
+	switch theme {
+	case "terminal":
+		// Falls back to the built-in theme if the terminal doesn't answer.
+		if colors, err := termcolors.Query(300 * time.Millisecond); err == nil {
+			ui.UseTerminalTheme(colors)
+		}
+	case "builtin":
+	default:
+		return fmt.Errorf("unknown theme %q (use terminal or builtin)", theme)
+	}
 	if dbPath == "" {
 		dbPath = store.DefaultPath()
 	}
