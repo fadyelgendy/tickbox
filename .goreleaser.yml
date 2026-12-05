@@ -60,6 +60,7 @@ homebrew_casks:
       owner: fadyelgendy
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    skip_upload: "{{ if .Env.HOMEBREW_TAP_TOKEN }}false{{ else }}true{{ end }}"
     homepage: https://github.com/fadyelgendy/tickbox
     description: Keyboard-driven terminal task manager
     license: MIT
@@ -72,3 +73,24 @@ homebrew_casks:
           on_macos do
             run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/tickbox"]
           end
+
+# Publishes the tickbox-bin package to the AUR (yay -S tickbox-bin).
+# AUR_KEY is the private SSH key registered on the AUR account that
+# maintains the package; without it the upload is skipped.
+aurs:
+  - name: tickbox-bin
+    homepage: https://github.com/fadyelgendy/tickbox
+    description: Keyboard-driven terminal task manager
+    maintainers:
+      - Fady G Andrawes
+    license: MIT
+    provides: [tickbox]
+    conflicts: [tickbox]
+    private_key: "{{ .Env.AUR_KEY }}"
+    git_url: ssh://aur@aur.archlinux.org/tickbox-bin.git
+    skip_upload: "{{ if .Env.AUR_KEY }}false{{ else }}true{{ end }}"
+    commit_msg_template: "tickbox {{ .Tag }}"
+    package: |-
+      install -Dm755 tickbox "${pkgdir}/usr/bin/tickbox"
+      install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+      install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"

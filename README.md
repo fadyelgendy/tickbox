@@ -26,6 +26,12 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 brew install --cask fadyelgendy/tap/tickbox
 ```
 
+**Arch Linux (AUR):**
+
+```sh
+yay -S tickbox-bin   # or paru -S tickbox-bin
+```
+
 **Prebuilt binary (Linux, macOS, Windows):** download the archive for your
 platform from the [latest release](https://github.com/fadyelgendy/tickbox/releases/latest),
 unpack it, and put `tickbox` somewhere on your `PATH`:
