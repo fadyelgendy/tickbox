@@ -4,7 +4,9 @@
 Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 `modernc.org/sqlite` driver, so the installed program has no C dependency.
 
-![tickbox main view](docs/screenshot.png)
+![tickbox main view in a terminal with an Omarchy theme](docs/screenshot.png)
+
+<sub>Colours follow your terminal theme. Shown here in foot with an Omarchy theme.</sub>
 
 ## Features
 
@@ -65,25 +67,22 @@ make build
 tickbox                 # use the platform default data location
 tickbox --seed          # seed an empty database with sample tasks
 tickbox --db ~/tasks.db # use a custom SQLite database
-tickbox --theme builtin # use tickbox's own colours instead of the terminal's
+tickbox --theme light   # tickbox's own light colours (or dark)
 tickbox --version
 ```
 
 ### Colours
 
 By default tickbox asks the terminal for its colours at startup and builds its
-palette from them: text and background from your theme, borders and panels
-mixed between the two, and accents from the theme's ANSI colours (magenta for
-focus, red/yellow/green for priorities, blue for info). Switching terminal
-themes is picked up the next time tickbox starts. Terminals that don't report
-their colours get the built-in palette, which you can also choose with
-`--theme builtin` or `TICKBOX_THEME=builtin`.
+palette from them, for light and dark themes alike: text and background from
+your theme, borders and panels mixed between the two, and accents from the
+theme's ANSI colours (magenta for focus, red/yellow/green for priorities, blue
+for info). Switching terminal themes is picked up the next time tickbox starts.
 
-The default database is:
-
-- Linux / macOS: `$XDG_DATA_HOME/tickbox/tickbox.db`
-  (fallback: `~/.local/share/tickbox/tickbox.db`)
-- Windows: `%APPDATA%\tickbox\tickbox.db`
+If a terminal doesn't report its colours, tickbox uses its own light or dark
+palette, picking light when `COLORFGBG` says the background is light. You can
+choose either explicitly with `--theme light`, `--theme dark`, or
+`TICKBOX_THEME=light|dark`.
 
 ## Keyboard shortcuts
 

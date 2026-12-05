@@ -5,12 +5,8 @@ package termcolors
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"regexp"
 	"strconv"
-	"time"
-
-	"github.com/charmbracelet/x/term"
 )
 
 // Colors holds the colours the terminal reported, as "#RRGGBB" strings.
@@ -22,8 +18,8 @@ type Colors struct {
 }
 
 // HasTheme reports whether the terminal answered with enough to build a
-// theme from: its foreground and background.
-func (c Colors) HasTheme() bool { return c.Foreground != "" && c.Background != "" }
+// theme from: its background, which also says whether the theme is light.
+func (c Colors) HasTheme() bool { return c.Background != "" }
 
 // HasANSI reports whether every ANSI colour used for accents was reported.
 func (c Colors) HasANSI() bool {
@@ -35,48 +31,22 @@ func (c Colors) HasANSI() bool {
 	return true
 }
 
-// Query writes the colour queries to the controlling terminal and collects
-// the answers. A trailing Primary Device Attributes request, which every
-// terminal answers, marks the end, so terminals that ignore colour queries
-// cost one round trip instead of the whole timeout.
-func Query(timeout time.Duration) (Colors, error) {
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-	if err != nil {
-		return Colors{}, err
-	}
-	defer func() { _ = tty.Close() }()
-	// Without a read deadline a pending read could swallow the app's first
-	// keypresses, so give up on terminals where deadlines aren't supported.
-	if err := tty.SetReadDeadline(time.Now().Add(timeout)); err != nil {
-		return Colors{}, err
-	}
-	state, err := term.MakeRaw(tty.Fd())
-	if err != nil {
-		return Colors{}, err
-	}
-	defer func() { _ = term.Restore(tty.Fd(), state) }()
-
+// queries asks for the foreground, background and the 16 ANSI colours, then
+// for Primary Device Attributes. Every terminal answers that last one, so it
+// marks the end of the reply and terminals that ignore colour queries cost a
+// single round trip instead of the whole timeout.
+func queries() []byte {
 	var query bytes.Buffer
 	query.WriteString("\x1b]10;?\x1b\\\x1b]11;?\x1b\\")
 	for i := 0; i < 16; i++ {
 		fmt.Fprintf(&query, "\x1b]4;%d;?\x1b\\", i)
 	}
 	query.WriteString("\x1b[c")
-	if _, err := tty.Write(query.Bytes()); err != nil {
-		return Colors{}, err
-	}
-
-	var reply []byte
-	buf := make([]byte, 1024)
-	for !deviceAttrs.Match(reply) {
-		n, err := tty.Read(buf)
-		reply = append(reply, buf[:n]...)
-		if err != nil {
-			break // timeout: use whatever arrived
-		}
-	}
-	return Parse(reply), nil
+	return query.Bytes()
 }
+
+// complete reports whether the terminal has finished answering.
+func complete(reply []byte) bool { return deviceAttrs.Match(reply) }
 
 var (
 	deviceAttrs = regexp.MustCompile(`\x1b\[\?[0-9;]*c`)

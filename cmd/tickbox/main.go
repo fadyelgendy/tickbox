@@ -31,7 +31,7 @@ func run() error {
 	flag.StringVar(&dbPath, "db", "", "SQLite database path (default follows XDG_DATA_HOME)")
 	flag.BoolVar(&shouldSeed, "seed", false, "insert sample tasks on first run")
 	flag.BoolVar(&showVer, "version", false, "print version")
-	flag.StringVar(&theme, "theme", defaultTheme, `colour theme: "terminal" follows the terminal's colours, "builtin" uses tickbox's own (env TICKBOX_THEME)`)
+	flag.StringVar(&theme, "theme", defaultTheme, `colour theme: "terminal" follows the terminal's colours; "light" or "dark" use tickbox's own (env TICKBOX_THEME)`)
 	flag.Parse()
 
 	if showVer {
@@ -41,13 +41,15 @@ func run() error {
 	ui.Version = version
 	switch theme {
 	case "terminal":
-		// Falls back to the built-in theme if the terminal doesn't answer.
-		if colors, err := termcolors.Query(300 * time.Millisecond); err == nil {
-			ui.UseTerminalTheme(colors)
-		}
-	case "builtin":
+		// Falls back to a built-in theme if the terminal doesn't answer.
+		colors, _ := termcolors.Query(300 * time.Millisecond)
+		ui.UseTerminalTheme(colors)
+	case "dark", "builtin":
+		ui.UseBuiltinTheme(false)
+	case "light":
+		ui.UseBuiltinTheme(true)
 	default:
-		return fmt.Errorf("unknown theme %q (use terminal or builtin)", theme)
+		return fmt.Errorf("unknown theme %q (use terminal, light or dark)", theme)
 	}
 	if dbPath == "" {
 		dbPath = store.DefaultPath()
