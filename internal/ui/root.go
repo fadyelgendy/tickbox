@@ -168,6 +168,7 @@ type App struct {
 
 	running      *runningTimer
 	timerTicking bool
+	report       reportState
 }
 
 func New(db *store.Store, dbPath string) App {
@@ -385,6 +386,13 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := a.showToast(msg.message)
 		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
 
+	case reportMsg:
+		if msg.period == a.report.period {
+			a.report.rows = msg.rows
+			a.report.selected = clamp(a.report.selected, 0, max(len(msg.rows)-1, 0))
+		}
+		return a, nil
+
 	case toastExpiredMsg:
 		if msg.id == a.toastID {
 			a.toast = ""
@@ -424,6 +432,8 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			a.helpOpen = false
 		}
 		return a, nil
+	case a.report.open:
+		return a.updateReport(msg)
 	}
 
 	switch {
@@ -460,6 +470,8 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.cycleSort()
 	case key.Matches(msg, a.keys.Timer):
 		return a.toggleTimer()
+	case key.Matches(msg, a.keys.Report):
+		return a.openReport()
 	case key.Matches(msg, a.keys.HideDone):
 		a.hideDone = !a.hideDone
 		return a, loadSnapshot(a.currentFilter())
@@ -913,6 +925,8 @@ func (a App) View() tea.View {
 		view = a.overlay(a.pickerView())
 	} else if a.helpOpen {
 		view = a.helpScreen()
+	} else if a.report.open {
+		view = a.reportScreen()
 	}
 	if !terminalBackground {
 		view = paint(view, colorPalette.Background)

@@ -140,3 +140,48 @@ func TestUndoKeepsTimeEntries(t *testing.T) {
 		t.Fatalf("after undo delete entries = %+v", got.TimeEntries)
 	}
 }
+
+func TestTimeReportClipsToPeriod(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	a, b := newTimerTask(t, s, "A"), newTimerTask(t, s, "B")
+	since := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	insert := func(task int64, start, end time.Time) {
+		t.Helper()
+		if _, err := s.DB.ExecContext(ctx, `INSERT INTO time_entries(task_id, started_at, ended_at) VALUES (?,?,?)`, task, timeString(start), timeString(end)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Entirely before the period: excluded.
+	insert(a.ID, since.Add(-3*time.Hour), since.Add(-2*time.Hour))
+	// Straddles the start: only the 30 minutes after midnight count.
+	insert(a.ID, since.Add(-30*time.Minute), since.Add(30*time.Minute))
+	insert(b.ID, since.Add(time.Hour), since.Add(3*time.Hour))
+	// Running on b since 4h in.
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO time_entries(task_id, started_at) VALUES (?,?)`, b.ID, timeString(since.Add(4*time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := s.TimeReport(ctx, since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[int64]TimeReportRow{}
+	for _, r := range rows {
+		byID[r.TaskID] = r
+	}
+	now := since.Add(5 * time.Hour)
+	if r := byID[a.ID]; r.Sessions != 1 || r.Total(now) != 30*time.Minute {
+		t.Fatalf("task a = %+v total %v", r, r.Total(now))
+	}
+	if r := byID[b.ID]; r.Sessions != 2 || r.RunningSince == nil || r.Total(now) != 3*time.Hour {
+		t.Fatalf("task b = %+v total %v", r, r.Total(now))
+	}
+
+	all, _ := s.TimeReport(ctx, time.Time{})
+	for _, r := range all {
+		if r.TaskID == a.ID && (r.Sessions != 2 || r.Total(now) != 2*time.Hour) {
+			t.Fatalf("all-time task a = %+v total %v", r, r.Total(now))
+		}
+	}
+}

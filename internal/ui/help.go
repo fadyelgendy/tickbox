@@ -50,6 +50,7 @@ func (a App) helpContent(width, height int) string {
 		keyHelp("p", "cycle priority"),
 		keyHelp("m", "move to project"),
 		keyHelp("s", "start / stop timer"),
+		keyHelp("t", "time report"),
 		keyHelp("u", "undo last action"),
 	}
 	filterSort := []string{

@@ -150,11 +150,17 @@ of use is hidden but keeps its colour if you use it again.
 | Key | Action |
 | --- | --- |
 | `s` | Start the timer on the selected task, or stop it if it is already running there |
+| `t` | Open the time report |
 
 Only one timer runs at a time: starting a task stops whichever one was running.
 Starting a to-do task moves it to in progress, and marking a task done stops its
 timer. The detail pane shows the running session and the total time logged on
 the task; the status line shows the running timer from any view.
+
+The time report lists every task with time logged, longest first, with its
+project, session count and total, plus a grand total. Use `←`/`→` to switch
+between today, this week (from Monday) and all time; a session that crosses
+the start of the period only counts the part inside it. `t` or `esc` closes it.
 
 Every session is stored in the `time_entries` table (`task_id`, `started_at`,
 `ended_at`, UTC RFC 3339), so you can query your history directly:

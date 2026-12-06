@@ -24,6 +24,7 @@ type keymap struct {
 	TagFilter  key.Binding
 	Sort       key.Binding
 	Timer      key.Binding
+	Report     key.Binding
 	HideDone   key.Binding
 	Clear      key.Binding
 	Help       key.Binding
@@ -65,6 +66,7 @@ func newKeymap() keymap {
 		TagFilter:  key.NewBinding(key.WithKeys("#"), key.WithHelp("#", "tag filter")),
 		Sort:       key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "sort")),
 		Timer:      key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "start/stop timer")),
+		Report:     key.NewBinding(key.WithKeys("t"), key.WithHelp("t", "time report")),
 		HideDone:   key.NewBinding(key.WithKeys("h"), key.WithHelp("h", "hide done")),
 		Clear:      key.NewBinding(key.WithKeys("esc")),
 		Help:       key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),

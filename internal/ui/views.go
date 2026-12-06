@@ -628,6 +628,8 @@ func (a App) statusView() string {
 		mode = modeInsert.Render("INSERT")
 	} else if a.helpOpen {
 		mode = modeHelp.Render("HELP")
+	} else if a.report.open {
+		mode = modeHelp.Render("REPORT")
 	}
 	inlineConfirm := a.confirmText != "" && a.screen != screenForm
 	priorityMessage := a.errorText != "" || (a.confirmText != "" && !inlineConfirm)

@@ -961,3 +961,75 @@ func TestFormatDuration(t *testing.T) {
 		t.Errorf("formatClock = %q", got)
 	}
 }
+
+func TestTimeReportView(t *testing.T) {
+	app, db := newTestApp(t)
+	ctx := context.Background()
+	short := model.Task{ProjectID: 1, Title: "Short task", Status: model.StatusTodo}
+	long := model.Task{ProjectID: 1, Title: "Long task", Status: model.StatusTodo}
+	untimed := model.Task{ProjectID: 1, Title: "Never timed", Status: model.StatusTodo}
+	for _, task := range []*model.Task{&short, &long, &untimed} {
+		if err := db.CreateTask(ctx, task, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	end := time.Now().UTC().Truncate(time.Second)
+	for _, e := range []struct {
+		id  int64
+		dur time.Duration
+	}{{short.ID, 10 * time.Minute}, {long.ID, 90 * time.Minute}} {
+		if _, err := db.DB.ExecContext(ctx, `INSERT INTO time_entries(task_id, started_at, ended_at) VALUES (?,?,?)`,
+			e.id, end.Add(-e.dur).Format(time.RFC3339), end.Format(time.RFC3339)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app = waitForTasks(t, app, 3)
+	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 120, Height: 30})
+
+	app, cmd := appUpdate(t, app, keyPress("t", 't'))
+	if !app.report.open {
+		t.Fatal("t did not open the report")
+	}
+	app.report.period = periodAll
+	for _, msg := range runCommand(t, loadReport(periodAll)) {
+		app = applyUpdate(t, app, msg)
+	}
+	_ = cmd
+	view := ansi.Strip(app.View().Content)
+	longAt, shortAt := strings.Index(view, "Long task"), strings.Index(view, "Short task")
+	if longAt < 0 || shortAt < 0 || longAt > shortAt {
+		t.Fatalf("report should list Long task before Short task:\n%s", view)
+	}
+	for _, want := range []string{"Time report", "1h 30m", "10m", "2 tasks", "1h 40m", "REPORT"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("report missing %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "Never timed") {
+		t.Fatal("untimed task should not be listed")
+	}
+
+	// → cycles the period and reloads.
+	app, cmd = appUpdate(t, app, specialKey(tea.KeyRight))
+	if app.report.period != periodToday || cmd == nil {
+		t.Fatalf("period after → = %v", app.report.period)
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyEscape))
+	if app.report.open {
+		t.Fatal("esc did not close the report")
+	}
+}
+
+func TestReportPeriodSince(t *testing.T) {
+	// Sunday 6 Dec 2026, 15:00: the week began Monday 30 Nov.
+	now := time.Date(2026, 12, 6, 15, 0, 0, 0, time.Local)
+	if got := periodWeek.since(now); !got.Equal(time.Date(2026, 11, 30, 0, 0, 0, 0, time.Local)) {
+		t.Fatalf("week since = %v", got)
+	}
+	if got := periodToday.since(now); !got.Equal(time.Date(2026, 12, 6, 0, 0, 0, 0, time.Local)) {
+		t.Fatalf("today since = %v", got)
+	}
+	if !periodAll.since(now).IsZero() {
+		t.Fatal("all time should have zero since")
+	}
+}
