@@ -303,8 +303,14 @@ func (a App) taskRowView(task model.Task, width int, now time.Time, selected boo
 	showTag := width >= 50 && rowTagWidth > 0
 
 	cursor := "   "
-	if selected {
+	timing := a.running != nil && a.running.entry.TaskID == task.ID
+	switch {
+	case selected && timing:
+		cursor = cursorStyle.Render("›") + timerStyle().Render("▶") + " "
+	case selected:
 		cursor = " " + cursorStyle.Render("›") + " "
+	case timing:
+		cursor = " " + timerStyle().Render("▶") + " "
 	}
 	check := textStyle.Render("[ ]")
 	marker := priorityStyle(int(task.Priority)).Render(padRight(priorityMarker(task.Priority), 3))
@@ -415,7 +421,7 @@ func (a App) detailView(width, height int) string {
 	return pane(width, height, a.focus == paneDetail).Render(styledTitle + "\n\n" + strings.Join(lines, "\n"))
 }
 
-func detailContent(task model.Task, width int) string {
+func detailContent(task model.Task, width int, now time.Time) string {
 	created := task.CreatedAt.Local()
 	createdText := created.Format("Jan 2")
 	if created.Year() != time.Now().Year() {
@@ -459,8 +465,59 @@ func detailContent(task model.Task, width int) string {
 	if len(task.Subtasks) == 0 {
 		subs = append(subs, mutedStyle.Render("None"))
 	}
-	content := append(rows, "", divider, "", headingStyle.Render("NOTES"), noteBody, "", strings.Join(subs, "\n"))
+	content := append(rows, "", divider, "", timeSection(task, width, now), "", headingStyle.Render("NOTES"), noteBody, "", strings.Join(subs, "\n"))
 	return lipgloss.JoinVertical(lipgloss.Left, content...)
+}
+
+// timeSection shows the running session's elapsed time and the total time
+// logged on the task.
+func timeSection(task model.Task, width int, now time.Time) string {
+	total := task.TrackedTime(now)
+	sessions := len(task.TimeEntries)
+	lines := []string{sectionHeading("TIME TRACKED", formatDuration(total), width)}
+	if running := task.Running(); running != nil {
+		elapsed := formatClock(running.Duration(now))
+		since := running.StartedAt.Local().Format("15:04")
+		lines = append(lines, timerStyle().Render("▶ "+elapsed)+mutedStyle.Render("  since "+since))
+	} else if task.Status != model.StatusDone {
+		lines = append(lines, mutedStyle.Render("Press ")+keyStyle.Render("s")+mutedStyle.Render(" to start the timer"))
+	}
+	if sessions > 0 {
+		label := "sessions"
+		if sessions == 1 {
+			label = "session"
+		}
+		lines = append(lines, mutedStyle.Render(fmt.Sprintf("%d %s", sessions, label)))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func timerStyle() lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(c(colorPalette.Low)).Bold(true)
+}
+
+// formatClock renders a running timer as H:MM:SS.
+func formatClock(d time.Duration) string {
+	d = d.Truncate(time.Second)
+	h := int(d.Hours())
+	m := int(d.Minutes()) % 60
+	s := int(d.Seconds()) % 60
+	return fmt.Sprintf("%d:%02d:%02d", h, m, s)
+}
+
+// formatDuration renders a logged total compactly: 0m, 45s, 12m, 1h 05m.
+func formatDuration(d time.Duration) string {
+	d = d.Truncate(time.Second)
+	switch {
+	case d <= 0:
+		return "0m"
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	default:
+		return fmt.Sprintf("%dh %02dm", int(d.Hours()), int(d.Minutes())%60)
+	}
 }
 
 func styledTags(tags []model.Tag, width int) string {
@@ -580,6 +637,11 @@ func (a App) statusView() string {
 	}
 	available := max(innerWidth-lipgloss.Width(mode)-lipgloss.Width(pathText)-3, 8)
 	message := textStyle.Render(truncate(stats, available))
+	if a.running != nil {
+		clock := "▶ " + formatClock(a.running.entry.Duration(time.Now())) + " "
+		title := truncate(titleLine(a.running.title, 60), max(available-lipgloss.Width(clock), 4))
+		message = timerStyle().Render(clock) + textStyle.Render(title)
+	}
 	switch {
 	case a.confirmText != "" && !inlineConfirm:
 		message = errorStyle.Render(truncate(a.confirmText, available))

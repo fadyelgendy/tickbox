@@ -51,8 +51,21 @@ type snapshotMsg struct {
 	projects []model.Project
 	tags     []model.Tag
 	stats    store.Stats
+	running  *runningTimer
 	err      error
 }
+
+// runningTimer is the work session currently being timed, which may belong
+// to a task outside the current view.
+type runningTimer struct {
+	entry model.TimeEntry
+	title string
+}
+
+// timerTickMsg redraws the elapsed time while a timer runs.
+type timerTickMsg struct{}
+
+const timerTickInterval = time.Second
 
 type actionDoneMsg struct {
 	message string
@@ -152,6 +165,9 @@ type App struct {
 
 	picker   projectPicker
 	calendar calendar
+
+	running      *runningTimer
+	timerTicking bool
 }
 
 func New(db *store.Store, dbPath string) App {
@@ -244,7 +260,11 @@ func loadSnapshot(filter store.TaskFilter) tea.Cmd {
 		if err != nil {
 			return errorMsg{err}
 		}
-		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats}
+		running, err := loadRunningTimer(ctx)
+		if err != nil {
+			return errorMsg{err}
+		}
+		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats, running: running}
 	}
 }
 
@@ -258,6 +278,32 @@ func aProjects(ctx context.Context) ([]model.Project, error) { return currentSto
 func aTags(ctx context.Context) ([]model.Tag, error) { return currentStore.Tags(ctx) }
 
 func storeSnapshot(ctx context.Context) *store.Store { return currentStore }
+
+func loadRunningTimer(ctx context.Context) (*runningTimer, error) {
+	entry, err := currentStore.RunningEntry(ctx)
+	if err != nil || entry == nil {
+		return nil, err
+	}
+	task, err := currentStore.Task(ctx, entry.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	return &runningTimer{entry: *entry, title: task.Title}, nil
+}
+
+func timerTick() tea.Cmd {
+	return tea.Tick(timerTickInterval, func(time.Time) tea.Msg { return timerTickMsg{} })
+}
+
+// startTimerTicks begins the redraw loop if a timer runs and no loop is
+// already going, so there is never more than one tick chain.
+func (a *App) startTimerTicks() tea.Cmd {
+	if a.running == nil || a.timerTicking {
+		return nil
+	}
+	a.timerTicking = true
+	return timerTick()
+}
 
 var currentStore *store.Store
 
@@ -282,6 +328,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		a.errorText = ""
 		a.tasks, a.projects, a.tags, a.stats = msg.tasks, msg.projects, msg.tags, msg.stats
+		a.running = msg.running
+		tick := a.startTimerTicks()
 		if a.project >= len(a.projects) {
 			a.project = 0
 		}
@@ -295,27 +343,35 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.pendingProjectID = 0
 			a.selected = 0
 			a.refreshLayout()
-			return a, loadSnapshot(a.currentFilter())
+			return a, tea.Batch(tick, loadSnapshot(a.currentFilter()))
 		}
 		a.selected = clamp(a.selected, 0, max(len(a.tasks)-1, 0))
 		a.refreshLayout()
-		return a, nil
+		return a, tick
+
+	case timerTickMsg:
+		if a.running == nil {
+			a.timerTicking = false
+			return a, nil
+		}
+		a.refreshDetail()
+		return a, timerTick()
 
 	case actionDoneMsg:
 		a.pushUndo(msg.undo)
-		a.showToast(msg.message)
+		expire := a.showToast(msg.message)
 		a.toastUndo = msg.undo.Kind != ""
-		return a, loadSnapshot(a.currentFilter())
+		return a, tea.Batch(expire, loadSnapshot(a.currentFilter()))
 
 	case undoDoneMsg:
-		a.showToast(msg.message)
-		return a, loadSnapshot(a.currentFilter())
+		expire := a.showToast(msg.message)
+		return a, tea.Batch(expire, loadSnapshot(a.currentFilter()))
 
 	case savedMsg:
 		a.screen = screenNormal
 		a.form.reset()
-		a.showToast("✓ Saved " + msg.title)
-		return a, loadSnapshot(a.currentFilter())
+		expire := a.showToast("✓ Saved " + msg.title)
+		return a, tea.Batch(expire, loadSnapshot(a.currentFilter()))
 
 	case tagSavedMsg:
 		if strings.EqualFold(a.tagFilter, msg.oldName) {
@@ -402,6 +458,8 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a, textinput.Blink
 	case key.Matches(msg, a.keys.Sort):
 		return a.cycleSort()
+	case key.Matches(msg, a.keys.Timer):
+		return a.toggleTimer()
 	case key.Matches(msg, a.keys.HideDone):
 		a.hideDone = !a.hideDone
 		return a, loadSnapshot(a.currentFilter())
@@ -631,6 +689,38 @@ func (a App) toggleSelected() (tea.Model, tea.Cmd) {
 	}
 }
 
+// toggleTimer starts timing the selected task, or stops the timer if it is
+// already running on that task. Starting stops any other running timer.
+func (a App) toggleTimer() (tea.Model, tea.Cmd) {
+	task := a.selectedTask()
+	if task == nil {
+		return a, nil
+	}
+	if task.Status == model.StatusDone {
+		return a, a.showToast("Reopen the task to track time on it")
+	}
+	id, title := task.ID, titleLine(task.Title, 40)
+	if a.running != nil && a.running.entry.TaskID == id {
+		elapsed := a.running.entry.Duration(time.Now())
+		return a, func() tea.Msg {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			if _, err := currentStore.StopTimer(ctx); err != nil {
+				return errorMsg{err}
+			}
+			return actionDoneMsg{message: "■ Stopped “" + title + "” after " + formatDuration(elapsed)}
+		}
+	}
+	return a, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if _, err := currentStore.StartTimer(ctx, id); err != nil {
+			return errorMsg{err}
+		}
+		return actionDoneMsg{message: "▶ Started “" + title + "”"}
+	}
+}
+
 func (a App) confirmDelete() (tea.Model, tea.Cmd) {
 	task := a.selectedTask()
 	if task == nil {
@@ -793,7 +883,7 @@ func (a *App) refreshDetail() {
 	if task == nil {
 		a.viewport.SetContent(mutedStyle.Render("No task selected"))
 	} else {
-		a.viewport.SetContent(detailContent(*task, a.detailWidth()))
+		a.viewport.SetContent(detailContent(*task, a.detailWidth(), time.Now()))
 	}
 	_, _, detailWidth, paneHeight := a.paneGeometry()
 	if detailWidth == 0 {

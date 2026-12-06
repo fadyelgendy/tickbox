@@ -145,13 +145,33 @@ Inbox is the fallback project and can't be renamed or deleted.
 The sidebar only lists tags that at least one task uses. A tag that falls out
 of use is hidden but keeps its colour if you use it again.
 
+### Time tracking
+
+| Key | Action |
+| --- | --- |
+| `s` | Start the timer on the selected task, or stop it if it is already running there |
+
+Only one timer runs at a time: starting a task stops whichever one was running.
+Starting a to-do task moves it to in progress, and marking a task done stops its
+timer. The detail pane shows the running session and the total time logged on
+the task; the status line shows the running timer from any view.
+
+Every session is stored in the `time_entries` table (`task_id`, `started_at`,
+`ended_at`, UTC RFC 3339), so you can query your history directly:
+
+```sh
+sqlite3 ~/.local/share/tickbox/tickbox.db \
+  "SELECT t.title, SUM(strftime('%s', COALESCE(e.ended_at, 'now')) - strftime('%s', e.started_at)) / 60 AS minutes
+   FROM time_entries e JOIN tasks t ON t.id = e.task_id GROUP BY t.id ORDER BY minutes DESC"
+```
+
 ### Filtering and sorting
 
 | Key | Action |
 | --- | --- |
 | `/` | Fuzzy filter titles, notes, and tags |
 | `#` | Filter by tag |
-| `s` | Cycle due, priority, created, and title sort |
+| `o` | Cycle due, priority, created, and title sort |
 | `h` | Hide/show completed tasks |
 | `esc` | Clear active filter |
 

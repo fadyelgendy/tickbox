@@ -882,3 +882,82 @@ func TestFormTextFieldsAcceptHAndL(t *testing.T) {
 		t.Fatalf("priority after l = %d, want 1", app.form.priority)
 	}
 }
+
+func TestTimerStartStopAndDisplay(t *testing.T) {
+	app, db := newTestApp(t)
+	ctx := context.Background()
+	task := model.Task{ProjectID: 1, Title: "Timed task", Status: model.StatusTodo}
+	if err := db.CreateTask(ctx, &task, nil); err != nil {
+		t.Fatalf("CreateTask() error = %v", err)
+	}
+	app = waitForTasks(t, app, 1)
+	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 140, Height: 40})
+
+	app, cmd := appUpdate(t, app, keyPress("s", 's'))
+	for _, msg := range runCommand(t, cmd) {
+		app = applyUpdate(t, app, msg)
+	}
+	running, err := db.RunningEntry(ctx)
+	if err != nil || running == nil || running.TaskID != task.ID {
+		t.Fatalf("RunningEntry() = %+v, %v", running, err)
+	}
+	app = waitForTasks(t, app, 1)
+	if app.running == nil || !app.timerTicking {
+		t.Fatalf("app did not pick up the running timer: running=%v ticking=%v", app.running, app.timerTicking)
+	}
+	if got := app.tasks[0]; got.Status != model.StatusInProgress {
+		t.Fatalf("status after start = %s, want in_progress", got.Status)
+	}
+	view := ansi.Strip(app.View().Content)
+	for _, want := range []string{"TIME TRACKED", "▶ 0:00:0", "Timed task"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("view missing %q:\n%s", want, view)
+		}
+	}
+
+	app, cmd = appUpdate(t, app, keyPress("s", 's'))
+	for _, msg := range runCommand(t, cmd) {
+		app = applyUpdate(t, app, msg)
+	}
+	if running, _ := db.RunningEntry(ctx); running != nil {
+		t.Fatalf("timer still running after second s: %+v", running)
+	}
+	app = waitForTasks(t, app, 1)
+	if app.running != nil {
+		t.Fatal("app still shows a running timer")
+	}
+	// The tick loop winds down once nothing is running.
+	app = applyUpdate(t, app, timerTickMsg{})
+	if app.timerTicking {
+		t.Fatal("timer tick loop kept going with nothing running")
+	}
+	if entries, _ := db.TimeEntries(ctx, task.ID); len(entries) != 1 || entries[0].EndedAt == nil {
+		t.Fatalf("stored entries = %+v", entries)
+	}
+}
+
+func TestSortMovedToO(t *testing.T) {
+	app, _ := newTestApp(t)
+	app = applyUpdate(t, app, keyPress("o", 'o'))
+	if app.sort != store.SortPriority {
+		t.Fatalf("sort after o = %s, want priority", app.sort)
+	}
+}
+
+func TestFormatDuration(t *testing.T) {
+	cases := map[time.Duration]string{
+		0:                               "0m",
+		45 * time.Second:                "45s",
+		12*time.Minute + 30*time.Second: "12m",
+		time.Hour + 5*time.Minute:       "1h 05m",
+		26*time.Hour + 59*time.Minute:   "26h 59m",
+	}
+	for d, want := range cases {
+		if got := formatDuration(d); got != want {
+			t.Errorf("formatDuration(%v) = %q, want %q", d, got, want)
+		}
+	}
+	if got := formatClock(time.Hour + 2*time.Minute + 3*time.Second); got != "1:02:03" {
+		t.Errorf("formatClock = %q", got)
+	}
+}

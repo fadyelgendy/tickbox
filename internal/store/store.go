@@ -334,15 +334,28 @@ func (s *Store) loadTaskRelations(ctx context.Context, t *model.Task) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = subRows.Close() }()
 	for subRows.Next() {
 		var sub model.Subtask
 		if err := subRows.Scan(&sub.ID, &sub.TaskID, &sub.Title, &sub.Done, &sub.Position); err != nil {
+			_ = subRows.Close()
 			return err
 		}
 		t.Subtasks = append(t.Subtasks, sub)
 	}
-	return subRows.Err()
+	if err := subRows.Err(); err != nil {
+		_ = subRows.Close()
+		return err
+	}
+	if err := subRows.Close(); err != nil {
+		return err
+	}
+
+	entries, err := s.TimeEntries(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	t.TimeEntries = entries
+	return nil
 }
 
 func (s *Store) Task(ctx context.Context, id int64) (model.Task, error) {
@@ -557,7 +570,13 @@ func (s *Store) UpdateTask(ctx context.Context, t *model.Task, tagNames []string
 		_ = tx.Rollback()
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if t.Status == model.StatusDone {
+		return s.stopTaskTimer(ctx, t.ID)
+	}
+	return nil
 }
 
 func (s *Store) DeleteTask(ctx context.Context, id int64) error {
@@ -571,8 +590,13 @@ func (s *Store) SetStatus(ctx context.Context, id int64, status model.Status) er
 	if status == model.StatusDone {
 		completed = ts
 	}
-	_, err := s.DB.ExecContext(ctx, `UPDATE tasks SET status=?, updated_at=?, completed_at=? WHERE id=?`, string(status), ts, completed, id)
-	return err
+	if _, err := s.DB.ExecContext(ctx, `UPDATE tasks SET status=?, updated_at=?, completed_at=? WHERE id=?`, string(status), ts, completed, id); err != nil {
+		return err
+	}
+	if status == model.StatusDone {
+		return s.stopTaskTimer(ctx, id)
+	}
+	return nil
 }
 
 func (s *Store) SetPriority(ctx context.Context, id int64, priority model.Priority) error {
@@ -598,17 +622,43 @@ func (s *Store) RestoreTask(ctx context.Context, original model.Task) error {
 	if err != nil {
 		return err
 	}
-	if err := s.DeleteTask(ctx, original.ID); err != nil {
-		return err
-	}
-	_, err = s.DB.ExecContext(ctx, `INSERT INTO tasks(id,project_id,title,notes,priority,status,due_at,created_at,updated_at,completed_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-		original.ID, projectID, original.Title, original.Notes, int(original.Priority), string(original.Status), nullableTimeString(original.DueAt), timeString(original.CreatedAt), timeString(original.UpdatedAt), nullableTimeString(original.CompletedAt))
-	if err != nil {
-		return err
+	if tags == nil {
+		// Non-nil so replaceRelations clears tags added since the snapshot.
+		tags = []model.Tag{}
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE tasks SET project_id=?, title=?, notes=?, priority=?, status=?, due_at=?, created_at=?, updated_at=?, completed_at=? WHERE id=?`,
+		projectID, original.Title, original.Notes, int(original.Priority), string(original.Status), nullableTimeString(original.DueAt), timeString(original.CreatedAt), timeString(original.UpdatedAt), nullableTimeString(original.CompletedAt), original.ID)
+	if err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		// The task was deleted: recreate it along with its time log. A
+		// session that was running when it was deleted is restored stopped
+		// at the moment of deletion rather than left running.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO tasks(id,project_id,title,notes,priority,status,due_at,created_at,updated_at,completed_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+			original.ID, projectID, original.Title, original.Notes, int(original.Priority), string(original.Status), nullableTimeString(original.DueAt), timeString(original.CreatedAt), timeString(original.UpdatedAt), nullableTimeString(original.CompletedAt)); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		for _, e := range original.TimeEntries {
+			ended := e.EndedAt
+			if ended == nil {
+				ts := original.UpdatedAt
+				if ts.Before(e.StartedAt) {
+					ts = e.StartedAt
+				}
+				ended = &ts
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO time_entries(task_id, started_at, ended_at) VALUES (?,?,?)`, original.ID, timeString(e.StartedAt), timeString(*ended)); err != nil {
+				_ = tx.Rollback()
+				return err
+			}
+		}
 	}
 	if err := replaceRelations(ctx, tx, original.ID, tags, original.Subtasks); err != nil {
 		_ = tx.Rollback()

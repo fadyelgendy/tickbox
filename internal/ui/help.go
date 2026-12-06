@@ -49,13 +49,14 @@ func (a App) helpContent(width, height int) string {
 		keyHelp("d", "delete (confirm)"),
 		keyHelp("p", "cycle priority"),
 		keyHelp("m", "move to project"),
+		keyHelp("s", "start / stop timer"),
 		keyHelp("u", "undo last action"),
 	}
 	filterSort := []string{
 		accentStyle.Render("FILTER & SORT"),
 		keyHelp("/", "fuzzy filter"),
 		keyHelp("#", "filter by tag"),
-		keyHelp("s", "cycle sort order"),
+		keyHelp("o", "cycle sort order"),
 		keyHelp("h", "hide / show done"),
 		keyHelp("esc", "clear filter"),
 		"",

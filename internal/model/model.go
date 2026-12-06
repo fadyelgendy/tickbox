@@ -55,6 +55,47 @@ type Task struct {
 	CompletedAt *time.Time `json:"completed_at"`
 	Tags        []Tag      `json:"tags,omitempty"`
 	Subtasks    []Subtask  `json:"subtasks,omitempty"`
+	// TimeEntries holds every work session on the task, oldest first.
+	TimeEntries []TimeEntry `json:"time_entries,omitempty"`
+}
+
+// TimeEntry is one work session on a task. EndedAt is nil while it runs.
+type TimeEntry struct {
+	ID        int64      `json:"id"`
+	TaskID    int64      `json:"task_id"`
+	StartedAt time.Time  `json:"started_at"`
+	EndedAt   *time.Time `json:"ended_at"`
+}
+
+// Duration is the session's length, measured up to now if it is running.
+func (e TimeEntry) Duration(now time.Time) time.Duration {
+	end := now
+	if e.EndedAt != nil {
+		end = *e.EndedAt
+	}
+	if end.Before(e.StartedAt) {
+		return 0
+	}
+	return end.Sub(e.StartedAt)
+}
+
+// Running returns the task's running session, if any.
+func (t Task) Running() *TimeEntry {
+	for i := range t.TimeEntries {
+		if t.TimeEntries[i].EndedAt == nil {
+			return &t.TimeEntries[i]
+		}
+	}
+	return nil
+}
+
+// TrackedTime is the total time spent on the task, including a running session.
+func (t Task) TrackedTime(now time.Time) time.Duration {
+	var total time.Duration
+	for _, e := range t.TimeEntries {
+		total += e.Duration(now)
+	}
+	return total
 }
 
 func (t Task) Clone() Task {
@@ -69,5 +110,16 @@ func (t Task) Clone() Task {
 	}
 	out.Tags = append([]Tag(nil), t.Tags...)
 	out.Subtasks = append([]Subtask(nil), t.Subtasks...)
+	out.TimeEntries = make([]TimeEntry, len(t.TimeEntries))
+	for i, e := range t.TimeEntries {
+		out.TimeEntries[i] = e
+		if e.EndedAt != nil {
+			v := *e.EndedAt
+			out.TimeEntries[i].EndedAt = &v
+		}
+	}
+	if len(out.TimeEntries) == 0 {
+		out.TimeEntries = nil
+	}
 	return out
 }

@@ -23,6 +23,7 @@ type keymap struct {
 	Filter     key.Binding
 	TagFilter  key.Binding
 	Sort       key.Binding
+	Timer      key.Binding
 	HideDone   key.Binding
 	Clear      key.Binding
 	Help       key.Binding
@@ -62,7 +63,8 @@ func newKeymap() keymap {
 		Undo:       key.NewBinding(key.WithKeys("u"), key.WithHelp("u", "undo")),
 		Filter:     key.NewBinding(key.WithKeys("/"), key.WithHelp("/", "filter")),
 		TagFilter:  key.NewBinding(key.WithKeys("#"), key.WithHelp("#", "tag filter")),
-		Sort:       key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "sort")),
+		Sort:       key.NewBinding(key.WithKeys("o"), key.WithHelp("o", "sort")),
+		Timer:      key.NewBinding(key.WithKeys("s"), key.WithHelp("s", "start/stop timer")),
 		HideDone:   key.NewBinding(key.WithKeys("h"), key.WithHelp("h", "hide done")),
 		Clear:      key.NewBinding(key.WithKeys("esc")),
 		Help:       key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
@@ -94,5 +96,5 @@ func sidebarHelp(keys keymap, onTag bool) []key.Binding {
 }
 
 func shortHelp(keys keymap) []key.Binding {
-	return []key.Binding{keys.Up, keys.Down, keys.Add, keys.Edit, keys.Toggle, keys.Delete, keys.Filter, keys.NextPane, keys.Help, keys.Quit}
+	return []key.Binding{keys.Up, keys.Down, keys.Add, keys.Edit, keys.Toggle, keys.Timer, keys.Delete, keys.Filter, keys.NextPane, keys.Help, keys.Quit}
 }
