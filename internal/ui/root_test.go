@@ -373,10 +373,12 @@ func TestDeleteConfirmationIsVisible(t *testing.T) {
 	app = waitForTasks(t, app, 1)
 	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 80, Height: 24})
 	app = applyUpdate(t, app, keyPress("d", 'd'))
-	_, listWidth, _, paneHeight := app.paneGeometry()
-	list := ansi.Strip(app.listView(listWidth, paneHeight))
-	if !strings.Contains(list, `Delete “Confirm layout”?`) {
-		t.Fatalf("list view missing inline confirmation: %s", list)
+	view := ansi.Strip(app.View().Content)
+	if !strings.Contains(view, `Delete “Confirm layout”?`) {
+		t.Fatalf("view missing confirmation dialog: %s", view)
+	}
+	if !strings.Contains(view, "y yes  n no") {
+		t.Fatalf("confirmation dialog missing key hints: %s", view)
 	}
 }
 

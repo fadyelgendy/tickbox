@@ -115,7 +115,7 @@ func (a App) helpContent(width, height int) string {
 		samples = append(samples, "")
 	}
 	samples = append(samples,
-		accentStyle.Render("DELETE CONFIRMATION (shown inline at the bottom of the list)"),
+		accentStyle.Render("DELETE CONFIRMATION (shown as a dialog over the screen)"),
 		confirmSample,
 	)
 	if innerHeight >= 20 {

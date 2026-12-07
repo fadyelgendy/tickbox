@@ -311,6 +311,28 @@ func confirmBox(text string, maxWidth int) string {
 	return tintedBox(content, colorPalette.Danger, 1)
 }
 
+// confirmDialog renders a confirmation prompt as a standalone modal: the
+// question wraps instead of being cut off, and the keys sit on their own line.
+func confirmDialog(text string, screenWidth int) string {
+	question, _, _ := strings.Cut(text, "  y yes")
+	if screenWidth <= 0 {
+		screenWidth = 100
+	}
+	inner := clamp(screenWidth-12, 20, 56)
+	if w := lipgloss.Width(question); w < inner {
+		inner = max(w, 24)
+	}
+	keys := hint([2]string{"y", "yes"}) + "  " + hint([2]string{"n", "no"})
+	content := lipgloss.JoinVertical(lipgloss.Left,
+		"",
+		errorStyle.Width(inner).Render(question),
+		"",
+		keys,
+		"",
+	)
+	return tintedBox(content, colorPalette.Danger, 2)
+}
+
 // tintedBox draws a rounded border in accent and fills only the interior with
 // a dark tint of it, so no fill bleeds outside the border line.
 func tintedBox(content, accent string, padX int) string {

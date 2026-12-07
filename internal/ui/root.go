@@ -921,6 +921,8 @@ func (a App) View() tea.View {
 		if a.calendar.open {
 			view = a.placeOver(view, a.calendarView())
 		}
+	} else if a.confirmText != "" {
+		view = a.overlay(confirmDialog(a.confirmText, a.width))
 	} else if a.picker.open {
 		view = a.overlay(a.pickerView())
 	} else if a.helpOpen {

@@ -245,27 +245,22 @@ func (a App) listView(width, height int) string {
 		lines = append(lines, inputFocusedBorderStyle.Width(innerWidth).Render(prompt))
 	}
 
-	var footer []string
-	if a.confirmText != "" {
-		footer = strings.Split(confirmBox(a.confirmText, innerWidth), "\n")
-	} else {
-		positionText := fmt.Sprintf("%d/%d", min(a.selected+1, len(a.tasks)), len(a.tasks))
-		position := mutedStyle.Render(positionText)
-		trackWidth := max(innerWidth-lipgloss.Width(position)-1, 1)
-		thumbWidth := trackWidth
-		if len(body) > 0 {
-			visible := max(innerHeight-len(lines)-1, 1)
-			thumbWidth = clamp(trackWidth*min(visible, len(body))/len(body), 1, trackWidth)
-		}
-		thumbStart := 0
-		if len(a.tasks) > 1 {
-			thumbStart = (trackWidth - thumbWidth) * a.selected / (len(a.tasks) - 1)
-		}
-		track := faintStyle.Render(strings.Repeat("─", thumbStart)) +
-			mutedStyle.Render(strings.Repeat("─", thumbWidth)) +
-			faintStyle.Render(strings.Repeat("─", trackWidth-thumbStart-thumbWidth))
-		footer = []string{position + " " + track}
+	positionText := fmt.Sprintf("%d/%d", min(a.selected+1, len(a.tasks)), len(a.tasks))
+	position := mutedStyle.Render(positionText)
+	trackWidth := max(innerWidth-lipgloss.Width(position)-1, 1)
+	thumbWidth := trackWidth
+	if len(body) > 0 {
+		visible := max(innerHeight-len(lines)-1, 1)
+		thumbWidth = clamp(trackWidth*min(visible, len(body))/len(body), 1, trackWidth)
 	}
+	thumbStart := 0
+	if len(a.tasks) > 1 {
+		thumbStart = (trackWidth - thumbWidth) * a.selected / (len(a.tasks) - 1)
+	}
+	track := faintStyle.Render(strings.Repeat("─", thumbStart)) +
+		mutedStyle.Render(strings.Repeat("─", thumbWidth)) +
+		faintStyle.Render(strings.Repeat("─", trackWidth-thumbStart-thumbWidth))
+	footer := []string{position + " " + track}
 
 	visibleRows := max(innerHeight-len(lines)-len(footer), 1)
 	offset := clamp(selEnd-visibleRows+1, 0, max(len(body)-visibleRows, 0))
