@@ -1,0 +1,151 @@
+// Package agent starts AI coding agents (Claude Code, Codex) on tasks and
+// supervises them until they finish.
+package agent
+
+import (
+	"encoding/json"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/fadyelgendy/tickbox/internal/model"
+)
+
+// Kind is an AI agent tickbox can run.
+type Kind struct {
+	ID     string // stored in agent_runs.agent
+	Name   string // shown to the user
+	Binary string // command looked up on PATH
+}
+
+// Kinds lists the supported agents in the order they are offered.
+var Kinds = []Kind{
+	{ID: "claude", Name: "Claude Code", Binary: "claude"},
+	{ID: "codex", Name: "Codex", Binary: "codex"},
+}
+
+// Lookup returns the agent with the given ID.
+func Lookup(id string) (Kind, bool) {
+	for _, k := range Kinds {
+		if k.ID == id {
+			return k, true
+		}
+	}
+	return Kind{}, false
+}
+
+// Name returns the display name for an agent ID, or the ID itself.
+func Name(id string) string {
+	if k, ok := Lookup(id); ok {
+		return k.Name
+	}
+	return id
+}
+
+// lookPath is exec.LookPath, replaceable in tests.
+var lookPath = exec.LookPath
+
+// Installed reports whether the agent's command is on PATH.
+func (k Kind) Installed() bool {
+	_, err := lookPath(k.Binary)
+	return err == nil
+}
+
+// invocation is everything needed to build an agent's command line.
+type invocation struct {
+	prompt      string
+	workdir     string
+	exe         string // the tickbox binary, for the MCP server
+	dbPath      string
+	summaryPath string // where Codex writes its final message
+}
+
+// args returns the command-line arguments for the agent. Both run without
+// a person watching, with guarded autonomy: Claude's auto permission mode
+// approves routine edits and commands and blocks risky ones; Codex runs
+// commands in its workspace-write sandbox, limited to the folder, and
+// reviews approval requests itself.
+// Each gets tickbox's MCP server so it can tick subtasks.
+func (k Kind) args(inv invocation) []string {
+	switch k.ID {
+	case "claude":
+		mcpConfig, _ := json.Marshal(map[string]any{
+			"mcpServers": map[string]any{
+				"tickbox": map[string]any{"type": "stdio", "command": inv.exe, "args": []string{"mcp", "--db", inv.dbPath}},
+			},
+		})
+		return []string{
+			"-p", inv.prompt,
+			"--output-format", "stream-json", "--verbose",
+			"--permission-mode", "auto",
+			"--mcp-config", string(mcpConfig),
+			"--allowedTools", "mcp__tickbox",
+		}
+	case "codex":
+		command, _ := json.Marshal(inv.exe)
+		mcpArgs, _ := json.Marshal([]string{"mcp", "--db", inv.dbPath})
+		return []string{
+			"exec",
+			// Implies the workspace-write sandbox; Codex rejects the two
+			// flags together.
+			"--approve-for-me",
+			"--skip-git-repo-check",
+			"--color", "never",
+			"-C", inv.workdir,
+			"-o", inv.summaryPath,
+			// JSON strings and arrays are valid TOML values.
+			"-c", "mcp_servers.tickbox.command=" + string(command),
+			"-c", "mcp_servers.tickbox.args=" + string(mcpArgs),
+			inv.prompt,
+		}
+	}
+	return nil
+}
+
+// Prompt is the instruction given to an agent working on task.
+func Prompt(task model.Task, project model.Project) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "You are working on a task from the user's tickbox task list.\n\n")
+	fmt.Fprintf(&b, "Task #%d: %s\n", task.ID, task.Title)
+	fmt.Fprintf(&b, "Project: %s\n", project.Name)
+	priorities := []string{"none", "low", "medium", "high"}
+	if p := int(task.Priority); p > 0 && p < len(priorities) {
+		fmt.Fprintf(&b, "Priority: %s\n", priorities[p])
+	}
+	if task.DueAt != nil {
+		fmt.Fprintf(&b, "Due: %s\n", task.DueAt.Local().Format(time.RFC1123))
+	}
+	if len(task.Tags) > 0 {
+		names := make([]string, len(task.Tags))
+		for i, tag := range task.Tags {
+			names[i] = "#" + tag.Name
+		}
+		fmt.Fprintf(&b, "Tags: %s\n", strings.Join(names, " "))
+	}
+	if notes := strings.TrimSpace(task.Notes); notes != "" {
+		fmt.Fprintf(&b, "\nNotes:\n%s\n", notes)
+	}
+	if len(task.Subtasks) > 0 {
+		fmt.Fprintf(&b, "\nChecklist (subtask id: title):\n")
+		for _, sub := range task.Subtasks {
+			mark := " "
+			if sub.Done {
+				mark = "x"
+			}
+			fmt.Fprintf(&b, "- [%s] %d: %s\n", mark, sub.ID, sub.Title)
+		}
+	}
+	if rules := strings.TrimSpace(project.AgentRules); rules != "" {
+		fmt.Fprintf(&b, "\nProject rules. Follow them strictly; they override your defaults:\n%s\n", rules)
+	}
+	fmt.Fprintf(&b, `
+How to work:
+- Your working folder is %s. Work only inside it.
+- Nobody is watching this run, so don't ask questions; make reasonable choices and note them in your summary.
+- The tickbox MCP server is connected. As you finish checklist items, tick them with set_subtask_done (task_id %d). Use add_subtask for extra steps you discover.
+- Don't change the task's status or append notes yourself; tickbox marks the task for review when you finish.
+- End with a short summary of what you changed and anything the user should check. tickbox saves your final message as the run summary.
+`, project.SourcePath, task.ID)
+	return b.String()
+}

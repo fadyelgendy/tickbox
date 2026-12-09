@@ -1,0 +1,183 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/fadyelgendy/tickbox/internal/model"
+)
+
+// Agent run errors.
+var (
+	ErrNoSource      = errors.New("the project has no source location; set it with e in the sidebar")
+	ErrAgentBusy     = errors.New("an agent is already working in this project")
+	ErrAgentTaskDone = errors.New("task is done; reopen it to assign an agent")
+	ErrRunFinished   = errors.New("the agent run has already finished")
+)
+
+const agentRunColumns = `id, task_id, agent, status, pid, workdir, log_path, summary, error, exit_code, started_at, ended_at`
+
+func scanAgentRun(row rowScanner) (model.AgentRun, error) {
+	var run model.AgentRun
+	var status string
+	var pid, exitCode sql.NullInt64
+	var started, ended any
+	if err := row.Scan(&run.ID, &run.TaskID, &run.Agent, &status, &pid, &run.Workdir, &run.LogPath, &run.Summary, &run.Error, &exitCode, &started, &ended); err != nil {
+		return run, err
+	}
+	run.Status = model.AgentStatus(status)
+	run.PID = int(pid.Int64)
+	if exitCode.Valid {
+		code := int(exitCode.Int64)
+		run.ExitCode = &code
+	}
+	var err error
+	if run.StartedAt, err = scanTime(started); err != nil {
+		return run, err
+	}
+	run.EndedAt, err = nullableScanTime(ended)
+	return run, err
+}
+
+// AgentRun returns one run.
+func (s *Store) AgentRun(ctx context.Context, id int64) (model.AgentRun, error) {
+	run, err := scanAgentRun(s.DB.QueryRowContext(ctx, `SELECT `+agentRunColumns+` FROM agent_runs WHERE id=?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return run, fmt.Errorf("agent run %d: %w", id, ErrNotFound)
+	}
+	return run, err
+}
+
+// LatestAgentRun returns the task's most recent run, or nil if it has none.
+func (s *Store) LatestAgentRun(ctx context.Context, taskID int64) (*model.AgentRun, error) {
+	run, err := scanAgentRun(s.DB.QueryRowContext(ctx, `SELECT `+agentRunColumns+` FROM agent_runs WHERE task_id=? ORDER BY id DESC LIMIT 1`, taskID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &run, nil
+}
+
+// ActiveAgentRuns returns every run that hasn't finished.
+func (s *Store) ActiveAgentRuns(ctx context.Context) ([]model.AgentRun, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+agentRunColumns+` FROM agent_runs WHERE status IN ('starting', 'running') ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var runs []model.AgentRun
+	for rows.Next() {
+		run, err := scanAgentRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
+}
+
+// StartAgentRun records a new run of agent on a task, in the task's project
+// source folder. logPath is built from the new run's ID by logPathFor. It
+// refuses when the project has no source location, the task is done, or
+// another agent is active anywhere in the same project, since agents would
+// share the folder.
+func (s *Store) StartAgentRun(ctx context.Context, taskID int64, agent string, logPathFor func(runID int64) string) (model.AgentRun, error) {
+	if strings.TrimSpace(agent) == "" {
+		return model.AgentRun{}, errors.New("agent is required")
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return model.AgentRun{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var projectID int64
+	var status, source string
+	err = tx.QueryRowContext(ctx, `SELECT t.project_id, t.status, p.source_path FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?`, taskID).Scan(&projectID, &status, &source)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.AgentRun{}, fmt.Errorf("task %d: %w", taskID, ErrNotFound)
+	}
+	if err != nil {
+		return model.AgentRun{}, err
+	}
+	if model.Status(status) == model.StatusDone {
+		return model.AgentRun{}, ErrAgentTaskDone
+	}
+	if source == "" {
+		return model.AgentRun{}, ErrNoSource
+	}
+	var busy int
+	if err := tx.QueryRowContext(ctx, `
+SELECT EXISTS(SELECT 1 FROM agent_runs r JOIN tasks t ON t.id=r.task_id
+              WHERE t.project_id=? AND r.status IN ('starting', 'running'))`, projectID).Scan(&busy); err != nil {
+		return model.AgentRun{}, err
+	}
+	if busy == 1 {
+		return model.AgentRun{}, ErrAgentBusy
+	}
+	started := now()
+	res, err := tx.ExecContext(ctx, `INSERT INTO agent_runs(task_id, agent, status, workdir, log_path, started_at) VALUES (?, ?, 'starting', ?, '', ?)`,
+		taskID, agent, source, timeString(started))
+	if err != nil {
+		return model.AgentRun{}, err
+	}
+	id, _ := res.LastInsertId()
+	logPath := logPathFor(id)
+	if _, err := tx.ExecContext(ctx, `UPDATE agent_runs SET log_path=? WHERE id=?`, logPath, id); err != nil {
+		return model.AgentRun{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return model.AgentRun{}, err
+	}
+	return model.AgentRun{ID: id, TaskID: taskID, Agent: agent, Status: model.AgentStarting, Workdir: source, LogPath: logPath, StartedAt: started}, nil
+}
+
+// SetAgentRunPID records the runner process supervising a run.
+func (s *Store) SetAgentRunPID(ctx context.Context, id int64, pid int) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE agent_runs SET pid=? WHERE id=?`, pid, id)
+	return err
+}
+
+// MarkAgentRunRunning records that the agent process has started, and moves
+// a to-do task to in progress.
+func (s *Store) MarkAgentRunRunning(ctx context.Context, id int64, pid int) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE agent_runs SET status='running', pid=? WHERE id=? AND status IN ('starting', 'running')`, pid, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrRunFinished
+	}
+	_, err = s.DB.ExecContext(ctx, `
+UPDATE tasks SET status='in_progress', updated_at=?
+WHERE status='todo' AND id=(SELECT task_id FROM agent_runs WHERE id=?)`, timeString(now()), id)
+	return err
+}
+
+// FinishAgentRun records how a run ended. A run that already finished is
+// left alone, so a cancel can't be overwritten by a later failure.
+func (s *Store) FinishAgentRun(ctx context.Context, id int64, status model.AgentStatus, summary, errText string, exitCode *int) error {
+	if status.Active() {
+		return fmt.Errorf("%q is not a finished status", status)
+	}
+	var code any
+	if exitCode != nil {
+		code = *exitCode
+	}
+	res, err := s.DB.ExecContext(ctx, `
+UPDATE agent_runs SET status=?, summary=?, error=?, exit_code=?, ended_at=?
+WHERE id=? AND status IN ('starting', 'running')`,
+		string(status), strings.TrimSpace(summary), strings.TrimSpace(errText), code, timeString(now()), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrRunFinished
+	}
+	return nil
+}

@@ -163,9 +163,11 @@ type App struct {
 	sidebarTag   int
 	confirmTagID int64
 
-	picker   projectPicker
-	calendar calendar
-	settings projectSettings
+	picker      projectPicker
+	calendar    calendar
+	settings    projectSettings
+	agentDialog agentDialog
+	logView     logViewer
 
 	running      *runningTimer
 	timerTicking bool
@@ -249,6 +251,8 @@ func loadSnapshot(filter store.TaskFilter) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
+		// Runs whose runner died (a crash or reboot) are marked failed.
+		_, _ = reapAgentRuns(ctx, currentStore)
 		projects, err := aProjects(ctx)
 		if err != nil {
 			return errorMsg{err}
@@ -327,7 +331,21 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.settings.open {
 			a.sizeProjectSettings()
 		}
+		if a.logView.open {
+			a.sizeLogViewer()
+		}
 		return a, nil
+
+	case agentStartedMsg:
+		cmd := a.showToast(agentToast(msg))
+		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
+
+	case agentStoppedMsg:
+		cmd := a.showToast("■ Stopped " + msg.name)
+		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
+
+	case logLoadedMsg:
+		return a.updateLogLoaded(msg)
 
 	case projectSettingsSavedMsg:
 		if msg.err != nil {
@@ -375,6 +393,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, tick
 
 	case refreshTickMsg:
+		if a.logView.open {
+			// The log grows while the agent works; reread it each tick.
+			return a, tea.Batch(checkDataVersion(), loadLog(a.logView.run))
+		}
 		return a, checkDataVersion()
 
 	case dataVersionMsg:
@@ -453,6 +475,8 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.updateFilter(msg)
 	case a.picker.open:
 		return a.updatePicker(msg)
+	case a.agentDialog.open:
+		return a.updateAgentDialog(msg)
 	}
 
 	switch {
@@ -467,9 +491,15 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case a.report.open:
 		return a.updateReport(msg)
+	case a.logView.open:
+		return a.updateLogViewer(msg)
 	}
 
 	switch {
+	case a.selectedTask() == nil && a.isTaskKey(msg):
+		// Say why nothing happens rather than ignoring the key.
+		a.errorText = "No task selected: this list is empty. Pick a project with tasks, or press a to add one"
+		return a, nil
 	case key.Matches(msg, a.keys.Help):
 		a.helpOpen = true
 		return a, nil
@@ -505,6 +535,10 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.toggleTimer()
 	case key.Matches(msg, a.keys.Report):
 		return a.openReport()
+	case key.Matches(msg, a.keys.Agent):
+		return a.openAgentDialog()
+	case key.Matches(msg, a.keys.AgentLog):
+		return a.openLogViewer()
 	case key.Matches(msg, a.keys.HideDone):
 		a.hideDone = !a.hideDone
 		return a, loadSnapshot(a.currentFilter())
@@ -674,6 +708,16 @@ func indexSort(values []store.Sort, target store.Sort) int {
 		}
 	}
 	return 0
+}
+
+// isTaskKey reports whether msg is a shortcut that acts on the selected
+// task. In the sidebar, e and d act on projects and tags instead.
+func (a App) isTaskKey(msg tea.KeyPressMsg) bool {
+	if a.focus == paneSidebar && key.Matches(msg, a.keys.Edit, a.keys.Delete) {
+		return false
+	}
+	return key.Matches(msg, a.keys.Edit, a.keys.Toggle, a.keys.Space, a.keys.Delete, a.keys.Priority,
+		a.keys.Move, a.keys.Timer, a.keys.Agent, a.keys.AgentLog)
 }
 
 func (a App) selectedTask() *model.Task {
@@ -960,12 +1004,16 @@ func (a App) View() tea.View {
 		view = a.overlay(confirmDialog(a.confirmText, a.width))
 	} else if a.settings.open {
 		view = a.overlay(a.projectSettingsView())
+	} else if a.agentDialog.open {
+		view = a.overlay(a.agentDialogView())
 	} else if a.picker.open {
 		view = a.overlay(a.pickerView())
 	} else if a.helpOpen {
 		view = a.helpScreen()
 	} else if a.report.open {
 		view = a.reportScreen()
+	} else if a.logView.open {
+		view = a.logScreen()
 	}
 	if !terminalBackground {
 		view = paint(view, colorPalette.Background)

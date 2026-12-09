@@ -356,6 +356,11 @@ func (s *Store) loadTaskRelations(ctx context.Context, t *model.Task) error {
 		return err
 	}
 	t.TimeEntries = entries
+	run, err := s.LatestAgentRun(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	t.AgentRun = run
 	return nil
 }
 

@@ -6,10 +6,12 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/mcp"
 	"github.com/fadyelgendy/tickbox/internal/store"
 	"github.com/fadyelgendy/tickbox/internal/termcolors"
@@ -19,8 +21,13 @@ import (
 var version = "0.1.0"
 
 func run() error {
-	if len(os.Args) > 1 && os.Args[1] == "mcp" {
-		return runMCP(os.Args[2:])
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "mcp":
+			return runMCP(os.Args[2:])
+		case "agent-run":
+			return runAgent(os.Args[2:])
+		}
 	}
 	var (
 		dbPath     string
@@ -108,6 +115,29 @@ func runMCP(args []string) error {
 	// The server stops when the agent closes stdin; Ctrl+C exits at once,
 	// which SQLite's WAL journal handles safely.
 	return mcp.NewServer(db, version).Serve(context.Background(), os.Stdin, os.Stdout)
+}
+
+// runAgent supervises one AI agent run. tickbox starts it, detached, when
+// you assign an agent to a task; it isn't meant to be run by hand.
+func runAgent(args []string) error {
+	flags := flag.NewFlagSet("tickbox agent-run", flag.ContinueOnError)
+	dbPath := flags.String("db", "", "SQLite database path")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *dbPath == "" || flags.NArg() != 1 {
+		return errors.New("usage: tickbox agent-run --db path RUN_ID")
+	}
+	runID, err := strconv.ParseInt(flags.Arg(0), 10, 64)
+	if err != nil {
+		return fmt.Errorf("bad run id %q", flags.Arg(0))
+	}
+	db, err := store.Open(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	return agent.Run(context.Background(), db, *dbPath, runID)
 }
 
 func main() {

@@ -335,12 +335,18 @@ func (a App) taskRowView(task model.Task, width int, now time.Time, selected boo
 		titleWidth += rowTagWidth + 1
 	}
 
-	titleLines := strings.Split(wrapText(strings.ReplaceAll(task.Title, "\n", " "), titleWidth), "\n")
+	// An agent badge sits before the title and takes two columns.
+	badge := agentBadge(task)
+	wrapWidth := titleWidth
+	if badge != "" {
+		wrapWidth = max(titleWidth-2, 4)
+	}
+	titleLines := strings.Split(wrapText(strings.ReplaceAll(task.Title, "\n", " "), wrapWidth), "\n")
 	if len(titleLines) > 2 {
-		titleLines = []string{titleLines[0], truncate(strings.Join(titleLines[1:], " "), titleWidth)}
+		titleLines = []string{titleLines[0], truncate(strings.Join(titleLines[1:], " "), wrapWidth)}
 	}
 	for i, line := range titleLines {
-		titleLines[i] = truncate(line, titleWidth)
+		titleLines[i] = truncate(line, wrapWidth)
 	}
 
 	var tagText, dueText string
@@ -371,6 +377,11 @@ func (a App) taskRowView(task model.Task, width int, now time.Time, selected boo
 		row := strings.Repeat(" ", rowLeadWidth)
 		if i == 0 {
 			row = lead
+			if badge != "" {
+				row += badge + " "
+			}
+		} else if badge != "" {
+			row += "  "
 		}
 		row += titleStyle.Render(title)
 		if i == 0 && showMeta {
@@ -460,7 +471,7 @@ func detailContent(task model.Task, width int, now time.Time) string {
 	if len(task.Subtasks) == 0 {
 		subs = append(subs, mutedStyle.Render("None"))
 	}
-	content := append(rows, "", divider, "", timeSection(task, width, now), "", headingStyle.Render("NOTES"), noteBody, "", strings.Join(subs, "\n"))
+	content := append(rows, "", divider, "", agentSection(task, width), "", timeSection(task, width, now), "", headingStyle.Render("NOTES"), noteBody, "", strings.Join(subs, "\n"))
 	return lipgloss.JoinVertical(lipgloss.Left, content...)
 }
 
@@ -619,12 +630,14 @@ func (a App) statusView() string {
 	innerWidth := max(width-2, 4)
 	stats := fmt.Sprintf("%d tasks · %d due today · %d overdue · %d done", a.stats.Total, a.stats.DueToday, a.stats.Overdue, a.stats.Done)
 	mode := modeNormal.Render("NORMAL")
-	if a.screen == screenForm || a.filtering || a.projectEdit != projectEditNone || a.picker.open || a.settings.open {
+	if a.screen == screenForm || a.filtering || a.projectEdit != projectEditNone || a.picker.open || a.settings.open || a.agentDialog.open {
 		mode = modeInsert.Render("INSERT")
 	} else if a.helpOpen {
 		mode = modeHelp.Render("HELP")
 	} else if a.report.open {
 		mode = modeHelp.Render("REPORT")
+	} else if a.logView.open {
+		mode = modeHelp.Render("LOG")
 	}
 	inlineConfirm := a.confirmText != "" && a.screen != screenForm
 	priorityMessage := a.errorText != "" || (a.confirmText != "" && !inlineConfirm)
@@ -697,6 +710,9 @@ func (a App) helpView() string {
 	}
 	if a.settings.open {
 		line = hint([2]string{"tab", "next field"}, [2]string{"ctrl+s", "save"}, [2]string{"esc", "cancel"})
+	}
+	if a.agentDialog.open {
+		line = hint([2]string{"↑/↓", "choose"}, [2]string{"enter", "confirm"}, [2]string{"esc", "cancel"})
 	}
 	if a.picker.open {
 		line = hint(

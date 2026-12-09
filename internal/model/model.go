@@ -66,6 +66,38 @@ type Task struct {
 	Subtasks    []Subtask  `json:"subtasks,omitempty"`
 	// TimeEntries holds every work session on the task, oldest first.
 	TimeEntries []TimeEntry `json:"time_entries,omitempty"`
+	// AgentRun is the task's most recent AI agent run, if any.
+	AgentRun *AgentRun `json:"agent_run,omitempty"`
+}
+
+// AgentStatus is where an AI agent run is in its life.
+type AgentStatus string
+
+const (
+	AgentStarting    AgentStatus = "starting"
+	AgentRunning     AgentStatus = "running"
+	AgentNeedsReview AgentStatus = "needs_review"
+	AgentFailed      AgentStatus = "failed"
+	AgentCancelled   AgentStatus = "cancelled"
+)
+
+// Active reports whether the run hasn't finished yet.
+func (s AgentStatus) Active() bool { return s == AgentStarting || s == AgentRunning }
+
+// AgentRun is one AI agent working on a task.
+type AgentRun struct {
+	ID        int64       `json:"id"`
+	TaskID    int64       `json:"task_id"`
+	Agent     string      `json:"agent"`
+	Status    AgentStatus `json:"status"`
+	PID       int         `json:"pid,omitempty"`
+	Workdir   string      `json:"workdir"`
+	LogPath   string      `json:"log_path"`
+	Summary   string      `json:"summary,omitempty"`
+	Error     string      `json:"error,omitempty"`
+	ExitCode  *int        `json:"exit_code,omitempty"`
+	StartedAt time.Time   `json:"started_at"`
+	EndedAt   *time.Time  `json:"ended_at,omitempty"`
 }
 
 // TimeEntry is one work session on a task. EndedAt is nil while it runs.
@@ -129,6 +161,10 @@ func (t Task) Clone() Task {
 	}
 	if len(out.TimeEntries) == 0 {
 		out.TimeEntries = nil
+	}
+	if t.AgentRun != nil {
+		run := *t.AgentRun
+		out.AgentRun = &run
 	}
 	return out
 }

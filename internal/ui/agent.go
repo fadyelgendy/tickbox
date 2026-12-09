@@ -1,0 +1,249 @@
+package ui
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/fadyelgendy/tickbox/internal/agent"
+	"github.com/fadyelgendy/tickbox/internal/model"
+)
+
+// Hooks into the agent package, replaced in tests so no real agent runs.
+var (
+	startAgentRun  = agent.Start
+	stopAgentRun   = agent.Stop
+	reapAgentRuns  = agent.ReapStale
+	agentInstalled = func(k agent.Kind) bool { return k.Installed() }
+)
+
+// agentDialog picks an agent for a task, or stops the one working on it.
+type agentDialog struct {
+	open    bool
+	task    model.Task
+	options []agentOption
+	cursor  int
+}
+
+type agentOption struct {
+	label    string
+	meta     string
+	kindID   string // empty for the stop option
+	disabled bool
+}
+
+type agentStartedMsg struct {
+	name  string
+	title string
+}
+
+type agentStoppedMsg struct{ name string }
+
+func (a App) openAgentDialog() (tea.Model, tea.Cmd) {
+	task := a.selectedTask()
+	if task == nil {
+		return a, nil
+	}
+	run := task.AgentRun
+	d := agentDialog{open: true, task: *task}
+	switch {
+	case run != nil && run.Status.Active():
+		d.options = []agentOption{{label: "Stop " + agent.Name(run.Agent), meta: "running"}}
+	case task.Status == model.StatusDone:
+		a.errorText = "Task is done; reopen it to assign an agent"
+		return a, nil
+	case a.projectSource(task.ProjectID) == "":
+		a.errorText = "Set the project's source location first: select it in the sidebar and press e"
+		return a, nil
+	default:
+		for _, kind := range agent.Kinds {
+			option := agentOption{label: kind.Name, kindID: kind.ID}
+			if !agentInstalled(kind) {
+				option.meta, option.disabled = "not installed", true
+			}
+			d.options = append(d.options, option)
+		}
+		// Start on the first agent that can run.
+		for i, option := range d.options {
+			if !option.disabled {
+				d.cursor = i
+				break
+			}
+		}
+	}
+	a.errorText = ""
+	a.agentDialog = d
+	return a, nil
+}
+
+func (a App) projectSource(projectID int64) string {
+	for _, project := range a.projects {
+		if project.ID == projectID {
+			return project.SourcePath
+		}
+	}
+	return ""
+}
+
+func (a App) updateAgentDialog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	d := &a.agentDialog
+	switch msg.String() {
+	case "esc", "A":
+		a.agentDialog = agentDialog{}
+		return a, nil
+	case "up", "k", "shift+tab":
+		d.cursor = clamp(d.cursor-1, 0, len(d.options)-1)
+		return a, nil
+	case "down", "j", "tab":
+		d.cursor = clamp(d.cursor+1, 0, len(d.options)-1)
+		return a, nil
+	case "enter":
+		option := d.options[d.cursor]
+		if option.disabled {
+			a.errorText = option.label + " isn't installed"
+			return a, nil
+		}
+		task := d.task
+		a.agentDialog = agentDialog{}
+		if option.kindID == "" {
+			return a, stopAgentCmd(*task.AgentRun)
+		}
+		return a, startAgentCmd(a.dbPath, task, option.kindID)
+	}
+	return a, nil
+}
+
+func startAgentCmd(dbPath string, task model.Task, kindID string) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := startAgentRun(ctx, currentStore, dbPath, task.ID, kindID); err != nil {
+			return errorMsg{err}
+		}
+		return agentStartedMsg{name: agent.Name(kindID), title: task.Title}
+	}
+}
+
+func stopAgentCmd(run model.AgentRun) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := stopAgentRun(ctx, currentStore, run); err != nil {
+			return errorMsg{err}
+		}
+		return agentStoppedMsg{name: agent.Name(run.Agent)}
+	}
+}
+
+func (a App) agentDialogView() string {
+	d := a.agentDialog
+	width := a.pickerWidth()
+	inner := width - 8
+	heading := brightStyle.Render("Assign an agent")
+	if run := d.task.AgentRun; run != nil && run.Status.Active() {
+		heading = brightStyle.Render("Agent at work")
+	}
+	cancel := mutedStyle.Render("esc to cancel")
+	header := heading + strings.Repeat(" ", max(inner-lipgloss.Width(heading)-lipgloss.Width(cancel), 1)) + cancel
+	subject := mutedStyle.Render(truncate("“"+titleLine(d.task.Title, inner)+"”", inner))
+
+	rows := make([]string, 0, len(d.options))
+	for i, option := range d.options {
+		selected := i == d.cursor
+		prefix, nameStyle := "  ", textStyle
+		if selected {
+			prefix, nameStyle = cursorStyle.Render("› "), brightStyle
+		}
+		if option.disabled {
+			nameStyle = mutedStyle
+		}
+		meta := mutedStyle.Render(option.meta)
+		row := prefix + nameStyle.Render(truncate(option.label, inner-16))
+		row = padRight(row, inner-lipgloss.Width(meta)-1) + meta + " "
+		if selected {
+			row = paint(row, colorPalette.Selected)
+		}
+		rows = append(rows, row)
+	}
+	where := faintStyle.Render(truncate("Works in "+a.projectSource(d.task.ProjectID), inner))
+	body := lipgloss.JoinVertical(lipgloss.Left, header, subject, "", strings.Join(rows, "\n"), "", where)
+	content := lipgloss.NewStyle().Padding(1, 3).Width(width - 2).Render(a.fixedWidth(body, inner))
+	return paint(formModalStyle.Render(content), colorPalette.Surface)
+}
+
+// agentBadge is the marker shown before a task's title in the list while an
+// agent works on it, or when its work needs a look.
+func agentBadge(task model.Task) string {
+	run := task.AgentRun
+	if run == nil {
+		return ""
+	}
+	switch {
+	case run.Status.Active():
+		return lipgloss.NewStyle().Foreground(c(colorPalette.Info)).Bold(true).Render("⟳")
+	case task.Status == model.StatusDone:
+		return ""
+	case run.Status == model.AgentNeedsReview:
+		return lipgloss.NewStyle().Foreground(c(colorPalette.Medium)).Bold(true).Render("◆")
+	case run.Status == model.AgentFailed:
+		return lipgloss.NewStyle().Foreground(c(colorPalette.Danger)).Bold(true).Render("✗")
+	}
+	return ""
+}
+
+// agentSection describes the task's latest agent run in the detail pane.
+func agentSection(task model.Task, width int) string {
+	run := task.AgentRun
+	if run == nil {
+		lines := []string{headingStyle.Render("AGENT")}
+		if task.Status != model.StatusDone {
+			lines = append(lines, mutedStyle.Render("Press ")+keyStyle.Render("A")+mutedStyle.Render(" to assign an agent"))
+		} else {
+			lines = append(lines, mutedStyle.Render("None"))
+		}
+		return strings.Join(lines, "\n")
+	}
+	lines := []string{sectionHeading("AGENT", agent.Name(run.Agent), width)}
+	style := func(color string) lipgloss.Style { return lipgloss.NewStyle().Foreground(c(color)).Bold(true) }
+	since := run.StartedAt.Local().Format("15:04")
+	ended := ""
+	if run.EndedAt != nil {
+		ended = run.EndedAt.Local().Format("15:04")
+	}
+	switch run.Status {
+	case model.AgentStarting:
+		lines = append(lines, style(colorPalette.Info).Render("⟳ Starting")+mutedStyle.Render("  since "+since))
+	case model.AgentRunning:
+		lines = append(lines, style(colorPalette.Info).Render("⟳ Working")+mutedStyle.Render("  since "+since))
+	case model.AgentNeedsReview:
+		lines = append(lines, style(colorPalette.Medium).Render("◆ Ready for review")+mutedStyle.Render("  finished "+ended))
+	case model.AgentFailed:
+		lines = append(lines, style(colorPalette.Danger).Render("✗ Failed")+mutedStyle.Render("  at "+ended))
+	case model.AgentCancelled:
+		lines = append(lines, mutedStyle.Render("■ Stopped at "+ended))
+	}
+	if run.Error != "" && run.Status != model.AgentCancelled {
+		lines = append(lines, errorStyle.Render(wrapText(run.Error, width)))
+	}
+	if summary := strings.TrimSpace(run.Summary); summary != "" {
+		lines = append(lines, "", textStyle.Render(wrapText(summary, width)))
+	}
+	keys := []string{keyStyle.Render("L") + mutedStyle.Render(" log")}
+	switch {
+	case run.Status.Active():
+		keys = append(keys, keyStyle.Render("A")+mutedStyle.Render(" stop"))
+	case task.Status != model.StatusDone:
+		keys = append(keys, keyStyle.Render("A")+mutedStyle.Render(" run again"))
+	}
+	lines = append(lines, "", strings.Join(keys, mutedStyle.Render(" · ")))
+	return strings.Join(lines, "\n")
+}
+
+// agentToast is the message shown when an agent starts.
+func agentToast(msg agentStartedMsg) string {
+	return fmt.Sprintf("▶ %s is working on “%s”", msg.name, titleLine(msg.title, 40))
+}

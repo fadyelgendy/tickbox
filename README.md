@@ -17,8 +17,8 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 - Fuzzy search over titles, notes, and tags
 - Toggle, delete confirmation, priority cycling, project movement, and in-memory undo
 - Toast notifications, help overlay, and responsive panes
-- AI agent support: per-project source folder and agent rules, and an MCP
-  server (`tickbox mcp`) for Claude Code, Codex and other agents
+- AI agents: assign Claude Code or Codex to a task and it works on it in the
+  project's folder, following your rules; plus an MCP server (`tickbox mcp`)
 - Embedded SQLite migrations with WAL and foreign keys enabled
 - Follows your terminal's colour theme (background, text and ANSI colours)
 - `NO_COLOR` support and graceful fallback for limited-color terminals
@@ -112,6 +112,8 @@ choose either explicitly with `--theme light`, `--theme dark`, or
 | `d` | Delete with confirmation |
 | `p` | Cycle priority |
 | `m` | Move to project: type to filter, `↑`/`↓` to choose, `enter` to move |
+| `A` | Assign an AI agent to the task, or stop the one working on it |
+| `L` | Show the agent's log |
 | `u` | Undo last toggle, delete, priority, or move |
 | `enter` | Save form (`ctrl+s` also works) |
 | `esc` | Cancel form / confirmation |
@@ -198,6 +200,32 @@ Select a project in the sidebar and press `e` to set:
   for example "Run `go test ./...` before finishing" or "Never push to main".
 
 `tab` switches fields, `ctrl+s` saves, `esc` cancels.
+
+### Assigning an agent
+
+Select a task and press `A`, then choose **Claude Code** or **Codex** (agents
+that aren't installed are greyed out). The agent starts in the background, in
+the project's source folder, with the task's title, notes, checklist and the
+project's rules as its instructions. It keeps working if you quit tickbox.
+
+- The list marks the task `⟳` while the agent works, `◆` when it's ready for
+  review, and `✗` if it failed. A to-do task moves to in progress.
+- The detail pane shows the agent's status and, once it finishes, its summary
+  of what it changed. Review the work yourself, then mark the task done.
+- `L` shows the agent's log live. `A` on a working task stops the agent.
+- Agents tick checklist items as they go, through the MCP server below.
+
+Only one agent works in a project at a time, since agents share its folder.
+The project needs a source location first (press `e` on it in the sidebar).
+
+Agents run with nobody watching, so they get guarded autonomy:
+
+- **Claude Code**: `claude -p --permission-mode auto`. A safety check approves
+  routine edits and commands and blocks risky ones.
+- **Codex**: `codex exec --approve-for-me`. Commands run in Codex's
+  workspace-write sandbox, limited to the folder.
+
+Logs are kept in `agent-logs/` next to the database.
 
 ### MCP server
 

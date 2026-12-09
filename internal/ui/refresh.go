@@ -36,7 +36,7 @@ func checkDataVersion() tea.Cmd {
 // refresh waits until the dialog closes.
 func (a App) refreshBlocked() bool {
 	return a.screen == screenForm || a.settings.open || a.picker.open ||
-		a.confirmText != "" || a.projectEdit != projectEditNone
+		a.agentDialog.open || a.confirmText != "" || a.projectEdit != projectEditNone
 }
 
 func (a App) updateDataVersion(msg dataVersionMsg) (tea.Model, tea.Cmd) {

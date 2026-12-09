@@ -41,6 +41,9 @@ type keymap struct {
 
 	NewProject    key.Binding
 	RenameProject key.Binding
+
+	Agent    key.Binding
+	AgentLog key.Binding
 }
 
 func newKeymap() keymap {
@@ -83,6 +86,9 @@ func newKeymap() keymap {
 
 		NewProject:    key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "new project")),
 		RenameProject: key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "rename")),
+
+		Agent:    key.NewBinding(key.WithKeys("A"), key.WithHelp("A", "agent")),
+		AgentLog: key.NewBinding(key.WithKeys("L"), key.WithHelp("L", "agent log")),
 	}
 }
 

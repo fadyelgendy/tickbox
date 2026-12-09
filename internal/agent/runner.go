@@ -1,0 +1,279 @@
+package agent
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/fadyelgendy/tickbox/internal/model"
+	"github.com/fadyelgendy/tickbox/internal/store"
+)
+
+// Run supervises one agent run: it starts the agent in the project's
+// source folder, writes a readable log, and records how the run ended.
+// It is what `tickbox agent-run` executes, detached from the TUI.
+func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error {
+	run, err := db.AgentRun(ctx, runID)
+	if err != nil {
+		return err
+	}
+	if !run.Status.Active() {
+		return nil // stopped before it got going
+	}
+	logFile, err := os.OpenFile(run.LogPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		_ = db.FinishAgentRun(ctx, runID, model.AgentFailed, "", "couldn't open the log: "+err.Error(), nil)
+		return err
+	}
+	defer func() { _ = logFile.Close() }()
+	log := &syncWriter{w: logFile}
+	fail := func(reason string, code *int) error {
+		logf(log, "✗ %s", reason)
+		_ = db.FinishAgentRun(ctx, runID, model.AgentFailed, "", reason, code)
+		return errors.New(reason)
+	}
+
+	task, err := db.Task(ctx, run.TaskID)
+	if err != nil {
+		return fail("couldn't load the task: "+err.Error(), nil)
+	}
+	project, err := db.ProjectByID(ctx, task.ProjectID)
+	if err != nil {
+		return fail("couldn't load the project: "+err.Error(), nil)
+	}
+	kind, ok := Lookup(run.Agent)
+	if !ok {
+		return fail(fmt.Sprintf("unknown agent %q", run.Agent), nil)
+	}
+	binary, err := lookPath(kind.Binary)
+	if err != nil {
+		return fail(fmt.Sprintf("%s isn't installed: %q was not found on PATH", kind.Name, kind.Binary), nil)
+	}
+	if info, err := os.Stat(run.Workdir); err != nil || !info.IsDir() {
+		return fail("the source location "+run.Workdir+" is not a folder", nil)
+	}
+	exe, err := executable()
+	if err != nil {
+		return fail("couldn't find the tickbox binary: "+err.Error(), nil)
+	}
+
+	summaryPath := run.LogPath + ".summary"
+	_ = os.Remove(summaryPath)
+	defer func() { _ = os.Remove(summaryPath) }()
+	cmd := exec.Command(binary, kind.args(invocation{
+		prompt:      Prompt(task, project),
+		workdir:     run.Workdir,
+		exe:         exe,
+		dbPath:      dbPath,
+		summaryPath: summaryPath,
+	})...)
+	cmd.Dir = run.Workdir
+	cmd.Stderr = log
+	var stream io.ReadCloser
+	if kind.ID == "claude" {
+		if stream, err = cmd.StdoutPipe(); err != nil {
+			return fail(err.Error(), nil)
+		}
+	} else {
+		cmd.Stdout = log
+	}
+
+	logf(log, "tickbox: starting %s on task #%d %q", kind.Name, task.ID, task.Title)
+	logf(log, "tickbox: working in %s", run.Workdir)
+	if err := cmd.Start(); err != nil {
+		return fail("couldn't start "+kind.Name+": "+err.Error(), nil)
+	}
+	if err := db.MarkAgentRunRunning(ctx, runID, os.Getpid()); err != nil {
+		// Stopped while starting: don't leave the agent running.
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return nil
+	}
+
+	// A stop request signals this process (and, on Unix, the agent too).
+	var cancelled atomic.Bool
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+	go func() {
+		if _, ok := <-signals; ok {
+			cancelled.Store(true)
+			_ = cmd.Process.Signal(os.Interrupt)
+			time.AfterFunc(10*time.Second, func() { _ = cmd.Process.Kill() })
+		}
+	}()
+
+	// The output must be read to the end before Wait.
+	result := claudeResult{}
+	if stream != nil {
+		result = renderClaudeStream(stream, log)
+	}
+	waitErr := cmd.Wait()
+
+	var code *int
+	if cmd.ProcessState != nil {
+		c := cmd.ProcessState.ExitCode()
+		code = &c
+	}
+	if cancelled.Load() {
+		logf(log, "tickbox: stopped")
+		_ = db.FinishAgentRun(ctx, runID, model.AgentCancelled, "", "Stopped by you.", code)
+		return nil
+	}
+	summary := result.text
+	if kind.ID == "codex" {
+		if data, err := os.ReadFile(summaryPath); err == nil {
+			summary = string(data)
+		}
+	}
+	switch {
+	case waitErr != nil:
+		reason := fmt.Sprintf("%s exited with an error (%v). See the log for details.", kind.Name, waitErr)
+		logf(log, "✗ %s", reason)
+		_ = db.FinishAgentRun(ctx, runID, model.AgentFailed, summary, reason, code)
+	case result.isError:
+		reason := kind.Name + " reported an error. See the log for details."
+		logf(log, "✗ %s", reason)
+		_ = db.FinishAgentRun(ctx, runID, model.AgentFailed, summary, reason, code)
+	default:
+		logf(log, "tickbox: finished; the task is ready for review")
+		_ = db.FinishAgentRun(ctx, runID, model.AgentNeedsReview, summary, "", code)
+	}
+	return nil
+}
+
+type syncWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (s *syncWriter) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.Write(p)
+}
+
+func logf(w io.Writer, format string, args ...any) {
+	_, _ = fmt.Fprintf(w, format+"\n", args...)
+}
+
+type claudeResult struct {
+	text    string
+	isError bool
+}
+
+// renderClaudeStream turns Claude Code's stream-json output into readable
+// log lines and returns the final result.
+func renderClaudeStream(r io.Reader, log io.Writer) claudeResult {
+	var result claudeResult
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		var event struct {
+			Type    string `json:"type"`
+			Subtype string `json:"subtype"`
+			Model   string `json:"model"`
+			Message struct {
+				Content []struct {
+					Type    string          `json:"type"`
+					Text    string          `json:"text"`
+					Name    string          `json:"name"`
+					Input   json.RawMessage `json:"input"`
+					IsError bool            `json:"is_error"`
+					Content json.RawMessage `json:"content"`
+				} `json:"content"`
+			} `json:"message"`
+			Result     string  `json:"result"`
+			IsError    bool    `json:"is_error"`
+			NumTurns   int     `json:"num_turns"`
+			CostUSD    float64 `json:"total_cost_usd"`
+			DurationMS int64   `json:"duration_ms"`
+		}
+		if err := json.Unmarshal(line, &event); err != nil || event.Type == "" {
+			logf(log, "%s", line)
+			continue
+		}
+		switch event.Type {
+		case "system":
+			if event.Subtype == "init" && event.Model != "" {
+				logf(log, "tickbox: model %s", event.Model)
+			}
+		case "assistant":
+			for _, block := range event.Message.Content {
+				switch block.Type {
+				case "text":
+					if text := strings.TrimSpace(block.Text); text != "" {
+						logf(log, "\n%s\n", text)
+					}
+				case "tool_use":
+					logf(log, "→ %s %s", block.Name, toolBrief(block.Input))
+				}
+			}
+		case "user":
+			for _, block := range event.Message.Content {
+				if block.Type == "tool_result" && block.IsError {
+					logf(log, "  ✗ %s", firstLine(toolResultText(block.Content), 160))
+				}
+			}
+		case "result":
+			result = claudeResult{text: event.Result, isError: event.IsError || (event.Subtype != "" && event.Subtype != "success")}
+			duration := (time.Duration(event.DurationMS) * time.Millisecond).Round(time.Second)
+			logf(log, "\ntickbox: Claude finished in %s, %d turns, $%.2f", duration, event.NumTurns, event.CostUSD)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		logf(log, "tickbox: reading agent output: %v", err)
+	}
+	return result
+}
+
+// toolBrief picks the most telling argument of a tool call for the log.
+func toolBrief(input json.RawMessage) string {
+	var args map[string]any
+	if json.Unmarshal(input, &args) != nil {
+		return ""
+	}
+	for _, key := range []string{"command", "file_path", "path", "pattern", "url", "query", "description", "title", "text"} {
+		if value, ok := args[key].(string); ok && value != "" {
+			return firstLine(value, 120)
+		}
+	}
+	return ""
+}
+
+func toolResultText(raw json.RawMessage) string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var blocks []struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &blocks) == nil && len(blocks) > 0 {
+		return blocks[0].Text
+	}
+	return string(raw)
+}
+
+func firstLine(s string, limit int) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i] + " …"
+	}
+	if r := []rune(s); len(r) > limit {
+		s = string(r[:limit-1]) + "…"
+	}
+	return s
+}
