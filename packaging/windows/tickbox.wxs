@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Windows installer for the desktop app, built by msi.sh with wixl
+  (msitools), so releases can be made on Linux.
+
+  It installs for the current user only, into %LOCALAPPDATA%\Programs\tickbox,
+  so it needs no administrator rights. It adds a Start menu shortcut and an
+  entry in Settings > Apps for uninstalling. A newer version replaces the
+  installed one.
+
+  Keep UpgradeCode and the component GUIDs: Windows uses them to find the
+  installed version.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="tickbox" Language="1033" Version="$(var.Version)"
+           Manufacturer="Fady G Andrawes" UpgradeCode="5776ccbf-8815-4da5-bb68-5e832afb3ab6">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
+             Description="tickbox desktop app" Comments="Keyboard-driven task manager" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of tickbox is already installed." />
+    <Media Id="1" Cabinet="tickbox.cab" EmbedCab="yes" />
+
+    <Icon Id="tickbox.ico" SourceFile="$(var.Icon)" />
+    <Property Id="ARPPRODUCTICON" Value="tickbox.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/fadyelgendy/tickbox" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="UserProgramsDir" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="tickbox">
+            <Component Id="App" Guid="573870b6-fbab-4a3f-8877-db0360e32021">
+              <File Id="AppExe" Name="tickbox-gui.exe" Source="$(var.Exe)" />
+              <!-- Per-user components need a registry key as their key path. -->
+              <RegistryValue Root="HKCU" Key="Software\tickbox" Name="InstallDir"
+                             Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+              <RemoveFolder Id="RemoveInstallDir" On="uninstall" />
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="StartMenu" Guid="19f01316-c56d-46a9-8e00-6954ab39c6ba">
+          <Shortcut Id="AppShortcut" Name="tickbox" Description="Keyboard-driven task manager"
+                    Target="[INSTALLDIR]tickbox-gui.exe" WorkingDirectory="INSTALLDIR" Icon="tickbox.ico" />
+          <RegistryValue Root="HKCU" Key="Software\tickbox" Name="StartMenuShortcut"
+                         Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Main" Title="tickbox" Level="1">
+      <ComponentRef Id="App" />
+      <ComponentRef Id="StartMenu" />
+    </Feature>
+  </Product>
+</Wix>

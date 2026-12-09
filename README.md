@@ -301,7 +301,13 @@ unpack it.
   install -Dm644 packaging/linux/tickbox.svg ~/.local/share/icons/hicolor/scalable/apps/tickbox.svg
   ```
 
-- **Windows** uses the WebView2 runtime that ships with Windows 10 and 11.
+- **Windows**: run `tickbox-gui_Windows_x86_64.msi`. It installs for your
+  user only (no administrator rights needed), adds tickbox to the Start menu,
+  and can be uninstalled from Settings → Apps; a newer installer upgrades it in
+  place. The installer isn't code-signed yet, so SmartScreen may warn the
+  first time: choose "More info", then "Run anyway". It uses the WebView2
+  runtime that ships with Windows 10 and 11. The `tickbox-gui` zip has the
+  bare program if you'd rather not install it.
 - **macOS**: install it with Homebrew, which also takes care of macOS's
   download flag:
 
@@ -361,8 +367,9 @@ updates for add, toggle, delete, undo, filtering, and responsive layout flows.
 
 ## Releases
 
-A GoReleaser configuration is included for macOS, Linux, and Windows archives.
-Run:
+A GoReleaser configuration is included for macOS, Linux, and Windows archives,
+the macOS `tickbox.app` zip and the Windows installer. The installer is built
+with `wixl` from msitools (`pacman -S msitools`, `apt install wixl`). Run:
 
 ```sh
 goreleaser release --snapshot --clean

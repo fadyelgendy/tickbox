@@ -58,6 +58,10 @@ builds:
     ldflags:
       - -s -w -H windowsgui
       - -X main.version={{.Version}}
+    hooks:
+      # The installer, tickbox-gui_Windows_x86_64.msi (needs wixl).
+      post:
+        - sh packaging/windows/msi.sh "{{ .Path }}" "{{ .Version }}" dist/tickbox-gui_Windows_x86_64.msi
 
 # One macOS binary for Intel and Apple Silicon, shipped as tickbox.app in
 # tickbox-gui_macOS.zip (not in the archives below).
@@ -100,10 +104,12 @@ checksum:
   name_template: checksums.txt
   extra_files:
     - glob: dist/tickbox-gui_macOS.zip
+    - glob: dist/tickbox-gui_Windows_x86_64.msi
 
 release:
   extra_files:
     - glob: dist/tickbox-gui_macOS.zip
+    - glob: dist/tickbox-gui_Windows_x86_64.msi
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"
