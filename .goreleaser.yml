@@ -59,6 +59,17 @@ builds:
       - -s -w -H windowsgui
       - -X main.version={{.Version}}
 
+# One macOS binary for Intel and Apple Silicon, shipped as tickbox.app in
+# tickbox-gui_macOS.zip (not in the archives below).
+universal_binaries:
+  - id: tickbox-gui-darwin
+    ids: [tickbox-gui-darwin]
+    name_template: tickbox-gui
+    replace: true
+    hooks:
+      post:
+        - sh packaging/macos/bundle.sh "{{ .Path }}" "{{ .Version }}" dist/tickbox-gui_macOS.zip
+
 archives:
   - id: default
     ids: [tickbox]
@@ -72,7 +83,7 @@ archives:
       - LICENSE
       - README.md
   - id: gui
-    ids: [tickbox-gui-linux, tickbox-gui-darwin, tickbox-gui-windows]
+    ids: [tickbox-gui-linux, tickbox-gui-windows]
     formats: [tar.gz]
     name_template: >-
       tickbox-gui_{{ title .Os }}_{{ if eq .Arch "amd64" }}x86_64{{ else }}{{ .Arch }}{{ end }}
@@ -87,6 +98,12 @@ archives:
 
 checksum:
   name_template: checksums.txt
+  extra_files:
+    - glob: dist/tickbox-gui_macOS.zip
+
+release:
+  extra_files:
+    - glob: dist/tickbox-gui_macOS.zip
 
 snapshot:
   version_template: "{{ incpatch .Version }}-next"

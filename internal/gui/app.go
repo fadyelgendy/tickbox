@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -35,6 +36,10 @@ var refreshInterval = time.Second
 
 // Run opens the tickbox window and blocks until it closes.
 func Run(db *store.Store, dbPath, version string) error {
+	if runtime.GOOS == "darwin" {
+		// Opened from Finder, the app wouldn't find agent CLIs otherwise.
+		FixPath()
+	}
 	dist, err := fs.Sub(assets, "frontend/dist")
 	if err != nil {
 		return err

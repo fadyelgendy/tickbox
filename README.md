@@ -302,8 +302,18 @@ unpack it.
   ```
 
 - **Windows** uses the WebView2 runtime that ships with Windows 10 and 11.
-- **macOS** builds are included but unsigned and not yet tested; macOS may ask
-  you to allow the app in System Settings → Privacy & Security.
+- **macOS**: download `tickbox-gui_macOS.zip`, which holds `tickbox.app` for
+  both Apple Silicon and Intel Macs (macOS 12 or later). Unzip it and drag
+  `tickbox.app` to Applications. The app isn't notarized by Apple yet, so the
+  first time macOS will refuse to open it. Clear the download flag once, then
+  open it as usual:
+
+  ```sh
+  xattr -dr com.apple.quarantine /Applications/tickbox.app
+  ```
+
+  The app finds agent CLIs such as `claude` on the `PATH` your login shell
+  sets up, even when opened from Finder or the Dock.
 
 `tickbox-gui --db path` opens another database, like `tickbox --db`.
 
