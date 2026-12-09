@@ -2,8 +2,10 @@
 # bundle.sh BINARY VERSION OUT_ZIP
 #
 # Wraps the macOS tickbox-gui binary (ideally universal) in tickbox.app and
-# zips it. Runs on any OS, so releases can be built on Linux. GoReleaser
-# calls it after making the universal binary.
+# zips it. Also writes the tickbox-desktop Homebrew cask for that zip to
+# homebrew/Casks/ beside it, next to GoReleaser's own cask. Runs on any OS,
+# so releases can be built on Linux. GoReleaser calls it after making the
+# universal binary.
 #
 # The app isn't signed with a Developer ID or notarized: the Go linker
 # ad-hoc signs the arm64 code, which is enough to run once macOS's
@@ -33,3 +35,10 @@ mkdir -p "$(dirname "$out")"
 out=$(cd "$(dirname "$out")" && pwd)/$(basename "$out")
 rm -f "$out"
 (cd "$work" && zip -qry "$out" tickbox.app)
+
+# The Homebrew cask, with this zip's checksum.
+sum=$(sha256sum "$out" 2>/dev/null || shasum -a 256 "$out")
+sum=${sum%% *}
+casks=$(dirname "$out")/homebrew/Casks
+mkdir -p "$casks"
+sed -e "s/VERSION/$version/" -e "s/SHA256/$sum/" -e '1,2d' "$here/tickbox-desktop.rb" > "$casks/tickbox-desktop.rb"
