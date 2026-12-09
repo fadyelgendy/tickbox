@@ -42,8 +42,8 @@ type formModel struct {
 	field    formField
 	editing  int64
 	original model.Task
-	// agents are the installed agents offered for a new task; agent is
-	// the chosen one's index plus one, or 0 for none.
+	// agents are the installed agents offered; agent is the chosen one's
+	// index plus one, or 0 for none.
 	agents []agent.Kind
 	agent  int
 }
@@ -114,6 +114,12 @@ func (f *formModel) load(task model.Task, projects []model.Project) {
 	f.original = task.Clone()
 	f.editing = task.ID
 	f.agent = 0
+	f.agents = nil
+	for _, kind := range agent.Kinds {
+		if agentInstalled(kind) {
+			f.agents = append(f.agents, kind)
+		}
+	}
 	f.title.SetValue(task.Title)
 	f.project = projectIndexByName(projects, task.ProjectName)
 	if f.project < 0 {
@@ -138,12 +144,6 @@ func (f *formModel) load(task model.Task, projects []model.Project) {
 func (f *formModel) loadNew(projectName string, projects []model.Project) {
 	f.load(model.Task{ProjectName: projectName, Status: model.StatusTodo}, projects)
 	f.editing = 0
-	f.agents = nil
-	for _, kind := range agent.Kinds {
-		if agentInstalled(kind) {
-			f.agents = append(f.agents, kind)
-		}
-	}
 	f.title.Reset()
 	f.due.Reset()
 	f.tags.Reset()
@@ -164,21 +164,37 @@ func (f *formModel) reset() {
 	f.focusField(formTitle)
 }
 
-// agentKind is the agent chosen for a new task, if any.
+// agentLocked reports why an agent can't be chosen for the task being
+// edited: one is already working on it, or the task is done. New tasks are
+// never locked.
+func (f formModel) agentLocked() string {
+	if f.editing == 0 {
+		return ""
+	}
+	if run := f.original.AgentRun; run != nil && run.Status.Active() {
+		return agent.Name(run.Agent) + " · " + agentStatusText(run.Status)
+	}
+	if f.original.Status == model.StatusDone {
+		return "Task is done"
+	}
+	return ""
+}
+
+// agentKind is the agent chosen to start when the form is saved, if any.
 func (f formModel) agentKind() (agent.Kind, bool) {
-	if f.editing != 0 || f.agent <= 0 || f.agent > len(f.agents) {
+	if f.agentLocked() != "" || f.agent <= 0 || f.agent > len(f.agents) {
 		return agent.Kind{}, false
 	}
 	return f.agents[f.agent-1], true
 }
 
-// nextField moves focus forward or back, skipping the agent field when
-// editing: agents on existing tasks are managed with A.
+// nextField moves focus forward or back, skipping the agent field while
+// it's locked.
 func (f *formModel) nextField(direction int) {
 	field := f.field
 	for {
 		field = formField((int(field) + direction + int(formFields)) % int(formFields))
-		if field != formAgent || f.editing == 0 {
+		if field != formAgent || f.agentLocked() == "" {
 			break
 		}
 	}
@@ -207,7 +223,8 @@ func focusToggle(input *textinput.Model, focused bool) {
 
 func (f formModel) dirty() bool {
 	return f.editing == 0 || f.title.Value() != f.original.Title || f.due.Value() != dueInput(f.original.DueAt) ||
-		f.tags.Value() != tagInput(f.original.Tags) || f.notes.Value() != f.original.Notes || int(f.original.Priority) != f.priority
+		f.tags.Value() != tagInput(f.original.Tags) || f.notes.Value() != f.original.Notes || int(f.original.Priority) != f.priority ||
+		f.agent != 0
 }
 
 func dueInput(t *time.Time) string {

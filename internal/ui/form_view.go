@@ -10,7 +10,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/dateparse"
 )
 
@@ -455,16 +454,13 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-// formAgentBody draws the agent selector. New tasks pick an installed
-// agent with ←/→; when editing, it shows the task's latest agent run.
+// formAgentBody draws the agent selector: ←/→ picks an installed agent to
+// start when the form is saved. While an agent works on the task, or the
+// task is done, it shows that instead.
 func (a App) formAgentBody(width int) string {
 	f := a.form
-	if f.editing != 0 {
-		run := f.original.AgentRun
-		if run == nil {
-			return mutedStyle.Render(truncate("None · press A", width))
-		}
-		return mutedStyle.Render(truncate(agent.Name(run.Agent)+" · "+agentStatusText(run.Status), width))
+	if locked := f.agentLocked(); locked != "" {
+		return mutedStyle.Render(truncate(locked, width))
 	}
 	if len(f.agents) == 0 {
 		return mutedStyle.Render(truncate("None installed", width))

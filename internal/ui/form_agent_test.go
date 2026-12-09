@@ -67,7 +67,7 @@ func TestNewTaskFormAssignsAgent(t *testing.T) {
 		t.Fatalf("task = %+v", task)
 	}
 
-	// Editing skips the agent field and shows the run instead.
+	// While the agent works, editing skips the field and shows the run.
 	app = applyUpdate(t, app, keyPress("e", 'e'))
 	for i := 0; i < int(formFields); i++ {
 		if app.form.field == formAgent {
@@ -115,5 +115,75 @@ func TestNewTaskFormWithNoAgentsInstalled(t *testing.T) {
 	}
 	if !strings.Contains(ansi.Strip(app.View().Content), "None installed") {
 		t.Fatal("field doesn't say no agents are installed")
+	}
+}
+
+func TestEditTaskFormAssignsAgent(t *testing.T) {
+	app, db := newTestApp(t)
+	started, _ := stubAgents(t, t.TempDir())
+	ctx := context.Background()
+	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), ""); err != nil {
+		t.Fatal(err)
+	}
+	task := model.Task{ProjectID: 1, Title: "Existing task", Status: model.StatusTodo}
+	if err := db.CreateTask(ctx, &task, nil); err != nil {
+		t.Fatal(err)
+	}
+	app = waitForTasks(t, app, 1)
+	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 120, Height: 34})
+
+	// Editing a task without an agent: the field can be reached and set.
+	app = applyUpdate(t, app, keyPress("e", 'e'))
+	for i := 0; app.form.field != formAgent; i++ {
+		if i > int(formFields) {
+			t.Fatal("tab never reached the agent field while editing")
+		}
+		app = applyUpdate(t, app, specialKey(tea.KeyTab))
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyRight))
+	if !app.form.dirty() {
+		t.Fatal("choosing an agent should count as a change")
+	}
+	app, cmd := appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	app = runCmds(t, app, cmd)
+	if len(*started) != 1 || !strings.Contains(app.toast, "Claude Code is working on it") {
+		t.Fatalf("started=%v toast=%q", *started, app.toast)
+	}
+	if run := app.selectedTask().AgentRun; run == nil || run.Status != model.AgentRunning {
+		t.Fatalf("run = %+v", run)
+	}
+
+	// While it works, the field is locked and shows the run.
+	app = applyUpdate(t, app, keyPress("e", 'e'))
+	for i := 0; i < int(formFields); i++ {
+		if app.form.field == formAgent {
+			t.Fatal("tab reached the agent field while an agent works")
+		}
+		app = applyUpdate(t, app, specialKey(tea.KeyTab))
+	}
+	if !strings.Contains(ansi.Strip(app.View().Content), "Claude Code · working") {
+		t.Fatal("locked field doesn't show the running agent")
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyEscape))
+
+	// Once it has finished, another agent can be chosen again.
+	if err := db.FinishAgentRun(ctx, app.selectedTask().AgentRun.ID, model.AgentNeedsReview, "", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	app = settle(t, app)
+	app = applyUpdate(t, app, keyPress("e", 'e'))
+	if app.form.agentLocked() != "" {
+		t.Fatalf("field locked after the run finished: %q", app.form.agentLocked())
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyEscape))
+
+	// Done tasks can't get an agent.
+	if err := db.SetStatus(ctx, task.ID, model.StatusDone); err != nil {
+		t.Fatal(err)
+	}
+	app = settle(t, app)
+	app = applyUpdate(t, app, keyPress("e", 'e'))
+	if !strings.Contains(app.form.agentLocked(), "done") {
+		t.Fatalf("done task not locked: %q", app.form.agentLocked())
 	}
 }
