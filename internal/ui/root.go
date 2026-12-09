@@ -170,6 +170,13 @@ type App struct {
 	running      *runningTimer
 	timerTicking bool
 	report       reportState
+
+	// dataVersion is the database's last seen PRAGMA data_version, used to
+	// spot changes made by other processes such as AI agents.
+	dataVersion     int64
+	haveDataVersion bool
+	// follow, when set, is the selection to restore after the next reload.
+	follow *selectionAnchor
 }
 
 func New(db *store.Store, dbPath string) App {
@@ -209,7 +216,7 @@ func New(db *store.Store, dbPath string) App {
 }
 
 func (a App) Init() tea.Cmd {
-	return loadSnapshot(a.currentFilter())
+	return tea.Batch(loadSnapshot(a.currentFilter()), checkDataVersion())
 }
 
 func (a App) currentFilter() store.TaskFilter {
@@ -344,6 +351,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.tasks, a.projects, a.tags, a.stats = msg.tasks, msg.projects, msg.tags, msg.stats
 		a.running = msg.running
 		tick := a.startTimerTicks()
+		if a.follow != nil {
+			a.restoreSelection(*a.follow)
+			a.follow = nil
+		}
 		if a.project >= len(a.projects) {
 			a.project = 0
 		}
@@ -362,6 +373,12 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.selected = clamp(a.selected, 0, max(len(a.tasks)-1, 0))
 		a.refreshLayout()
 		return a, tick
+
+	case refreshTickMsg:
+		return a, checkDataVersion()
+
+	case dataVersionMsg:
+		return a.updateDataVersion(msg)
 
 	case timerTickMsg:
 		if a.running == nil {

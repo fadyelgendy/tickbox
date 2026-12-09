@@ -944,3 +944,12 @@ func (s *Store) DeleteTag(ctx context.Context, id int64) (int, error) {
 	}
 	return int(detached), tx.Commit()
 }
+
+// DataVersion returns a number that changes whenever another connection,
+// such as another tickbox process or the MCP server, commits a change to
+// the database. Commits made through this store don't change it.
+func (s *Store) DataVersion(ctx context.Context) (int64, error) {
+	var version int64
+	err := s.DB.QueryRowContext(ctx, `PRAGMA data_version`).Scan(&version)
+	return version, err
+}

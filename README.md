@@ -229,6 +229,10 @@ folder, follow the agent rules, mark the task in progress, tick subtasks as
 they go, and leave a summary note. Agents only mark a task done if your rules
 allow it.
 
+A running tickbox shows changes made by agents (or by another tickbox on the
+same database) within about a second, keeping your current selection. If a
+dialog is open, the update waits until it closes.
+
 ## Screens
 
 The main screen has a header with live view tabs, a project/tag sidebar, grouped
