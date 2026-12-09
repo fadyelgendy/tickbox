@@ -22,6 +22,8 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 - Embedded SQLite migrations with WAL and foreign keys enabled
 - Follows your terminal's colour theme (background, text and ANSI colours)
 - `NO_COLOR` support and graceful fallback for limited-color terminals
+- A desktop app (`tickbox-gui`) for people who'd rather not use a terminal;
+  it shares the same tasks and updates live alongside the terminal app
 
 ## Install
 
@@ -269,6 +271,42 @@ A running tickbox shows changes made by agents (or by another tickbox on the
 same database) within about a second, keeping your current selection. If a
 dialog is open, the update waits until it closes.
 
+## Desktop app
+
+`tickbox-gui` is tickbox in a window, for when you'd rather use a mouse. It
+reads and writes the same database as the terminal app, so you can use either
+or both: changes made in one, or by an agent, show up in the other within a
+second.
+
+It does everything the terminal app does: the views and sidebar, search, tag
+filter and sorting, adding and editing tasks (with a calendar for due dates),
+subtasks, priorities, moving and undo, the timer and time report, project
+agent settings (with a folder picker), and assigning agents and following
+their logs. Right-click a task, project or tag for its actions. The keyboard
+shortcuts are the terminal app's (press `?` for the list), and it follows your
+system's light or dark theme (the button in the top right cycles system, light
+and dark).
+
+**Install:** download the `tickbox-gui` archive for your platform from the
+[latest release](https://github.com/fadyelgendy/tickbox/releases/latest) and
+unpack it.
+
+- **Linux** needs WebKitGTK 4.1 (`webkit2gtk-4.1` on Arch,
+  `libwebkit2gtk-4.1-0` on Debian and Ubuntu, `webkit2gtk4.1` on Fedora). To
+  add it to your app launcher:
+
+  ```sh
+  install -Dm755 tickbox-gui ~/.local/bin/tickbox-gui
+  install -Dm644 packaging/linux/tickbox.desktop ~/.local/share/applications/tickbox.desktop
+  install -Dm644 packaging/linux/tickbox.svg ~/.local/share/icons/hicolor/scalable/apps/tickbox.svg
+  ```
+
+- **Windows** uses the WebView2 runtime that ships with Windows 10 and 11.
+- **macOS** builds are included but unsigned and not yet tested; macOS may ask
+  you to allow the app in System Settings → Privacy & Security.
+
+`tickbox-gui --db path` opens another database, like `tickbox --db`.
+
 ## Screens
 
 The main screen has a header with live view tabs, a project/tag sidebar, grouped
@@ -285,6 +323,20 @@ make test
 make lint
 make build
 ```
+
+The desktop app is a [Wails](https://wails.io) window (`cmd/tickbox-gui`,
+`internal/gui`) with a Svelte frontend in `internal/gui/frontend`. Its Go
+service reuses the store and agent packages. The built frontend is committed,
+so building the app needs only Go:
+
+```sh
+make gui          # builds ./tickbox-gui (Linux: -tags purego,gtk3, no C compiler)
+make gui-frontend # rebuilds the frontend after changing it (needs pnpm)
+make gui-bindings # regenerates the TypeScript bindings after changing the service (needs wails3)
+```
+
+Plain `go build ./...` and `go test ./...` skip the window itself, so they
+work without WebKit installed.
 
 Migrations are embedded in `internal/store/migrations` and applied at startup.
 Tests use temporary SQLite databases and directly exercise Bubble Tea model

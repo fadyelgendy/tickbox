@@ -1,6 +1,8 @@
 # Build output
 /tickbox
 /tickbox.exe
+/tickbox-gui
+/tickbox-gui.exe
 /dist/
 
 # Local databases created while testing

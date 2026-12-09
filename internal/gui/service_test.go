@@ -1,0 +1,321 @@
+package gui
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/fadyelgendy/tickbox/internal/agent"
+	"github.com/fadyelgendy/tickbox/internal/model"
+	"github.com/fadyelgendy/tickbox/internal/store"
+)
+
+func newTestService(t *testing.T) (*Service, *store.Store) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "tickbox.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return NewService(db, path, "test"), db
+}
+
+// stubAgents replaces the agent runner so no real agent starts; only
+// Claude counts as installed.
+func stubAgents(t *testing.T) (started *[]string) {
+	t.Helper()
+	started = new([]string)
+	oldStart, oldStop, oldInstalled, oldReap := startAgentRun, stopAgentRun, agentInstalled, reapAgentRuns
+	agentInstalled = func(k agent.Kind) bool { return k.ID == "claude" }
+	reapAgentRuns = func(context.Context, *store.Store) (int, error) { return 0, nil }
+	logDir := t.TempDir()
+	startAgentRun = func(ctx context.Context, db *store.Store, dbPath string, taskID int64, kind string) (model.AgentRun, error) {
+		*started = append(*started, kind)
+		run, err := db.StartAgentRun(ctx, taskID, kind, func(id int64) string { return filepath.Join(logDir, "run.log") })
+		if err != nil {
+			return run, err
+		}
+		return run, db.MarkAgentRunRunning(ctx, run.ID, os.Getpid())
+	}
+	stopAgentRun = func(ctx context.Context, db *store.Store, run model.AgentRun) error {
+		return db.FinishAgentRun(ctx, run.ID, model.AgentCancelled, "", "Stopped by you.", nil)
+	}
+	t.Cleanup(func() {
+		startAgentRun, stopAgentRun, agentInstalled, reapAgentRuns = oldStart, oldStop, oldInstalled, oldReap
+	})
+	return started
+}
+
+func inbox(t *testing.T, s *Service) int64 {
+	t.Helper()
+	snap, err := s.Snapshot(Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return snap.ProjectID
+}
+
+func TestSnapshotDefaultsToFirstProject(t *testing.T) {
+	s, _ := newTestService(t)
+	stubAgents(t)
+	snap, err := s.Snapshot(Query{ProjectID: 999})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Projects) == 0 || snap.ProjectID != snap.Projects[0].ID {
+		t.Fatalf("project = %d, projects = %+v", snap.ProjectID, snap.Projects)
+	}
+	if snap.Tasks == nil {
+		t.Fatal("tasks should be an empty list, not null, for the frontend")
+	}
+	if len(snap.Agents) != len(agent.Kinds) || !snap.Agents[0].Installed {
+		t.Fatalf("agents = %+v", snap.Agents)
+	}
+}
+
+func TestSaveTaskRoundTripsSubtasksAndTags(t *testing.T) {
+	s, db := newTestService(t)
+	stubAgents(t)
+	project := inbox(t, s)
+	res, err := s.SaveTask(TaskInput{
+		ProjectID: project, Title: "  Ship the GUI ", Priority: 2, Due: "2030-01-02 09:30",
+		Tags: "#gui #release", Notes: "Some notes\n- [ ] build\n- [x] design",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Message, "Ship the GUI") || res.AgentError != "" {
+		t.Fatalf("result = %+v", res)
+	}
+	task, err := db.Task(context.Background(), res.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Title != "Ship the GUI" || task.Notes != "Some notes" || len(task.Subtasks) != 2 || !task.Subtasks[1].Done ||
+		len(task.Tags) != 2 || task.Priority != model.PriorityMedium || task.DueAt == nil {
+		t.Fatalf("task = %+v", task)
+	}
+
+	// Editing loads subtasks back into the notes, and saving keeps them.
+	in, err := s.EditInput(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Notes != "Some notes\n- [ ] build\n- [x] design" || in.Tags != "#gui #release" || in.Due == "" {
+		t.Fatalf("edit input = %+v", in)
+	}
+	in.Title = "Ship the GUI today"
+	if _, err := s.SaveTask(in); err != nil {
+		t.Fatal(err)
+	}
+	task, _ = db.Task(context.Background(), task.ID)
+	if task.Title != "Ship the GUI today" || len(task.Subtasks) != 2 || task.DueAt == nil {
+		t.Fatalf("after edit = %+v", task)
+	}
+}
+
+func TestSaveTaskRejectsBadInput(t *testing.T) {
+	s, _ := newTestService(t)
+	stubAgents(t)
+	project := inbox(t, s)
+	if _, err := s.SaveTask(TaskInput{ProjectID: project, Title: "  "}); err == nil {
+		t.Fatal("saved a task without a title")
+	}
+	if _, err := s.SaveTask(TaskInput{ProjectID: project, Title: "x", Due: "someday maybe"}); err == nil || !strings.Contains(err.Error(), "Due") {
+		t.Fatalf("bad due date: err = %v", err)
+	}
+	if d := s.ParseDue("someday maybe"); d.Error == "" {
+		t.Fatal("ParseDue accepted nonsense")
+	}
+	if d := s.ParseDue("2030-01-02 09:30"); d.At == nil || d.Text == "" {
+		t.Fatalf("ParseDue = %+v", d)
+	}
+}
+
+func TestSaveTaskStartsAgent(t *testing.T) {
+	s, db := newTestService(t)
+	started := stubAgents(t)
+	project := inbox(t, s)
+
+	// Without a source folder nothing is saved.
+	_, err := s.SaveTask(TaskInput{ProjectID: project, Title: "Agent task", Agent: "claude"})
+	if err == nil || !strings.Contains(err.Error(), "source location") {
+		t.Fatalf("err = %v", err)
+	}
+	if snap, _ := s.Snapshot(Query{}); len(snap.Tasks) != 0 {
+		t.Fatal("task saved even though its agent couldn't work")
+	}
+
+	if _, err := s.SaveProjectSettings(project, t.TempDir(), "Be careful."); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.SaveTask(TaskInput{ProjectID: project, Title: "Agent task", Agent: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*started) != 1 || !strings.Contains(res.Message, "Claude Code is working on it") {
+		t.Fatalf("started = %v, result = %+v", *started, res)
+	}
+
+	// Editing while it works can't start another.
+	in, _ := s.EditInput(res.TaskID)
+	in.Agent = "claude"
+	if _, err := s.SaveTask(in); err == nil || !strings.Contains(err.Error(), "already working") {
+		t.Fatalf("err = %v", err)
+	}
+
+	// A second task in the same project saves, but its agent can't start.
+	res2, err := s.SaveTask(TaskInput{ProjectID: project, Title: "Second", Agent: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res2.AgentError == "" {
+		t.Fatal("two agents started in one project")
+	}
+
+	if msg, err := s.StopAgent(res.TaskID); err != nil || !strings.Contains(msg, "Stopped") {
+		t.Fatalf("StopAgent = %q, %v", msg, err)
+	}
+	task, _ := db.Task(context.Background(), res.TaskID)
+	if task.AgentRun == nil || task.AgentRun.Status != model.AgentCancelled {
+		t.Fatalf("run = %+v", task.AgentRun)
+	}
+	log, err := s.AgentLog(task.AgentRun.ID)
+	if err != nil || log.Name != "Claude Code" || log.Content == "" {
+		t.Fatalf("log = %+v, %v", log, err)
+	}
+}
+
+func TestToggleDeletePriorityMoveAndUndo(t *testing.T) {
+	s, db := newTestService(t)
+	stubAgents(t)
+	ctx := context.Background()
+	project := inbox(t, s)
+	other, err := s.CreateProject("Work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, _ := s.SaveTask(TaskInput{ProjectID: project, Title: "Thing"})
+	id := res.TaskID
+
+	if msg, _ := s.Undo(); msg != "Nothing to undo" || s.CanUndo() {
+		t.Fatalf("undo on empty stack = %q", msg)
+	}
+	if _, err := s.ToggleDone(id); err != nil {
+		t.Fatal(err)
+	}
+	if task, _ := db.Task(ctx, id); task.Status != model.StatusDone {
+		t.Fatalf("status = %s", task.Status)
+	}
+	if _, err := s.SetPriority(id, 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MoveTask(id, other.ID); err != nil {
+		t.Fatal(err)
+	}
+	if task, _ := db.Task(ctx, id); task.ProjectID != other.ID || task.Priority != model.PriorityHigh {
+		t.Fatalf("task = %+v", task)
+	}
+	for _, want := range []string{"move", "priority", "toggle"} {
+		msg, err := s.Undo()
+		if err != nil || !strings.Contains(msg, want) {
+			t.Fatalf("undo = %q, %v; want %s", msg, err, want)
+		}
+	}
+	task, _ := db.Task(ctx, id)
+	if task.Status != model.StatusTodo || task.Priority != model.PriorityNone || task.ProjectID != project {
+		t.Fatalf("after undo = %+v", task)
+	}
+
+	if _, err := s.DeleteTask(id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Task(ctx, id); err == nil {
+		t.Fatal("task still there after delete")
+	}
+	if _, err := s.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Task(ctx, id); err != nil {
+		t.Fatalf("undo didn't restore the deleted task: %v", err)
+	}
+}
+
+func TestTimerAndReport(t *testing.T) {
+	s, _ := newTestService(t)
+	stubAgents(t)
+	project := inbox(t, s)
+	res, _ := s.SaveTask(TaskInput{ProjectID: project, Title: "Timed"})
+	if msg, err := s.ToggleTimer(res.TaskID); err != nil || !strings.HasPrefix(msg, "▶") {
+		t.Fatalf("start = %q, %v", msg, err)
+	}
+	snap, _ := s.Snapshot(Query{})
+	if snap.Running == nil || snap.Running.TaskID != res.TaskID {
+		t.Fatalf("running = %+v", snap.Running)
+	}
+	rows, err := s.TimeReport("today")
+	if err != nil || len(rows) != 1 || rows[0].RunningSince == nil {
+		t.Fatalf("report = %+v, %v", rows, err)
+	}
+	if msg, err := s.ToggleTimer(res.TaskID); err != nil || !strings.HasPrefix(msg, "■") {
+		t.Fatalf("stop = %q, %v", msg, err)
+	}
+	if _, err := s.TimeReport("fortnight"); err == nil {
+		t.Fatal("accepted an unknown period")
+	}
+	if _, err := s.ToggleDone(res.TaskID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ToggleTimer(res.TaskID); err == nil {
+		t.Fatal("timed a done task")
+	}
+}
+
+func TestProjectsAndTags(t *testing.T) {
+	s, _ := newTestService(t)
+	stubAgents(t)
+	project := inbox(t, s)
+	if _, err := s.RenameProject(project, "Elsewhere"); err == nil {
+		t.Fatal("renamed Inbox")
+	}
+	p, err := s.CreateProject("Side")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, _ := s.SaveTask(TaskInput{ProjectID: p.ID, Title: "Tagged", Tags: "#one"})
+	if _, err := s.RenameProject(p.ID, "Side quest"); err != nil {
+		t.Fatal(err)
+	}
+	snap, _ := s.Snapshot(Query{Tag: "one"})
+	if snap.ProjectID != 0 || len(snap.Tasks) != 1 || snap.Tasks[0].ID != res.TaskID {
+		t.Fatalf("tag filter: project=%d tasks=%+v", snap.ProjectID, snap.Tasks)
+	}
+	tag := snap.Tags[0]
+	if _, err := s.RenameTag(tag.ID, "two"); err != nil {
+		t.Fatal(err)
+	}
+	if msg, err := s.DeleteTag(tag.ID); err != nil || !strings.Contains(msg, "1 task") {
+		t.Fatalf("delete tag = %q, %v", msg, err)
+	}
+	msg, err := s.DeleteProject(p.ID)
+	if err != nil || !strings.Contains(msg, "moved to Inbox") {
+		t.Fatalf("delete project = %q, %v", msg, err)
+	}
+}
+
+func TestFormatDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		45 * time.Second:              "45s",
+		12 * time.Minute:              "12m",
+		time.Hour + 5*time.Minute:     "1h 05m",
+		26*time.Hour + 59*time.Minute: "26h 59m",
+	} {
+		if got := FormatDuration(d); got != want {
+			t.Errorf("FormatDuration(%v) = %q, want %q", d, got, want)
+		}
+	}
+}

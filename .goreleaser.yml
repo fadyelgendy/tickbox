@@ -26,8 +26,42 @@ builds:
       - -s -w
       - -X main.version={{.Version}}
 
+  # The desktop app, built without cgo everywhere: on Linux it loads
+  # WebKitGTK 4.1 at run time (purego,gtk3), macOS uses purego bindings to
+  # WebKit, and Windows uses WebView2.
+  - id: tickbox-gui-linux
+    main: ./cmd/tickbox-gui
+    binary: tickbox-gui
+    env: [CGO_ENABLED=0]
+    tags: [purego, gtk3]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+  - id: tickbox-gui-darwin
+    main: ./cmd/tickbox-gui
+    binary: tickbox-gui
+    env: [CGO_ENABLED=0]
+    tags: [purego]
+    goos: [darwin]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+  - id: tickbox-gui-windows
+    main: ./cmd/tickbox-gui
+    binary: tickbox-gui
+    env: [CGO_ENABLED=0]
+    goos: [windows]
+    goarch: [amd64]
+    ldflags:
+      - -s -w -H windowsgui
+      - -X main.version={{.Version}}
+
 archives:
   - id: default
+    ids: [tickbox]
     formats: [tar.gz]
     name_template: >-
       {{ .ProjectName }}_{{ title .Os }}_{{ if eq .Arch "amd64" }}x86_64{{ else }}{{ .Arch }}{{ end }}
@@ -37,6 +71,19 @@ archives:
     files:
       - LICENSE
       - README.md
+  - id: gui
+    ids: [tickbox-gui-linux, tickbox-gui-darwin, tickbox-gui-windows]
+    formats: [tar.gz]
+    name_template: >-
+      tickbox-gui_{{ title .Os }}_{{ if eq .Arch "amd64" }}x86_64{{ else }}{{ .Arch }}{{ end }}
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+      - packaging/linux/tickbox.desktop
+      - packaging/linux/tickbox.svg
 
 checksum:
   name_template: checksums.txt
@@ -56,6 +103,7 @@ changelog:
 # token with write access to that repository (GITHUB_TOKEN can't push there).
 homebrew_casks:
   - name: tickbox
+    ids: [default]
     repository:
       owner: fadyelgendy
       name: homebrew-tap
@@ -79,6 +127,7 @@ homebrew_casks:
 # maintains the package; without it the upload is skipped.
 aurs:
   - name: tickbox-bin
+    ids: [default]
     homepage: https://github.com/fadyelgendy/tickbox
     description: Keyboard-driven terminal task manager
     maintainers:

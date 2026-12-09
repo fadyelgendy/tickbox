@@ -193,3 +193,21 @@ func ParseChecklist(notes string) ([]Subtask, string) {
 	}
 	return subs, strings.Join(remaining, "\n")
 }
+
+// FormatChecklist writes a task's subtasks back into its notes as checklist
+// lines ("- [ ] item", "- [x] item"), the form ParseChecklist reads, so a
+// task can be edited as one text and saved without losing its subtasks.
+func FormatChecklist(notes string, subtasks []Subtask) string {
+	lines := make([]string, 0, len(subtasks)+1)
+	if notes = strings.TrimRight(notes, "\n "); notes != "" {
+		lines = append(lines, notes)
+	}
+	for _, sub := range subtasks {
+		box := "- [ ] "
+		if sub.Done {
+			box = "- [x] "
+		}
+		lines = append(lines, box+sub.Title)
+	}
+	return strings.Join(lines, "\n")
+}

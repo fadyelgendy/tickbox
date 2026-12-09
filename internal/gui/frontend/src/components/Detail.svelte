@@ -1,0 +1,422 @@
+<script lang="ts">
+  import {
+    app,
+    selectedTask,
+    editTask,
+    toggleDone,
+    confirmDelete,
+    moveTask,
+    toggleTimer,
+    agentAction,
+    showLog,
+    toggleSubtask,
+    setPriority,
+  } from '../lib/state.svelte'
+  import {
+    dueFull,
+    isOverdue,
+    priorities,
+    statusLabel,
+    createdLabel,
+    trackedSeconds,
+    runningEntry,
+    duration,
+    stopwatch,
+    agentStatusText,
+    agentActive,
+  } from '../lib/format'
+  import Icon from './Icon.svelte'
+
+  const task = $derived(selectedTask())
+  const project = $derived(task ? app.snap?.projects.find((p) => p.id === task.project_id) : undefined)
+  const run = $derived(task ? runningEntry(task) : null)
+  const subsDone = $derived((task?.subtasks ?? []).filter((s) => s.done).length)
+</script>
+
+<aside class="detail">
+  {#if task}
+    <div class="scroll">
+      <div class="top">
+        <button class="check" class:on={task.status === 'done'} title="Toggle done (x)" onclick={() => toggleDone(task)}>
+          {#if task.status === 'done'}<Icon name="check" size={13} />{/if}
+        </button>
+        <h2 class:done={task.status === 'done'}>{task.title}</h2>
+      </div>
+
+      <div class="actions">
+        <button class="btn small" onclick={() => editTask(task)} title="Edit (e)"><Icon name="edit" size={13} /> Edit</button>
+        <button class="btn small" class:live={!!run} onclick={() => toggleTimer(task)} title="Start or stop the timer (s)">
+          <Icon name={run ? 'stop' : 'play'} size={12} />
+          {run ? 'Stop timer' : 'Start timer'}
+        </button>
+        <button class="btn small" onclick={() => moveTask(task)} title="Move to project (m)"><Icon name="move" size={13} /> Move</button>
+        <button class="icon-btn" onclick={() => confirmDelete(task)} title="Delete (d)"><Icon name="trash" size={15} /></button>
+      </div>
+
+      <dl class="props">
+        <dt>Status</dt>
+        <dd><span class="status {task.status}">● {statusLabel(task.status)}</span></dd>
+        <dt>Priority</dt>
+        <dd>
+          <div class="prio-pick">
+            {#each priorities as p}
+              <button
+                class="mono p{p.value}"
+                class:on={task.priority === p.value}
+                title="{p.label} (p cycles)"
+                onclick={() => setPriority(task, p.value)}>{p.marker}</button
+              >
+            {/each}
+            <span class="muted">{priorities[task.priority].label}</span>
+          </div>
+        </dd>
+        <dt>Due</dt>
+        <dd class:danger-text={isOverdue(task)}>{dueFull(task.due_at)}{isOverdue(task) ? ' · overdue' : ''}</dd>
+        <dt>Project</dt>
+        <dd>{task.project_name}</dd>
+        <dt>Tags</dt>
+        <dd class="tags">
+          {#each task.tags ?? [] as tag}<span class="tag" style:--tag={tag.color}>#{tag.name}</span>{:else}<span class="muted">None</span>{/each}
+        </dd>
+        <dt>Created</dt>
+        <dd class="muted">{createdLabel(task.created_at)}</dd>
+        <dt>Time</dt>
+        <dd>
+          {#if run}
+            <span class="live-text mono">{stopwatch((app.now - new Date(run.started_at).getTime()) / 1000)}</span>
+            <span class="muted"> · {duration(trackedSeconds(task, app.now))} total</span>
+          {:else if task.time_entries?.length}
+            {duration(trackedSeconds(task, app.now))}
+            <span class="muted"> · {task.time_entries.length} {task.time_entries.length === 1 ? 'session' : 'sessions'}</span>
+          {:else}
+            <span class="muted">Not tracked</span>
+          {/if}
+        </dd>
+      </dl>
+
+      <section class="agent-card">
+        <div class="section-title">
+          <span class="label">Agent</span>
+        </div>
+        {#if task.agent_run}
+          {@const r = task.agent_run}
+          <div class="agent-row">
+            <span class="agent-status {r.status}">
+              {#if agentActive(task)}<span class="spinner"></span>{:else}<Icon name="bot" size={14} />{/if}
+              {app.snap?.agents.find((a) => a.id === r.agent)?.name ?? r.agent} · {agentStatusText(r.status)}
+            </span>
+          </div>
+          {#if r.summary}<p class="agent-text">{r.summary}</p>{/if}
+          {#if r.error}<p class="agent-text danger-text">{r.error}</p>{/if}
+          <div class="agent-actions">
+            <button class="btn small" onclick={() => showLog(task)} title="Agent log (L)"><Icon name="log" size={13} /> Log</button>
+            <button class="btn small" onclick={() => agentAction(task)} disabled={task.status === 'done' && !agentActive(task)} title="A">
+              <Icon name={agentActive(task) ? 'stop' : 'bot'} size={13} />
+              {agentActive(task) ? 'Stop agent' : 'Assign again'}
+            </button>
+          </div>
+        {:else}
+          <p class="muted small">
+            {#if !project?.source_path}
+              Set {project?.name}'s source folder to let an AI agent work on its tasks.
+            {:else}
+              No agent has worked on this task.
+            {/if}
+          </p>
+          <button class="btn small" onclick={() => agentAction(task)} disabled={task.status === 'done'} title="A">
+            <Icon name="bot" size={13} />
+            {project?.source_path ? 'Assign agent…' : 'Agent settings…'}
+          </button>
+        {/if}
+      </section>
+
+      <section>
+        <div class="section-title">
+          <span class="label">Notes</span>
+        </div>
+        {#if task.notes?.trim()}
+          <p class="notes">{task.notes}</p>
+        {:else}
+          <p class="muted small">No notes</p>
+        {/if}
+      </section>
+
+      <section>
+        <div class="section-title">
+          <span class="label">Subtasks</span>
+          <span class="muted small">{subsDone}/{task.subtasks?.length ?? 0}</span>
+        </div>
+        {#if task.subtasks?.length}
+          <div class="progress"><div style:width="{(subsDone / task.subtasks.length) * 100}%"></div></div>
+          <ul class="subs">
+            {#each task.subtasks as sub (sub.id)}
+              <li>
+                <label class:done={sub.done}>
+                  <input type="checkbox" checked={sub.done} onchange={() => toggleSubtask(task, sub.id, !sub.done)} />
+                  {sub.title}
+                </label>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="muted small">Add a checklist in the notes: <span class="mono">- [ ] item</span></p>
+        {/if}
+      </section>
+    </div>
+  {:else}
+    <div class="none muted">
+      {#if app.snap?.tasks.length === 0}
+        No task selected.
+      {:else}
+        Select a task to see its details.
+      {/if}
+    </div>
+  {/if}
+</aside>
+
+<style>
+  .detail {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+  }
+  .scroll {
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 20px 22px 28px;
+  }
+  .top {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  h2 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.35;
+    font-weight: 650;
+    color: var(--bright);
+    user-select: text;
+    word-break: break-word;
+  }
+  h2.done {
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+  .check {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    padding: 0;
+    border-radius: 6px;
+    border: 1.5px solid var(--border-strong);
+    background: transparent;
+    color: var(--on-accent);
+    cursor: pointer;
+  }
+  .check:hover {
+    border-color: var(--accent);
+  }
+  .check.on {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 14px 0 18px 32px;
+  }
+  .actions .icon-btn {
+    margin-left: auto;
+  }
+  .btn.live {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  .props {
+    display: grid;
+    grid-template-columns: 76px 1fr;
+    gap: 9px 10px;
+    margin: 0 0 20px;
+    padding: 14px 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+  dt {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  dd {
+    margin: 0;
+    min-width: 0;
+    font-size: 13px;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .status.todo {
+    color: var(--text);
+  }
+  .status.in_progress {
+    color: var(--accent);
+  }
+  .status.done {
+    color: var(--low);
+  }
+  .prio-pick {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .prio-pick button {
+    width: 30px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: transparent;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    opacity: 0.55;
+  }
+  .prio-pick button:hover {
+    opacity: 1;
+  }
+  .prio-pick button.on {
+    opacity: 1;
+    background: var(--raised);
+    border-color: currentColor;
+  }
+  .prio-pick .muted {
+    margin-left: 6px;
+  }
+  .live-text {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  section {
+    margin-top: 18px;
+  }
+  .section-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .section-title .label {
+    margin: 0;
+  }
+  .small {
+    font-size: 12.5px;
+  }
+  p.small {
+    margin: 2px 0 8px;
+  }
+  .notes {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+    line-height: 1.55;
+  }
+  .agent-card {
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .agent-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 550;
+  }
+  .agent-status.running,
+  .agent-status.starting {
+    color: var(--info);
+  }
+  .agent-status.needs_review {
+    color: var(--low);
+  }
+  .agent-status.failed {
+    color: var(--danger);
+  }
+  .agent-status.cancelled {
+    color: var(--muted);
+  }
+  .agent-text {
+    margin: 8px 0 0;
+    font-size: 12.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 160px;
+    overflow-y: auto;
+    user-select: text;
+  }
+  .agent-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .spinner {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .progress {
+    height: 4px;
+    margin-bottom: 8px;
+    border-radius: 4px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .progress div {
+    height: 100%;
+    background: var(--low);
+    transition: width 0.2s;
+  }
+  .subs {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .subs label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 5px 2px;
+    cursor: pointer;
+  }
+  .subs label.done {
+    color: var(--faint);
+    text-decoration: line-through;
+  }
+  .subs input {
+    accent-color: var(--accent);
+    width: 15px;
+    height: 15px;
+  }
+  .none {
+    margin: auto;
+    padding: 20px;
+    text-align: center;
+  }
+</style>

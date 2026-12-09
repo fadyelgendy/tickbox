@@ -1,0 +1,212 @@
+<script lang="ts">
+  import { app, reload, setView, toggleTimer, undo } from '../lib/state.svelte'
+  import { views, stopwatch } from '../lib/format'
+  import { theme, cycleTheme } from '../lib/theme.svelte'
+  import { api } from '../lib/api'
+  import { act } from '../lib/state.svelte'
+  import Icon from './Icon.svelte'
+
+  let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+  function onSearch(e: Event) {
+    app.query.search = (e.target as HTMLInputElement).value
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(reload, 120)
+  }
+
+  function count(view: string): number {
+    const s = app.snap?.stats
+    if (!s) return 0
+    return { all: s.total, today: s.dueToday + s.overdue, upcoming: s.upcoming, done: s.done }[view] ?? 0
+  }
+
+  const running = $derived(app.snap?.running ?? null)
+  const elapsed = $derived(running ? (app.now - new Date(running.startedAt).getTime()) / 1000 : 0)
+</script>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="logo"><Icon name="check" size={14} /></span>
+    tickbox
+  </div>
+
+  <nav class="segmented views" aria-label="Views">
+    {#each views as v}
+      <button class:on={app.query.view === v.id} onclick={() => setView(v.id)} title="{v.label} ({v.key})">
+        {v.label}
+        <span class="count">{count(v.id)}</span>
+      </button>
+    {/each}
+  </nav>
+
+  <div class="search">
+    <Icon name="search" size={15} />
+    <input
+      id="search"
+      type="search"
+      placeholder="Filter tasks…"
+      value={app.query.search}
+      oninput={onSearch}
+      autocomplete="off"
+      spellcheck="false"
+    />
+    {#if !app.query.search}<kbd>/</kbd>{/if}
+  </div>
+
+  <div class="spacer"></div>
+
+  {#if running}
+    <div class="timer" title="Timer running on “{running.title}”">
+      <span class="pulse"></span>
+      <span class="timer-title">{running.title}</span>
+      <span class="mono">{stopwatch(elapsed)}</span>
+      <button class="icon-btn" title="Stop the timer" onclick={() => act(() => api.StopTimer())}>
+        <Icon name="stop" size={13} />
+      </button>
+    </div>
+  {/if}
+
+  <button class="icon-btn" title="Undo (u)" disabled={!app.canUndo} onclick={undo}><Icon name="undo" /></button>
+  <button class="icon-btn" title="Time report (t)" onclick={() => (app.modal = { kind: 'report' })}><Icon name="chart" /></button>
+  <button class="icon-btn" title="Theme: {theme.mode}" onclick={cycleTheme}>
+    <Icon name={theme.mode === 'light' ? 'sun' : theme.mode === 'dark' ? 'moon' : 'settings'} />
+  </button>
+  <button class="icon-btn" title="Keyboard shortcuts (?)" onclick={() => (app.modal = { kind: 'help' })}><Icon name="help" /></button>
+</header>
+
+<style>
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 54px;
+    min-width: 0;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    --wails-draggable: drag;
+  }
+  .topbar :global(button),
+  .topbar input {
+    --wails-draggable: no-drag;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    width: calc(clamp(200px, 19vw, 280px) - 26px);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.02em;
+    color: var(--bright);
+  }
+  .logo {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .views {
+    flex: none;
+  }
+  .topbar > .icon-btn {
+    flex: none;
+  }
+  .count {
+    margin-left: 4px;
+    font-size: 11.5px;
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
+  }
+  .views button.on .count {
+    color: var(--accent);
+  }
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 1 1 220px;
+    min-width: 110px;
+    max-width: 380px;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--muted);
+  }
+  .search:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+  }
+  .search input::-webkit-search-cancel-button {
+    filter: grayscale(1);
+  }
+  .spacer {
+    flex: 1;
+  }
+  .icon-btn:disabled {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+  .timer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 1 auto;
+    min-width: 128px;
+    max-width: 240px;
+    height: 32px;
+    padding: 0 4px 0 12px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .timer-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+    font-weight: 500;
+  }
+  .timer .mono,
+  .timer .icon-btn {
+    flex: none;
+  }
+  .timer .icon-btn {
+    width: 24px;
+    height: 24px;
+    color: var(--accent);
+  }
+  .pulse {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.3;
+    }
+  }
+  @media (max-width: 1080px) {
+    .timer-title {
+      display: none;
+    }
+  }
+</style>

@@ -137,7 +137,7 @@ func (f *formModel) load(task model.Task, projects []model.Project) {
 		names = append(names, "#"+tag.Name)
 	}
 	f.tags.SetValue(strings.Join(names, " "))
-	f.notes.SetValue(task.Notes)
+	f.notes.SetValue(model.FormatChecklist(task.Notes, task.Subtasks))
 	f.focusField(formTitle)
 }
 
@@ -223,7 +223,7 @@ func focusToggle(input *textinput.Model, focused bool) {
 
 func (f formModel) dirty() bool {
 	return f.editing == 0 || f.title.Value() != f.original.Title || f.due.Value() != dueInput(f.original.DueAt) ||
-		f.tags.Value() != tagInput(f.original.Tags) || f.notes.Value() != f.original.Notes || int(f.original.Priority) != f.priority ||
+		f.tags.Value() != tagInput(f.original.Tags) || f.notes.Value() != model.FormatChecklist(f.original.Notes, f.original.Subtasks) || int(f.original.Priority) != f.priority ||
 		f.agent != 0
 }
 

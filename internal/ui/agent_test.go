@@ -165,11 +165,11 @@ func TestReadTail(t *testing.T) {
 	if err := os.WriteFile(path, []byte("first line\nsecond line\nthird line\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := readTail(path, 15)
+	got, err := agent.ReadLogTail(path, 15)
 	if err != nil || got != "…\nthird line\n" {
-		t.Fatalf("readTail = %q, %v", got, err)
+		t.Fatalf("ReadLogTail = %q, %v", got, err)
 	}
-	if got, _ := readTail(path, 1000); !strings.HasPrefix(got, "first line") {
+	if got, _ := agent.ReadLogTail(path, 1000); !strings.HasPrefix(got, "first line") {
 		t.Fatalf("whole file = %q", got)
 	}
 }

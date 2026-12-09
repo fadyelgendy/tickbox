@@ -1,0 +1,241 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import {
+    app,
+    reload,
+    startWatching,
+    newTask,
+    editTask,
+    toggleDone,
+    confirmDelete,
+    cyclePriority,
+    moveTask,
+    undo,
+    toggleTimer,
+    agentAction,
+    showLog,
+    setView,
+    moveSelection,
+    selectEdge,
+    newProject,
+    selectedTask,
+  } from './lib/state.svelte'
+  import { theme, applyTheme } from './lib/theme.svelte'
+  import { sorts } from './lib/format'
+  import TopBar from './components/TopBar.svelte'
+  import Sidebar from './components/Sidebar.svelte'
+  import TaskList from './components/TaskList.svelte'
+  import Detail from './components/Detail.svelte'
+  import Toast from './components/Toast.svelte'
+  import Modals from './components/Modals.svelte'
+
+  onMount(() => {
+    applyTheme()
+    startWatching()
+    reload()
+  })
+
+  function typing(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null
+    return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)
+  }
+
+  // tab moves between the sidebar and the task list, like the terminal
+  // app's panes; in the sidebar ↑/↓ (or j/k) move and enter selects.
+  function sidebarKey(e: KeyboardEvent): boolean {
+    const rows = [...document.querySelectorAll<HTMLElement>('.sidebar .row')]
+    const inSidebar = rows.includes(document.activeElement as HTMLElement)
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) {
+      if (inSidebar) {
+        ;(document.activeElement as HTMLElement).blur()
+      } else {
+        ;(document.querySelector<HTMLElement>('.sidebar .row.on') ?? rows[0])?.focus()
+      }
+      return true
+    }
+    if (!inSidebar) return false
+    const i = rows.indexOf(document.activeElement as HTMLElement)
+    if (e.key === 'ArrowDown' || e.key === 'j') rows[Math.min(rows.length - 1, i + 1)]?.focus()
+    else if (e.key === 'ArrowUp' || e.key === 'k') rows[Math.max(0, i - 1)]?.focus()
+    else if (e.key === 'Escape') (document.activeElement as HTMLElement).blur()
+    // Other keys belong to the row (enter, r, d, e); task shortcuts don't
+    // apply while the sidebar has focus.
+    return ['ArrowDown', 'ArrowUp', 'Escape', 'Enter', 'Delete', 'Home', 'End'].includes(e.key) || 'exdpmsALugGr '.includes(e.key)
+  }
+
+  // The same keys as the terminal app. Dialogs handle their own keys.
+  function onKey(e: KeyboardEvent) {
+    if (app.modal) return
+    if (!typing(e.target) && sidebarKey(e)) {
+      e.preventDefault()
+      return
+    }
+    if (e.key === 'Escape') {
+      if (typing(e.target)) {
+        ;(e.target as HTMLElement).blur()
+      } else if (app.query.search) {
+        app.query.search = ''
+        reload()
+      } else if (app.query.tag) {
+        app.query.tag = ''
+        reload()
+      }
+      return
+    }
+    if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
+    const task = selectedTask()
+    const handled = (() => {
+      switch (e.key) {
+        case 'j':
+        case 'ArrowDown':
+          moveSelection(1)
+          return true
+        case 'k':
+        case 'ArrowUp':
+          moveSelection(-1)
+          return true
+        case 'g':
+        case 'Home':
+          selectEdge(false)
+          return true
+        case 'G':
+        case 'End':
+          selectEdge(true)
+          return true
+        case '1':
+        case '2':
+        case '3':
+        case '4':
+          setView(['all', 'today', 'upcoming', 'done'][Number(e.key) - 1])
+          return true
+        case 'a':
+          newTask()
+          return true
+        case 'n':
+          newProject()
+          return true
+        case '/':
+          document.getElementById('search')?.focus()
+          return true
+        case '#':
+          app.modal = { kind: 'tag-filter' }
+          return true
+        case 'o': {
+          const i = sorts.findIndex((s) => s.id === app.query.sort)
+          app.query.sort = sorts[(i + 1) % sorts.length].id
+          reload()
+          return true
+        }
+        case 'h':
+          app.query.hideDone = !app.query.hideDone
+          reload()
+          return true
+        case 'u':
+          undo()
+          return true
+        case 't':
+          app.modal = { kind: 'report' }
+          return true
+        case '?':
+          app.modal = { kind: 'help' }
+          return true
+      }
+      if (!task) return false
+      switch (e.key) {
+        case 'e':
+        case 'Enter':
+          editTask(task)
+          return true
+        case 'x':
+        case ' ':
+          toggleDone(task)
+          return true
+        case 'd':
+        case 'Delete':
+          confirmDelete(task)
+          return true
+        case 'p':
+          cyclePriority(task)
+          return true
+        case 'm':
+          moveTask(task)
+          return true
+        case 's':
+          toggleTimer(task)
+          return true
+        case 'A':
+          agentAction(task)
+          return true
+        case 'L':
+          showLog(task)
+          return true
+      }
+      return false
+    })()
+    if (handled) e.preventDefault()
+  }
+
+  $effect(() => {
+    applyTheme(theme.mode)
+  })
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+<div class="shell">
+  <TopBar />
+  <div class="body">
+    <Sidebar />
+    <main class="list-pane">
+      <TaskList />
+    </main>
+    <Detail />
+  </div>
+</div>
+
+<Modals />
+<Toast />
+
+{#if app.loadError && !app.snap}
+  <div class="fatal">
+    <h2>Couldn't open the task database</h2>
+    <p class="muted">{app.loadError}</p>
+    <button class="btn" onclick={() => reload()}>Try again</button>
+  </div>
+{/if}
+
+<style>
+  .shell {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    height: 100%;
+  }
+  .body {
+    display: grid;
+    grid-template-columns: clamp(200px, 19vw, 280px) minmax(0, 1fr) clamp(300px, 32vw, 460px);
+    min-height: 0;
+  }
+  .list-pane {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+  @media (max-width: 1000px) {
+    .body {
+      grid-template-columns: 200px minmax(0, 1fr) 290px;
+    }
+  }
+  .fatal {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    gap: 8px;
+    text-align: center;
+    background: var(--bg);
+  }
+</style>

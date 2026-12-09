@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"io"
 	"os"
 	"strings"
 
@@ -57,41 +56,9 @@ func (a *App) sizeLogViewer() {
 
 func loadLog(run model.AgentRun) tea.Cmd {
 	return func() tea.Msg {
-		content, err := readTail(run.LogPath, logTailBytes)
+		content, err := agent.ReadLogTail(run.LogPath, logTailBytes)
 		return logLoadedMsg{runID: run.ID, content: content, err: err}
 	}
-}
-
-// readTail returns up to limit bytes from the end of a file, starting at a
-// line boundary when it had to cut.
-func readTail(path string, limit int64) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-	start := info.Size() - limit
-	if start < 0 {
-		start = 0
-	}
-	if _, err := f.Seek(start, io.SeekStart); err != nil {
-		return "", err
-	}
-	data, err := io.ReadAll(f)
-	if err != nil {
-		return "", err
-	}
-	text := string(data)
-	if start > 0 {
-		if i := strings.IndexByte(text, '\n'); i >= 0 {
-			text = "…\n" + text[i+1:]
-		}
-	}
-	return text, nil
 }
 
 func (a App) updateLogLoaded(msg logLoadedMsg) (tea.Model, tea.Cmd) {

@@ -1,0 +1,282 @@
+// App state and the actions that change it. Every action calls the Go
+// service, shows its message as a toast, and reloads the snapshot.
+import { Events } from '@wailsio/runtime'
+import { api, Query, TaskInput, type Project, type Snapshot, type Tag, type Task } from './api'
+
+export type Modal =
+  | { kind: 'form'; input: TaskInput; agentLocked: string }
+  | { kind: 'confirm'; title: string; text: string; confirm: string; run: () => Promise<void> }
+  | { kind: 'move'; task: Task }
+  | { kind: 'settings'; project: Project }
+  | { kind: 'agent'; task: Task }
+  | { kind: 'log'; runId: number; title: string }
+  | { kind: 'report' }
+  | { kind: 'help' }
+  | { kind: 'name'; target: 'new-project' | 'project' | 'tag'; id: number; value: string }
+  | { kind: 'tag-filter' }
+
+export type Toast = { id: number; text: string; undo: boolean; error: boolean }
+
+export const app = $state({
+  snap: null as Snapshot | null,
+  query: { projectId: 0, tag: '', view: 'all', search: '', hideDone: false, sort: 'due' },
+  selectedId: 0,
+  modal: null as Modal | null,
+  toast: null as Toast | null,
+  canUndo: false,
+  now: Date.now(),
+  loadError: '',
+})
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined
+let toastSeq = 0
+
+export function toast(text: string, opts: { undo?: boolean; error?: boolean } = {}) {
+  if (!text) return
+  clearTimeout(toastTimer)
+  app.toast = { id: ++toastSeq, text, undo: !!opts.undo, error: !!opts.error }
+  toastTimer = setTimeout(() => (app.toast = null), opts.error ? 7000 : opts.undo ? 6000 : 3500)
+}
+
+export function errorText(err: unknown): string {
+  if (err instanceof Error) return err.message
+  if (typeof err === 'object' && err && 'message' in err) return String((err as { message: unknown }).message)
+  return String(err)
+}
+
+export function showError(err: unknown) {
+  toast(errorText(err), { error: true })
+}
+
+let loading: Promise<void> | null = null
+let again = false
+
+/** Reloads everything the window shows, keeping the selected task. */
+export async function reload(): Promise<void> {
+  if (loading) {
+    again = true
+    return loading
+  }
+  loading = (async () => {
+    do {
+      again = false
+      try {
+        const snap = await api.Snapshot(new Query(app.query))
+        app.snap = snap
+        app.loadError = ''
+        if (!app.query.tag) app.query.projectId = snap.projectId
+        if (!snap.tasks.some((t) => t.id === app.selectedId)) {
+          app.selectedId = snap.tasks[0]?.id ?? 0
+        }
+        app.canUndo = await api.CanUndo()
+      } catch (err) {
+        app.loadError = errorText(err)
+      }
+    } while (again)
+  })()
+  try {
+    await loading
+  } finally {
+    loading = null
+  }
+}
+
+/** Runs a service call, shows its message, and reloads. */
+export async function act(call: () => Promise<string | void>, opts: { undo?: boolean } = {}) {
+  try {
+    const message: unknown = await call()
+    // Methods without a message come back from Wails as {}, not undefined.
+    if (typeof message === 'string' && message) toast(message, { undo: opts.undo })
+  } catch (err) {
+    showError(err)
+  }
+  await reload()
+}
+
+export function startWatching() {
+  // Another process (an agent, the terminal app) changed the database.
+  Events.On('tickbox:changed', () => {
+    if (!app.modal || app.modal.kind === 'log' || app.modal.kind === 'report' || app.modal.kind === 'help') reload()
+  })
+  setInterval(() => (app.now = Date.now()), 1000)
+}
+
+export function selectedTask(): Task | null {
+  return app.snap?.tasks.find((t) => t.id === app.selectedId) ?? null
+}
+
+export function currentProject(): Project | null {
+  if (!app.snap || app.query.tag) return null
+  return app.snap.projects.find((p) => p.id === app.snap!.projectId) ?? null
+}
+
+export function setView(view: string) {
+  app.query.view = view
+  reload()
+}
+
+export function selectProject(id: number) {
+  app.query.projectId = id
+  app.query.tag = ''
+  reload()
+}
+
+export function filterTag(tag: Tag | null) {
+  app.query.tag = tag && app.query.tag !== tag.name ? tag.name : ''
+  reload()
+}
+
+export function moveSelection(delta: number) {
+  const tasks = app.snap?.tasks ?? []
+  if (!tasks.length) return
+  const i = tasks.findIndex((t) => t.id === app.selectedId)
+  const next = Math.max(0, Math.min(tasks.length - 1, (i < 0 ? 0 : i) + delta))
+  app.selectedId = tasks[next].id
+}
+
+export function selectEdge(last: boolean) {
+  const tasks = app.snap?.tasks ?? []
+  if (tasks.length) app.selectedId = tasks[last ? tasks.length - 1 : 0].id
+}
+
+// ---- tasks ---------------------------------------------------------------
+
+export function newTask() {
+  const snap = app.snap
+  if (!snap?.projects.length) return
+  const projectId = currentProject()?.id ?? snap.projects[0].id
+  app.modal = {
+    kind: 'form',
+    agentLocked: '',
+    input: new TaskInput({ projectId, priority: 0, title: '', due: '', tags: app.query.tag ? '#' + app.query.tag : '', notes: '', agent: '' }),
+  }
+}
+
+export async function editTask(task: Task | null = selectedTask()) {
+  if (!task) return
+  try {
+    const input = await api.EditInput(task.id)
+    let agentLocked = ''
+    if (task.agent_run && (task.agent_run.status === 'starting' || task.agent_run.status === 'running')) {
+      agentLocked = 'working'
+    } else if (task.status === 'done') {
+      agentLocked = 'done'
+    }
+    app.modal = { kind: 'form', input, agentLocked }
+  } catch (err) {
+    showError(err)
+  }
+}
+
+export async function toggleDone(task: Task | null = selectedTask()) {
+  if (task) await act(() => api.ToggleDone(task.id), { undo: true })
+}
+
+export function confirmDelete(task: Task | null = selectedTask()) {
+  if (!task) return
+  app.modal = {
+    kind: 'confirm',
+    title: 'Delete task?',
+    text: `“${task.title}” will be deleted. You can undo this.`,
+    confirm: 'Delete',
+    run: () => act(() => api.DeleteTask(task.id), { undo: true }),
+  }
+}
+
+export async function cyclePriority(task: Task | null = selectedTask()) {
+  if (task) await act(() => api.SetPriority(task.id, (task.priority + 1) % 4), { undo: true })
+}
+
+export async function setPriority(task: Task, priority: number) {
+  if (task.priority !== priority) await act(() => api.SetPriority(task.id, priority), { undo: true })
+}
+
+export function moveTask(task: Task | null = selectedTask()) {
+  if (task) app.modal = { kind: 'move', task }
+}
+
+export async function undo() {
+  await act(() => api.Undo())
+}
+
+export async function toggleTimer(task: Task | null = selectedTask()) {
+  if (task) await act(() => api.ToggleTimer(task.id))
+}
+
+export async function toggleSubtask(task: Task, subtaskId: number, done: boolean) {
+  await act(() => api.SetSubtaskDone(task.id, subtaskId, done))
+}
+
+// ---- agents --------------------------------------------------------------
+
+export function agentAction(task: Task | null = selectedTask()) {
+  if (!task) return
+  const run = task.agent_run
+  if (run && (run.status === 'starting' || run.status === 'running')) {
+    app.modal = {
+      kind: 'confirm',
+      title: 'Stop the agent?',
+      text: `The agent working on “${task.title}” will be stopped.`,
+      confirm: 'Stop agent',
+      run: () => act(() => api.StopAgent(task.id)),
+    }
+    return
+  }
+  if (task.status === 'done') return toast('Task is done; reopen it to assign an agent', { error: true })
+  const project = app.snap?.projects.find((p) => p.id === task.project_id)
+  if (!project?.source_path) {
+    toast(`Set ${project?.name ?? 'the project'}'s source folder first, in its agent settings`, { error: true })
+    if (project) app.modal = { kind: 'settings', project }
+    return
+  }
+  app.modal = { kind: 'agent', task }
+}
+
+export function showLog(task: Task | null = selectedTask()) {
+  if (!task) return
+  if (!task.agent_run) return toast('No agent has worked on this task yet')
+  app.modal = { kind: 'log', runId: task.agent_run.id, title: task.title }
+}
+
+// ---- projects and tags ---------------------------------------------------
+
+export function newProject() {
+  app.modal = { kind: 'name', target: 'new-project', id: 0, value: '' }
+}
+
+export function renameProject(project: Project) {
+  app.modal = { kind: 'name', target: 'project', id: project.id, value: project.name }
+}
+
+export function confirmDeleteProject(project: Project) {
+  app.modal = {
+    kind: 'confirm',
+    title: `Delete ${project.name}?`,
+    text: project.open_count
+      ? `Its tasks move to Inbox. This can't be undone.`
+      : `This can't be undone.`,
+    confirm: 'Delete project',
+    run: () => act(() => api.DeleteProject(project.id)),
+  }
+}
+
+export function renameTag(tag: Tag) {
+  app.modal = { kind: 'name', target: 'tag', id: tag.id, value: tag.name }
+}
+
+export function confirmDeleteTag(tag: Tag) {
+  app.modal = {
+    kind: 'confirm',
+    title: `Delete #${tag.name}?`,
+    text: 'The tag is removed from its tasks; the tasks are kept.',
+    confirm: 'Delete tag',
+    run: async () => {
+      if (app.query.tag === tag.name) app.query.tag = ''
+      await act(() => api.DeleteTag(tag.id))
+    },
+  }
+}
+
+export function isInbox(project: Project): boolean {
+  return project.name.toLowerCase() === 'inbox'
+}

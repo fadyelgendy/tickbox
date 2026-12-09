@@ -1,0 +1,664 @@
+// Package gui is the desktop version of tickbox: a Wails window whose
+// frontend (internal/gui/frontend) calls the Service methods below. It
+// shares the database, the agent runner and the MCP server with the
+// terminal program.
+package gui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/fadyelgendy/tickbox/internal/agent"
+	"github.com/fadyelgendy/tickbox/internal/dateparse"
+	"github.com/fadyelgendy/tickbox/internal/model"
+	"github.com/fadyelgendy/tickbox/internal/store"
+)
+
+const (
+	undoCapacity = 25
+	logTailBytes = 512 * 1024
+	callTimeout  = 3 * time.Second
+)
+
+// Hooks into the agent package, replaced in tests so no real agent runs.
+var (
+	startAgentRun  = agent.Start
+	stopAgentRun   = agent.Stop
+	reapAgentRuns  = agent.ReapStale
+	agentInstalled = func(k agent.Kind) bool { return k.Installed() }
+)
+
+// Service is everything the frontend can ask of tickbox. Methods return
+// the message to show the user, or an error whose text is shown instead.
+type Service struct {
+	db      *store.Store
+	dbPath  string
+	version string
+
+	mu   sync.Mutex
+	undo []undoStep
+	// notify tells the frontend another process changed the database.
+	notify func()
+}
+
+type undoStep struct {
+	kind   string
+	before model.Task
+}
+
+func NewService(db *store.Store, dbPath, version string) *Service {
+	return &Service{db: db, dbPath: dbPath, version: version}
+}
+
+func ctx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), callTimeout)
+}
+
+// Query selects the tasks to list, like the TUI's sidebar and views.
+type Query struct {
+	ProjectID int64  `json:"projectId"` // 0: the first project, unless Tag is set
+	Tag       string `json:"tag"`       // filter by tag across every project
+	View      string `json:"view"`      // all, today, upcoming, done
+	Search    string `json:"search"`
+	HideDone  bool   `json:"hideDone"`
+	Sort      string `json:"sort"` // due, priority, created, title
+}
+
+type Stats struct {
+	Total    int `json:"total"`
+	Open     int `json:"open"`
+	Done     int `json:"done"`
+	Overdue  int `json:"overdue"`
+	DueToday int `json:"dueToday"`
+	Upcoming int `json:"upcoming"`
+}
+
+// Running is the timer that is running, if any.
+type Running struct {
+	TaskID    int64     `json:"taskId"`
+	Title     string    `json:"title"`
+	StartedAt time.Time `json:"startedAt"`
+}
+
+type AgentKind struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Installed bool   `json:"installed"`
+}
+
+// Snapshot is everything the window shows, loaded in one call.
+type Snapshot struct {
+	Projects  []model.Project `json:"projects"`
+	Tags      []model.Tag     `json:"tags"`
+	Tasks     []model.Task    `json:"tasks"`
+	ProjectID int64           `json:"projectId"` // the project listed, 0 with a tag filter
+	Stats     Stats           `json:"stats"`
+	Running   *Running        `json:"running"`
+	Agents    []AgentKind     `json:"agents"`
+	Version   string          `json:"version"`
+	DBPath    string          `json:"dbPath"`
+}
+
+func (s *Service) Snapshot(q Query) (Snapshot, error) {
+	c, cancel := ctx()
+	defer cancel()
+	// Runs whose runner died (a crash or reboot) are marked failed.
+	_, _ = reapAgentRuns(c, s.db)
+	snap := Snapshot{Version: s.version, DBPath: s.dbPath}
+	var err error
+	if snap.Projects, err = s.db.Projects(c); err != nil {
+		return snap, err
+	}
+	filter := store.TaskFilter{
+		View:     store.View(orDefault(q.View, string(store.ViewAll))),
+		Query:    strings.TrimSpace(q.Search),
+		Tag:      q.Tag,
+		HideDone: q.HideDone,
+		Sort:     store.Sort(orDefault(q.Sort, string(store.SortDue))),
+	}
+	if q.Tag == "" {
+		snap.ProjectID = q.ProjectID
+		if !hasProject(snap.Projects, snap.ProjectID) && len(snap.Projects) > 0 {
+			snap.ProjectID = snap.Projects[0].ID
+		}
+		id := snap.ProjectID
+		filter.ProjectID = &id
+	}
+	if snap.Tasks, err = s.db.Tasks(c, filter); err != nil {
+		return snap, err
+	}
+	if snap.Tags, err = s.db.Tags(c); err != nil {
+		return snap, err
+	}
+	st, err := store.Counters(c, s.db)
+	if err != nil {
+		return snap, err
+	}
+	snap.Stats = Stats{st.Total, st.Open, st.Done, st.Overdue, st.DueToday, st.Upcoming}
+	if snap.Running, err = s.running(c); err != nil {
+		return snap, err
+	}
+	for _, kind := range agent.Kinds {
+		snap.Agents = append(snap.Agents, AgentKind{ID: kind.ID, Name: kind.Name, Installed: agentInstalled(kind)})
+	}
+	if snap.Tasks == nil {
+		snap.Tasks = []model.Task{}
+	}
+	return snap, nil
+}
+
+func (s *Service) running(c context.Context) (*Running, error) {
+	entry, err := s.db.RunningEntry(c)
+	if err != nil || entry == nil {
+		return nil, err
+	}
+	task, err := s.db.Task(c, entry.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	return &Running{TaskID: task.ID, Title: task.Title, StartedAt: entry.StartedAt}, nil
+}
+
+func hasProject(projects []model.Project, id int64) bool {
+	for _, p := range projects {
+		if p.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func orDefault(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+	return value
+}
+
+// Due is how a typed due date reads back: Text is a preview such as
+// "Dec 12, 09:00", Error explains a date that doesn't parse.
+type Due struct {
+	Text  string     `json:"text"`
+	At    *time.Time `json:"at"`
+	Error string     `json:"error"`
+}
+
+func (s *Service) ParseDue(text string) Due {
+	at, err := dateparse.Parse(time.Now(), text)
+	if err != nil {
+		return Due{Error: err.Error()}
+	}
+	return Due{Text: dateparse.Preview(at), At: at}
+}
+
+// FormatDue renders a date picked in the calendar as text the due field
+// accepts, as briefly as possible.
+func (s *Service) FormatDue(at time.Time) string {
+	return dateparse.FormatShort(time.Now(), at.Local())
+}
+
+// TaskInput is the task form. Subtasks travel in Notes as checklist lines.
+type TaskInput struct {
+	ID        int64  `json:"id"` // 0 for a new task
+	ProjectID int64  `json:"projectId"`
+	Title     string `json:"title"`
+	Priority  int    `json:"priority"`
+	Due       string `json:"due"`
+	Tags      string `json:"tags"`
+	Notes     string `json:"notes"`
+	Agent     string `json:"agent"` // agent to start once saved, or ""
+}
+
+// EditInput fills the form for an existing task.
+func (s *Service) EditInput(id int64) (TaskInput, error) {
+	c, cancel := ctx()
+	defer cancel()
+	task, err := s.db.Task(c, id)
+	if err != nil {
+		return TaskInput{}, err
+	}
+	in := TaskInput{
+		ID:        task.ID,
+		ProjectID: task.ProjectID,
+		Title:     task.Title,
+		Priority:  int(task.Priority),
+		Notes:     model.FormatChecklist(task.Notes, task.Subtasks),
+	}
+	if task.DueAt != nil {
+		in.Due = dateparse.FormatShort(time.Now(), task.DueAt.Local())
+	}
+	names := make([]string, 0, len(task.Tags))
+	for _, tag := range task.Tags {
+		names = append(names, "#"+tag.Name)
+	}
+	in.Tags = strings.Join(names, " ")
+	return in, nil
+}
+
+// SaveResult reports a saved task; AgentError is set when the task saved
+// but the chosen agent couldn't start.
+type SaveResult struct {
+	TaskID     int64  `json:"taskId"`
+	Message    string `json:"message"`
+	AgentError string `json:"agentError"`
+}
+
+func (s *Service) SaveTask(in TaskInput) (SaveResult, error) {
+	c, cancel := ctx()
+	defer cancel()
+	title := strings.TrimSpace(in.Title)
+	if title == "" {
+		return SaveResult{}, errors.New("Give the task a title")
+	}
+	due, err := dateparse.Parse(time.Now(), in.Due)
+	if err != nil {
+		return SaveResult{}, fmt.Errorf("Due date: %w", err)
+	}
+	if in.Priority < int(model.PriorityNone) || in.Priority > int(model.PriorityHigh) {
+		return SaveResult{}, errors.New("unknown priority")
+	}
+	project, err := s.db.ProjectByID(c, in.ProjectID)
+	if err != nil {
+		return SaveResult{}, err
+	}
+	var kind agent.Kind
+	if in.Agent != "" {
+		var ok bool
+		if kind, ok = agent.Lookup(in.Agent); !ok {
+			return SaveResult{}, fmt.Errorf("unknown agent %q", in.Agent)
+		}
+		if project.SourcePath == "" {
+			return SaveResult{}, fmt.Errorf("%s has no source location for %s to work in. Set it in the project's settings, or choose no agent", project.Name, kind.Name)
+		}
+	}
+	subtasks, notes := model.ParseChecklist(in.Notes)
+	task := model.Task{
+		ID:        in.ID,
+		ProjectID: project.ID,
+		Title:     title,
+		Notes:     notes,
+		Priority:  model.Priority(in.Priority),
+		Status:    model.StatusTodo,
+		DueAt:     due,
+		Subtasks:  subtasks,
+	}
+	tags := strings.Fields(in.Tags)
+	if in.ID != 0 {
+		before, err := s.db.Task(c, in.ID)
+		if err != nil {
+			return SaveResult{}, err
+		}
+		if in.Agent != "" && before.AgentRun != nil && before.AgentRun.Status.Active() {
+			return SaveResult{}, fmt.Errorf("%s is already working on this task", agent.Name(before.AgentRun.Agent))
+		}
+		task.Status, task.CompletedAt = before.Status, before.CompletedAt
+		if err := s.db.UpdateTask(c, &task, tags); err != nil {
+			return SaveResult{}, err
+		}
+	} else if err := s.db.CreateTask(c, &task, tags); err != nil {
+		return SaveResult{}, err
+	}
+	res := SaveResult{TaskID: task.ID, Message: "✓ Saved " + quote(title)}
+	if in.Agent != "" {
+		if _, err := startAgentRun(c, s.db, s.dbPath, task.ID, kind.ID); err != nil {
+			res.AgentError = "Saved, but " + kind.Name + " didn't start: " + err.Error()
+		} else {
+			res.Message += " · ▶ " + kind.Name + " is working on it"
+		}
+	}
+	return res, nil
+}
+
+func quote(title string) string {
+	runes := []rune(strings.Join(strings.Fields(title), " "))
+	if len(runes) > 48 {
+		runes = append(runes[:47], '…')
+	}
+	return "“" + string(runes) + "”"
+}
+
+func (s *Service) pushUndo(kind string, before model.Task) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.undo = append(s.undo, undoStep{kind: kind, before: before.Clone()})
+	if len(s.undo) > undoCapacity {
+		s.undo = s.undo[1:]
+	}
+}
+
+// Undo reverts the last toggle, delete, priority change or move.
+func (s *Service) Undo() (string, error) {
+	s.mu.Lock()
+	if len(s.undo) == 0 {
+		s.mu.Unlock()
+		return "Nothing to undo", nil
+	}
+	step := s.undo[len(s.undo)-1]
+	s.undo = s.undo[:len(s.undo)-1]
+	s.mu.Unlock()
+	c, cancel := ctx()
+	defer cancel()
+	if err := s.db.RestoreTask(c, step.before); err != nil {
+		return "", err
+	}
+	return "✓ Undid " + step.kind, nil
+}
+
+// CanUndo reports whether Undo has anything to revert.
+func (s *Service) CanUndo() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.undo) > 0
+}
+
+func (s *Service) ToggleDone(id int64) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	task, err := s.db.Task(c, id)
+	if err != nil {
+		return "", err
+	}
+	target, verb := model.StatusDone, "Marked done"
+	if task.Status == model.StatusDone {
+		target, verb = model.StatusTodo, "Marked todo"
+	}
+	if err := s.db.SetStatus(c, id, target); err != nil {
+		return "", err
+	}
+	s.pushUndo("toggle", task)
+	return "✓ " + verb + " " + quote(task.Title), nil
+}
+
+func (s *Service) DeleteTask(id int64) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	task, err := s.db.Task(c, id)
+	if err != nil {
+		return "", err
+	}
+	if task.AgentRun != nil && task.AgentRun.Status.Active() {
+		return "", fmt.Errorf("Stop %s before deleting the task", agent.Name(task.AgentRun.Agent))
+	}
+	if err := s.db.DeleteTask(c, id); err != nil {
+		return "", err
+	}
+	s.pushUndo("delete", task)
+	return "✓ Deleted " + quote(task.Title), nil
+}
+
+var priorityNames = []string{"no priority", "low priority", "medium priority", "high priority"}
+
+func (s *Service) SetPriority(id int64, priority int) (string, error) {
+	if priority < 0 || priority >= len(priorityNames) {
+		return "", errors.New("unknown priority")
+	}
+	c, cancel := ctx()
+	defer cancel()
+	task, err := s.db.Task(c, id)
+	if err != nil {
+		return "", err
+	}
+	if err := s.db.SetPriority(c, id, model.Priority(priority)); err != nil {
+		return "", err
+	}
+	s.pushUndo("priority", task)
+	return "✓ " + strings.ToUpper(priorityNames[priority][:1]) + priorityNames[priority][1:], nil
+}
+
+func (s *Service) MoveTask(id, projectID int64) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	task, err := s.db.Task(c, id)
+	if err != nil {
+		return "", err
+	}
+	project, err := s.db.ProjectByID(c, projectID)
+	if err != nil {
+		return "", err
+	}
+	if task.ProjectID == projectID {
+		return "Already in " + project.Name, nil
+	}
+	if err := s.db.MoveTask(c, id, projectID); err != nil {
+		return "", err
+	}
+	s.pushUndo("move", task)
+	return "✓ Moved to " + project.Name, nil
+}
+
+func (s *Service) SetSubtaskDone(taskID, subtaskID int64, done bool) error {
+	c, cancel := ctx()
+	defer cancel()
+	return s.db.SetSubtaskDone(c, taskID, subtaskID, done)
+}
+
+// ToggleTimer starts timing a task, or stops its timer if it is running.
+// Starting stops any other running timer.
+func (s *Service) ToggleTimer(id int64) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	task, err := s.db.Task(c, id)
+	if err != nil {
+		return "", err
+	}
+	if run := task.Running(); run != nil {
+		elapsed := run.Duration(time.Now())
+		if _, err := s.db.StopTimer(c); err != nil {
+			return "", err
+		}
+		return "■ Stopped " + quote(task.Title) + " after " + FormatDuration(elapsed), nil
+	}
+	if task.Status == model.StatusDone {
+		return "", errors.New("Reopen the task to track time on it")
+	}
+	if _, err := s.db.StartTimer(c, id); err != nil {
+		return "", err
+	}
+	return "▶ Timing " + quote(task.Title), nil
+}
+
+func (s *Service) StopTimer() (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	if _, err := s.db.StopTimer(c); err != nil {
+		return "", err
+	}
+	return "■ Timer stopped", nil
+}
+
+// FormatDuration renders a duration the way the TUI does: 45s, 12m, 1h 05m.
+func FormatDuration(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	default:
+		return fmt.Sprintf("%dh %02dm", int(d.Hours()), int(d.Minutes())%60)
+	}
+}
+
+type ReportRow struct {
+	TaskID   int64  `json:"taskId"`
+	Title    string `json:"title"`
+	Project  string `json:"project"`
+	Status   string `json:"status"`
+	Sessions int    `json:"sessions"`
+	// LoggedSeconds is finished time in the period; RunningSince is set
+	// while the task's timer runs, clipped to the start of the period.
+	LoggedSeconds float64    `json:"loggedSeconds"`
+	RunningSince  *time.Time `json:"runningSince"`
+}
+
+// TimeReport lists time logged per task in a period: today, week (from
+// Monday) or all.
+func (s *Service) TimeReport(period string) ([]ReportRow, error) {
+	c, cancel := ctx()
+	defer cancel()
+	now := time.Now()
+	var since time.Time
+	switch period {
+	case "today":
+		y, m, d := now.Date()
+		since = time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+	case "week":
+		y, m, d := now.Date()
+		offset := (int(now.Weekday()) + 6) % 7
+		since = time.Date(y, m, d-offset, 0, 0, 0, 0, now.Location())
+	case "all", "":
+	default:
+		return nil, fmt.Errorf("unknown period %q", period)
+	}
+	rows, err := s.db.TimeReport(c, since)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ReportRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ReportRow{
+			TaskID: r.TaskID, Title: r.Title, Project: r.Project, Status: string(r.Status),
+			Sessions: r.Sessions, LoggedSeconds: r.Logged.Seconds(), RunningSince: r.RunningSince,
+		})
+	}
+	return out, nil
+}
+
+func (s *Service) CreateProject(name string) (model.Project, error) {
+	c, cancel := ctx()
+	defer cancel()
+	return s.db.CreateProject(c, name)
+}
+
+func (s *Service) RenameProject(id int64, name string) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	if err := s.db.RenameProject(c, id, name); err != nil {
+		return "", err
+	}
+	return "✓ Renamed to " + strings.TrimSpace(name), nil
+}
+
+func (s *Service) DeleteProject(id int64) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	project, err := s.db.ProjectByID(c, id)
+	if err != nil {
+		return "", err
+	}
+	moved, err := s.db.DeleteProject(c, id)
+	if err != nil {
+		return "", err
+	}
+	msg := "✓ Deleted " + project.Name
+	if moved > 0 {
+		msg += fmt.Sprintf(" · %d %s moved to Inbox", moved, plural(moved, "task", "tasks"))
+	}
+	return msg, nil
+}
+
+// SaveProjectSettings stores the folder agents work in and the rules they
+// follow.
+func (s *Service) SaveProjectSettings(id int64, sourcePath, rules string) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	if _, err := s.db.UpdateProjectSettings(c, id, sourcePath, rules); err != nil {
+		return "", err
+	}
+	return "✓ Saved agent settings", nil
+}
+
+func (s *Service) RenameTag(id int64, name string) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	if err := s.db.RenameTag(c, id, name); err != nil {
+		return "", err
+	}
+	return "✓ Renamed tag", nil
+}
+
+func (s *Service) DeleteTag(id int64) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	n, err := s.db.DeleteTag(c, id)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("✓ Deleted tag from %d %s", n, plural(n, "task", "tasks")), nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+// StartAgent assigns an agent to a task. It works in the project's source
+// folder and leaves the task ready for review.
+func (s *Service) StartAgent(taskID int64, kindID string) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	kind, ok := agent.Lookup(kindID)
+	if !ok {
+		return "", fmt.Errorf("unknown agent %q", kindID)
+	}
+	task, err := s.db.Task(c, taskID)
+	if err != nil {
+		return "", err
+	}
+	if task.Status == model.StatusDone {
+		return "", errors.New("Task is done; reopen it to assign an agent")
+	}
+	if _, err := startAgentRun(c, s.db, s.dbPath, taskID, kind.ID); err != nil {
+		return "", err
+	}
+	return "▶ " + kind.Name + " is working on " + quote(task.Title), nil
+}
+
+func (s *Service) StopAgent(taskID int64) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	task, err := s.db.Task(c, taskID)
+	if err != nil {
+		return "", err
+	}
+	run := task.AgentRun
+	if run == nil || !run.Status.Active() {
+		return "", errors.New("No agent is working on this task")
+	}
+	if err := stopAgentRun(c, s.db, *run); err != nil {
+		return "", err
+	}
+	return "■ Stopped " + agent.Name(run.Agent), nil
+}
+
+// AgentLog is the end of an agent run's log, with the run's current state.
+type AgentLog struct {
+	Run     model.AgentRun `json:"run"`
+	Name    string         `json:"name"`
+	Content string         `json:"content"`
+}
+
+func (s *Service) AgentLog(runID int64) (AgentLog, error) {
+	c, cancel := ctx()
+	defer cancel()
+	run, err := s.db.AgentRun(c, runID)
+	if err != nil {
+		return AgentLog{}, err
+	}
+	out := AgentLog{Run: run, Name: agent.Name(run.Agent)}
+	content, err := agent.ReadLogTail(run.LogPath, logTailBytes)
+	switch {
+	case os.IsNotExist(err):
+		content = "The log is empty so far."
+	case err != nil:
+		content = "Couldn't read the log: " + err.Error()
+	}
+	out.Content = strings.TrimRight(content, "\n")
+	return out, nil
+}

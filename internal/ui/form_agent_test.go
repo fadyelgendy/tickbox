@@ -187,3 +187,28 @@ func TestEditTaskFormAssignsAgent(t *testing.T) {
 		t.Fatalf("done task not locked: %q", app.form.agentLocked())
 	}
 }
+
+func TestEditTaskKeepsSubtasks(t *testing.T) {
+	app, db := newTestApp(t)
+	ctx := context.Background()
+	task := model.Task{ProjectID: 1, Title: "With subtasks", Notes: "Some notes", Status: model.StatusTodo,
+		Subtasks: []model.Subtask{{Title: "one"}, {Title: "two", Done: true}}}
+	if err := db.CreateTask(ctx, &task, nil); err != nil {
+		t.Fatal(err)
+	}
+	app = waitForTasks(t, app, 1)
+	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 120, Height: 34})
+	app = applyUpdate(t, app, keyPress("e", 'e'))
+	if app.form.dirty() {
+		t.Fatal("an untouched edit form counts as changed")
+	}
+	app, cmd := appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	runCmds(t, app, cmd)
+	got, err := db.Task(ctx, task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Notes != "Some notes" || len(got.Subtasks) != 2 || got.Subtasks[0].Title != "one" || got.Subtasks[0].Done || !got.Subtasks[1].Done {
+		t.Fatalf("after saving: notes=%q subtasks=%+v", got.Notes, got.Subtasks)
+	}
+}
