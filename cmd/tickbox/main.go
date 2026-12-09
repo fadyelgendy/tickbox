@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/fadyelgendy/tickbox/internal/mcp"
 	"github.com/fadyelgendy/tickbox/internal/store"
 	"github.com/fadyelgendy/tickbox/internal/termcolors"
 	"github.com/fadyelgendy/tickbox/internal/ui"
@@ -18,6 +19,9 @@ import (
 var version = "0.1.0"
 
 func run() error {
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		return runMCP(os.Args[2:])
+	}
 	var (
 		dbPath     string
 		shouldSeed bool
@@ -76,6 +80,34 @@ func run() error {
 	program := tea.NewProgram(app)
 	_, err = program.Run()
 	return err
+}
+
+// runMCP serves the task database to AI agents over MCP on stdin/stdout.
+// Nothing else may write to stdout, so the terminal is never queried.
+func runMCP(args []string) error {
+	flags := flag.NewFlagSet("tickbox mcp", flag.ContinueOnError)
+	dbPath := flags.String("db", "", "SQLite database path (default follows XDG_DATA_HOME)")
+	flags.Usage = func() {
+		fmt.Fprintln(flags.Output(), "Usage: tickbox mcp [--db path]\n\nServes tickbox tasks to AI agents (Claude Code, Codex, …) over MCP on stdin/stdout.")
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if *dbPath == "" {
+		*dbPath = store.DefaultPath()
+	}
+	db, err := store.Open(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	// The server stops when the agent closes stdin; Ctrl+C exits at once,
+	// which SQLite's WAL journal handles safely.
+	return mcp.NewServer(db, version).Serve(context.Background(), os.Stdin, os.Stdout)
 }
 
 func main() {

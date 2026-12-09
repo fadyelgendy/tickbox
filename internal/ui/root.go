@@ -165,6 +165,7 @@ type App struct {
 
 	picker   projectPicker
 	calendar calendar
+	settings projectSettings
 
 	running      *runningTimer
 	timerTicking bool
@@ -316,7 +317,19 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.detailPinned = false
 		}
 		a.refreshLayout()
+		if a.settings.open {
+			a.sizeProjectSettings()
+		}
 		return a, nil
+
+	case projectSettingsSavedMsg:
+		if msg.err != nil {
+			a.settings.errorText = msg.err.Error()
+			return a, nil
+		}
+		a.settings = projectSettings{}
+		cmd := a.showToast(msg.message)
+		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
 
 	case errorMsg:
 		a.errorText = msg.err.Error()
@@ -403,6 +416,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if a.screen == screenForm {
 		return a.updateForm(msg)
 	}
+	if a.settings.open {
+		return a.updateProjectSettings(msg)
+	}
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
 		return a.updateNormal(keyMsg)
 	}
@@ -480,6 +496,8 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		a.form.loadNew(a.activeProjectName(), a.projects)
 		a.form.setSize(a.formWidth(), a.height)
 		return a, nil
+	case a.focus == paneSidebar && a.sidebarTag < 0 && key.Matches(msg, a.keys.Edit):
+		return a.openProjectSettings()
 	case key.Matches(msg, a.keys.Edit):
 		if task := a.selectedTask(); task != nil {
 			a.screen = screenForm
@@ -923,6 +941,8 @@ func (a App) View() tea.View {
 		}
 	} else if a.confirmText != "" {
 		view = a.overlay(confirmDialog(a.confirmText, a.width))
+	} else if a.settings.open {
+		view = a.overlay(a.projectSettingsView())
 	} else if a.picker.open {
 		view = a.overlay(a.pickerView())
 	} else if a.helpOpen {

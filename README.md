@@ -17,6 +17,8 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 - Fuzzy search over titles, notes, and tags
 - Toggle, delete confirmation, priority cycling, project movement, and in-memory undo
 - Toast notifications, help overlay, and responsive panes
+- AI agent support: per-project source folder and agent rules, and an MCP
+  server (`tickbox mcp`) for Claude Code, Codex and other agents
 - Embedded SQLite migrations with WAL and foreign keys enabled
 - Follows your terminal's colour theme (background, text and ANSI colours)
 - `NO_COLOR` support and graceful fallback for limited-color terminals
@@ -130,6 +132,7 @@ Focus the sidebar with `tab`, then:
 | --- | --- |
 | `n` | New project (type a name, `enter` to save, `esc` to cancel) |
 | `r` | Rename selected project |
+| `e` | Agent settings: the project's source location and agent rules |
 | `d` | Delete selected project; its tasks move to Inbox |
 
 Inbox is the fallback project and can't be renamed or deleted.
@@ -180,6 +183,51 @@ sqlite3 ~/.local/share/tickbox/tickbox.db \
 | `o` | Cycle due, priority, created, and title sort |
 | `h` | Hide/show completed tasks |
 | `esc` | Clear active filter |
+
+## AI agents
+
+tickbox can hand tasks to AI coding agents such as Claude Code and Codex.
+
+### Project agent settings
+
+Select a project in the sidebar and press `e` to set:
+
+- **Source location**: the folder holding the project's code, where the
+  agent works. `~` means your home folder. The folder must exist.
+- **Agent rules**: instructions the agent must follow on the project's tasks,
+  for example "Run `go test ./...` before finishing" or "Never push to main".
+
+`tab` switches fields, `ctrl+s` saves, `esc` cancels.
+
+### MCP server
+
+`tickbox mcp` serves your tasks to agents over the
+[Model Context Protocol](https://modelcontextprotocol.io) on stdin/stdout. It
+uses the same database as the app (`--db` picks another one). Register it once:
+
+```sh
+claude mcp add --scope user tickbox -- tickbox mcp   # Claude Code
+codex mcp add tickbox -- tickbox mcp                 # Codex
+```
+
+Then ask the agent things like "work on tickbox task 12" or "what's open in
+the Work project?". The server provides these tools:
+
+| Tool | What it does |
+| --- | --- |
+| `list_projects` | Projects with open task counts, source folders and whether they have rules |
+| `get_project` | One project, including its agent rules |
+| `list_tasks` | Tasks by project, status, tag or search words (open ones by default) |
+| `get_task` | A task's notes, subtasks and tags, plus its project's source folder and rules |
+| `create_task` | Add a task (natural-language due dates, `- [ ]` lines become subtasks) |
+| `set_task_status` | Set `todo`, `in_progress` or `done` |
+| `append_task_note` | Add text to the end of a task's notes, e.g. a summary of the work |
+| `add_subtask` / `set_subtask_done` | Add or tick checklist items |
+
+The server tells agents to read the task first, work inside the source
+folder, follow the agent rules, mark the task in progress, tick subtasks as
+they go, and leave a summary note. Agents only mark a task done if your rules
+allow it.
 
 ## Screens
 

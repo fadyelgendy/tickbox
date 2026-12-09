@@ -38,6 +38,7 @@ func (a App) helpContent(width, height int) string {
 		accentStyle.Render("SIDEBAR (projects & tags)"),
 		keyHelp("n", "new project"),
 		keyHelp("r", "rename"),
+		keyHelp("e", "agent settings"),
 		keyHelp("d", "delete"),
 		keyHelp("enter", "filter by tag"),
 	}

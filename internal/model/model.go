@@ -1,6 +1,9 @@
 package model
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type Priority int
 
@@ -25,6 +28,12 @@ type Project struct {
 	Position  int       `json:"position"`
 	CreatedAt time.Time `json:"created_at"`
 	OpenCount int       `json:"open_count"`
+	// SourcePath is the absolute folder holding the project's source code,
+	// where an AI agent should work. Empty when not set.
+	SourcePath string `json:"source_path,omitempty"`
+	// AgentRules are instructions an AI agent must follow when working on
+	// the project's tasks.
+	AgentRules string `json:"agent_rules,omitempty"`
 }
 
 type Tag struct {
@@ -122,4 +131,29 @@ func (t Task) Clone() Task {
 		out.TimeEntries = nil
 	}
 	return out
+}
+
+// ParseChecklist moves "- [ ] item" and "- [x] item" lines out of notes and
+// into subtasks, returning the subtasks and the remaining notes.
+func ParseChecklist(notes string) ([]Subtask, string) {
+	lines := strings.Split(notes, "\n")
+	var subs []Subtask
+	var remaining []string
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		lower := strings.ToLower(trimmed)
+		if strings.HasPrefix(lower, "- [ ] ") {
+			subs = append(subs, Subtask{Title: strings.TrimSpace(trimmed[6:])})
+			continue
+		}
+		if strings.HasPrefix(lower, "- [x] ") {
+			subs = append(subs, Subtask{Title: strings.TrimSpace(trimmed[6:]), Done: true})
+			continue
+		}
+		remaining = append(remaining, line)
+	}
+	if len(remaining) == 0 {
+		remaining = []string{""}
+	}
+	return subs, strings.Join(remaining, "\n")
 }

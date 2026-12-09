@@ -127,29 +127,6 @@ func checkbox(done bool) string {
 	return "[ ]"
 }
 
-func parseCheckboxLines(notes string) ([]model.Subtask, string) {
-	lines := strings.Split(notes, "\n")
-	var subs []model.Subtask
-	var remaining []string
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		lower := strings.ToLower(trimmed)
-		if strings.HasPrefix(lower, "- [ ] ") {
-			subs = append(subs, model.Subtask{Title: strings.TrimSpace(trimmed[6:])})
-			continue
-		}
-		if strings.HasPrefix(lower, "- [x] ") {
-			subs = append(subs, model.Subtask{Title: strings.TrimSpace(trimmed[6:]), Done: true})
-			continue
-		}
-		remaining = append(remaining, line)
-	}
-	if len(remaining) == 0 {
-		remaining = []string{""}
-	}
-	return subs, strings.Join(remaining, "\n")
-}
-
 func firstTag(tags []model.Tag) (model.Tag, bool) {
 	if len(tags) == 0 {
 		return model.Tag{}, false

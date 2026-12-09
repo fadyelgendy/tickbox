@@ -41,46 +41,51 @@ type formModel struct {
 }
 
 func newForm() formModel {
+	title := newFormInput("What needs doing?")
+	title.Focus()
+	due := newFormInput("today 9am")
+	tags := newFormInput("#urgent space-separated…")
+	notes := newFormTextarea("Optional details, links, checklist (- [ ] item)…")
+	return formModel{title: title, due: due, tags: tags, notes: notes}
+}
+
+// newFormInput returns a single-line input styled for modal forms.
+func newFormInput(placeholderText string) textinput.Model {
 	inputStyles := textinput.DefaultStyles(true)
-	placeholder := lipgloss.NewStyle().Foreground(c(blend(colorPalette.Surface, colorPalette.Muted, 0.75)))
+	placeholder := formPlaceholderStyle()
 	inputStyles.Focused = textinput.StyleState{Text: lipgloss.NewStyle().Foreground(c(colorPalette.Bright)), Placeholder: placeholder}
 	inputStyles.Blurred = textinput.StyleState{Text: textStyle, Placeholder: placeholder}
 	inputStyles.Cursor.Color = c(colorPalette.Accent)
+	input := textinput.New()
+	input.SetStyles(inputStyles)
+	input.Placeholder = placeholderText
+	input.Prompt = ""
+	return input
+}
 
-	title := textinput.New()
-	title.SetStyles(inputStyles)
-	title.Placeholder = "What needs doing?"
-	title.Focus()
-	title.Prompt = ""
-
-	due := textinput.New()
-	due.SetStyles(inputStyles)
-	due.Placeholder = "today 9am"
-	due.Prompt = ""
-
-	tags := textinput.New()
-	tags.SetStyles(inputStyles)
-	tags.Placeholder = "#urgent space-separated…"
-	tags.Prompt = ""
-
-	notes := textarea.New()
-	notes.Prompt = ""
+// newFormTextarea returns a blurred multi-line input styled for modal forms.
+func newFormTextarea(placeholderText string) textarea.Model {
+	area := textarea.New()
+	area.Prompt = ""
 	styles := textarea.DefaultStyles(true)
 	for _, state := range []*textarea.StyleState{&styles.Focused, &styles.Blurred} {
 		state.Base = lipgloss.NewStyle()
 		state.CursorLine = lipgloss.NewStyle().Foreground(c(colorPalette.Bright))
 		state.Text = textStyle
-		state.Placeholder = placeholder
+		state.Placeholder = formPlaceholderStyle()
 		state.EndOfBuffer = lipgloss.NewStyle()
 		state.Prompt = lipgloss.NewStyle()
 	}
 	styles.Cursor.Color = c(colorPalette.Accent)
-	notes.SetStyles(styles)
-	notes.ShowLineNumbers = false
-	notes.Placeholder = "Optional details, links, checklist (- [ ] item)…"
-	notes.Blur()
+	area.SetStyles(styles)
+	area.ShowLineNumbers = false
+	area.Placeholder = placeholderText
+	area.Blur()
+	return area
+}
 
-	return formModel{title: title, due: due, tags: tags, notes: notes}
+func formPlaceholderStyle() lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(c(blend(colorPalette.Surface, colorPalette.Muted, 0.75)))
 }
 
 func (f *formModel) setSize(width, height int) {
@@ -186,7 +191,7 @@ func (f *formModel) task(projectID int64) (model.Task, []string, error) {
 	if err != nil {
 		return model.Task{}, nil, err
 	}
-	subtasks, notes := parseCheckboxLines(f.notes.Value())
+	subtasks, notes := model.ParseChecklist(f.notes.Value())
 	status := f.original.Status
 	if f.editing == 0 {
 		status = model.StatusTodo

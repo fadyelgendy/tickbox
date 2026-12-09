@@ -94,7 +94,8 @@ func sidebarHelp(keys keymap, onTag bool) []key.Binding {
 		return []key.Binding{keys.Up, keys.Down, filter, rename, remove, keys.NextPane, keys.Help, keys.Quit}
 	}
 	deleteProject := key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete project"))
-	return []key.Binding{keys.Up, keys.Down, keys.NewProject, keys.RenameProject, deleteProject, keys.NextPane, keys.Help, keys.Quit}
+	settings := key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "agent settings"))
+	return []key.Binding{keys.Up, keys.Down, keys.NewProject, keys.RenameProject, settings, deleteProject, keys.NextPane, keys.Help, keys.Quit}
 }
 
 func shortHelp(keys keymap) []key.Binding {

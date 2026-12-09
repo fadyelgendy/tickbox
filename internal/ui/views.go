@@ -619,7 +619,7 @@ func (a App) statusView() string {
 	innerWidth := max(width-2, 4)
 	stats := fmt.Sprintf("%d tasks · %d due today · %d overdue · %d done", a.stats.Total, a.stats.DueToday, a.stats.Overdue, a.stats.Done)
 	mode := modeNormal.Render("NORMAL")
-	if a.screen == screenForm || a.filtering || a.projectEdit != projectEditNone || a.picker.open {
+	if a.screen == screenForm || a.filtering || a.projectEdit != projectEditNone || a.picker.open || a.settings.open {
 		mode = modeInsert.Render("INSERT")
 	} else if a.helpOpen {
 		mode = modeHelp.Render("HELP")
@@ -694,6 +694,9 @@ func (a App) helpView() string {
 	}
 	if a.projectEdit != projectEditNone {
 		line = hint([2]string{"enter", "save"}, [2]string{"esc", "cancel"})
+	}
+	if a.settings.open {
+		line = hint([2]string{"tab", "next field"}, [2]string{"ctrl+s", "save"}, [2]string{"esc", "cancel"})
 	}
 	if a.picker.open {
 		line = hint(

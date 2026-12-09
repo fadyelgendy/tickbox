@@ -130,7 +130,8 @@ func nullableScanTime(value any) (*time.Time, error) {
 func (s *Store) Projects(ctx context.Context) ([]model.Project, error) {
 	rows, err := s.DB.QueryContext(ctx, `
 SELECT p.id, p.name, p.position, p.created_at,
-       (SELECT COUNT(*) FROM tasks t WHERE t.project_id=p.id AND t.status <> 'done') AS open_count
+       (SELECT COUNT(*) FROM tasks t WHERE t.project_id=p.id AND t.status <> 'done') AS open_count,
+       p.source_path, p.agent_rules
 FROM projects p ORDER BY p.position, p.name`)
 	if err != nil {
 		return nil, err
@@ -140,7 +141,7 @@ FROM projects p ORDER BY p.position, p.name`)
 	for rows.Next() {
 		var p model.Project
 		var created any
-		if err := rows.Scan(&p.ID, &p.Name, &p.Position, &created, &p.OpenCount); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Position, &created, &p.OpenCount, &p.SourcePath, &p.AgentRules); err != nil {
 			return nil, err
 		}
 		p.CreatedAt, err = scanTime(created)
@@ -373,7 +374,23 @@ func (s *Store) Task(ctx context.Context, id int64) (model.Task, error) {
 func (s *Store) ProjectByName(ctx context.Context, name string) (model.Project, error) {
 	var p model.Project
 	var created any
-	err := s.DB.QueryRowContext(ctx, `SELECT id, name, position, created_at FROM projects WHERE name=? COLLATE NOCASE`, name).Scan(&p.ID, &p.Name, &p.Position, &created)
+	err := s.DB.QueryRowContext(ctx, `SELECT id, name, position, created_at, source_path, agent_rules FROM projects WHERE name=? COLLATE NOCASE`, name).Scan(&p.ID, &p.Name, &p.Position, &created, &p.SourcePath, &p.AgentRules)
+	if err != nil {
+		return model.Project{}, err
+	}
+	p.CreatedAt, err = scanTime(created)
+	return p, err
+}
+
+// ProjectByID returns one project, including its open task count.
+func (s *Store) ProjectByID(ctx context.Context, id int64) (model.Project, error) {
+	var p model.Project
+	var created any
+	err := s.DB.QueryRowContext(ctx, `
+SELECT p.id, p.name, p.position, p.created_at,
+       (SELECT COUNT(*) FROM tasks t WHERE t.project_id=p.id AND t.status <> 'done'),
+       p.source_path, p.agent_rules
+FROM projects p WHERE p.id=?`, id).Scan(&p.ID, &p.Name, &p.Position, &created, &p.OpenCount, &p.SourcePath, &p.AgentRules)
 	if err != nil {
 		return model.Project{}, err
 	}

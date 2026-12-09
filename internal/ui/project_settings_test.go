@@ -1,0 +1,76 @@
+package ui
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func TestProjectAgentSettingsDialog(t *testing.T) {
+	app, db := newTestApp(t)
+	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 120, Height: 34})
+	app = applyUpdate(t, app, specialKey(tea.KeyTab)) // list -> sidebar (Inbox)
+
+	app = applyUpdate(t, app, keyPress("e", 'e'))
+	if !app.settings.open || app.screen == screenForm {
+		t.Fatal("e in the sidebar did not open the agent settings dialog")
+	}
+	if view := ansi.Strip(app.View().Content); !strings.Contains(view, "Agent settings") || !strings.Contains(view, "SOURCE LOCATION") {
+		t.Fatal("dialog is not drawn")
+	}
+
+	// A folder that doesn't exist is refused and the dialog stays open.
+	app = typeText(t, app, filepath.Join(t.TempDir(), "nope"))
+	app, cmd := appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	if cmd != nil || !app.settings.open || !strings.Contains(app.settings.errorText, "doesn't exist") {
+		t.Fatalf("bad source not refused: open=%v err=%q", app.settings.open, app.settings.errorText)
+	}
+
+	// esc on a changed dialog asks first; n keeps editing.
+	app = applyUpdate(t, app, specialKey(tea.KeyEscape))
+	if !app.settings.confirming {
+		t.Fatal("esc with changes did not ask to discard")
+	}
+	app = applyUpdate(t, app, keyPress("n", 'n'))
+	if !app.settings.open || app.settings.confirming {
+		t.Fatal("n did not return to the dialog")
+	}
+
+	dir := t.TempDir()
+	app.settings.source.SetValue("")
+	app = typeText(t, app, dir)
+	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // enter moves to rules
+	if !app.settings.onRules {
+		t.Fatal("enter on source did not move to the rules field")
+	}
+	app = typeText(t, app, "Run the tests")
+	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // newline in rules
+	app = applyUpdate(t, app, tea.PasteMsg{Content: "Never push to main"})
+	app, cmd = appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	app, _ = appUpdate(t, app, cmd())
+	app = settle(t, app)
+	if app.settings.open {
+		t.Fatalf("dialog still open after save: %q", app.settings.errorText)
+	}
+	project, err := db.ProjectByName(context.Background(), "Inbox")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if project.SourcePath != dir || project.AgentRules != "Run the tests\nNever push to main" {
+		t.Fatalf("saved project = %+v", project)
+	}
+
+	// Reopening shows the saved values; esc without changes just closes.
+	app = applyUpdate(t, app, keyPress("e", 'e'))
+	if app.settings.source.Value() != dir || !strings.Contains(app.settings.rules.Value(), "Never push") {
+		t.Fatal("dialog did not load the saved settings")
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyEscape))
+	if app.settings.open {
+		t.Fatal("esc without changes did not close the dialog")
+	}
+}
