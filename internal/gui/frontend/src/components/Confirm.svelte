@@ -7,8 +7,10 @@
 
   async function go() {
     busy = true
+    // Props read through app.modal, so take run before closing the dialog.
+    const action = run
     app.modal = null
-    await run()
+    await action()
   }
 </script>
 
