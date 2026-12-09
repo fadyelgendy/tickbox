@@ -74,7 +74,13 @@ type actionDoneMsg struct {
 
 type undoDoneMsg struct{ message string }
 
-type savedMsg struct{ title string }
+// savedMsg reports a saved task. agent names the agent asked to start on a
+// new task; agentErr is set if it couldn't start.
+type savedMsg struct {
+	title    string
+	agent    string
+	agentErr error
+}
 
 type errorMsg struct{ err error }
 
@@ -179,6 +185,9 @@ type App struct {
 	haveDataVersion bool
 	// follow, when set, is the selection to restore after the next reload.
 	follow *selectionAnchor
+	// errorAfterLoad is shown once the next reload finishes; reloads clear
+	// errorText, so a message set before one would vanish at once.
+	errorAfterLoad string
 }
 
 func New(db *store.Store, dbPath string) App {
@@ -365,7 +374,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.errorText = msg.err.Error()
 			return a, nil
 		}
-		a.errorText = ""
+		a.errorText, a.errorAfterLoad = a.errorAfterLoad, ""
 		a.tasks, a.projects, a.tags, a.stats = msg.tasks, msg.projects, msg.tags, msg.stats
 		a.running = msg.running
 		tick := a.startTimerTicks()
@@ -423,7 +432,14 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case savedMsg:
 		a.screen = screenNormal
 		a.form.reset()
-		expire := a.showToast("✓ Saved " + msg.title)
+		text := "✓ Saved " + msg.title
+		switch {
+		case msg.agentErr != nil:
+			a.errorAfterLoad = "Saved, but " + msg.agent + " didn't start: " + msg.agentErr.Error()
+		case msg.agent != "":
+			text += " · ▶ " + msg.agent + " is working on it"
+		}
+		expire := a.showToast(text)
 		return a, tea.Batch(expire, loadSnapshot(a.currentFilter()))
 
 	case tagSavedMsg:

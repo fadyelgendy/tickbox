@@ -142,13 +142,7 @@ func (a App) updateLogViewer(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (a App) logScreen() string {
 	width := a.contentWidth()
 	run := a.logView.run
-	status := map[model.AgentStatus]string{
-		model.AgentStarting:    "starting",
-		model.AgentRunning:     "working",
-		model.AgentNeedsReview: "ready for review",
-		model.AgentFailed:      "failed",
-		model.AgentCancelled:   "stopped",
-	}[run.Status]
+	status := agentStatusText(run.Status)
 	title := truncate("“"+titleLine(a.logView.title, width)+"”", max(width-40, 10))
 	header := padRight(badgeStyle.Render("TICKBOX")+"  "+brightStyle.Render(agent.Name(run.Agent)+" log")+"  "+mutedStyle.Render(title+" · "+status), width)
 	bodyHeight := max(a.height-3-2*a.verticalMargin(), 6)
@@ -161,4 +155,15 @@ func (a App) logScreen() string {
 	)
 	hints = padRight(lipgloss.NewStyle().MaxWidth(width).Render(hints), width)
 	return a.frame(strings.Join([]string{header, body, a.statusView(), hints}, "\n"))
+}
+
+// agentStatusText describes a run's status in a few words.
+func agentStatusText(status model.AgentStatus) string {
+	return map[model.AgentStatus]string{
+		model.AgentStarting:    "starting",
+		model.AgentRunning:     "working",
+		model.AgentNeedsReview: "ready for review",
+		model.AgentFailed:      "failed",
+		model.AgentCancelled:   "stopped",
+	}[status]
 }

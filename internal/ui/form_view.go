@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/dateparse"
 )
 
@@ -51,10 +52,10 @@ func (a App) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.form.reset()
 		return a, nil
 	case key.Matches(keyMsg, a.keys.NextField):
-		a.form.focusField(formField((int(a.form.field) + 1) % int(formFields)))
+		a.form.nextField(1)
 		return a, nil
 	case key.Matches(keyMsg, a.keys.PrevField):
-		a.form.focusField(formField((int(a.form.field) + int(formFields) - 1) % int(formFields)))
+		a.form.nextField(-1)
 		return a, nil
 	// h/l and ←/→ only change options on the Project and Priority fields;
 	// in text fields they must reach the input as typing / cursor movement.
@@ -94,6 +95,9 @@ func (a *App) cycleFormChoice(direction int) {
 		a.form.project = ((a.form.project+direction)%len(a.projects) + len(a.projects)) % len(a.projects)
 	case formPriority:
 		a.form.priority = ((a.form.priority+direction)%4 + 4) % 4
+	case formAgent:
+		options := len(a.form.agents) + 1 // none + installed agents
+		a.form.agent = ((a.form.agent+direction)%options + options) % options
 	}
 }
 
@@ -116,6 +120,12 @@ func (a App) saveForm() (App, tea.Cmd) {
 	task.ProjectName = projectName
 	editing := a.form.editing != 0
 	title := task.Title
+	kind, withAgent := a.form.agentKind()
+	if withAgent && a.projectSource(projectID) == "" {
+		a.errorText = projectName + " has no source location for " + kind.Name + " to work in. Set it with e in the sidebar, or choose no agent"
+		return a, nil
+	}
+	dbPath := a.dbPath
 	return a, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
@@ -128,7 +138,14 @@ func (a App) saveForm() (App, tea.Cmd) {
 		if err != nil {
 			return errorMsg{err}
 		}
-		return savedMsg{title: title}
+		saved := savedMsg{title: title}
+		if withAgent {
+			saved.agent = kind.Name
+			if _, err := startAgentRun(ctx, currentStore, dbPath, task.ID, kind.ID); err != nil {
+				saved.agentErr = err
+			}
+		}
+		return saved
 	}
 }
 
@@ -312,10 +329,13 @@ func (a App) formView() string {
 	}
 	priority := a.fixedWidth(label("Priority", f.field == formPriority)+"\n"+lipgloss.JoinHorizontal(lipgloss.Center, pills...), innerWidth)
 
-	// Tags: colourise known tags when the field is not being edited.
+	// Tags share their row with the agent selector, which lines up with
+	// the due field. Colourise known tags when the field isn't focused.
+	agentWidth := dueWidth
+	tagsWidth := innerWidth - agentWidth - 2
 	tagsBody := f.tags.View()
 	if f.field != formTags && strings.TrimSpace(f.tags.Value()) != "" {
-		tagsBody = a.colorTags(f.tags.Value(), bodyWidth(innerWidth))
+		tagsBody = a.colorTags(f.tags.Value(), bodyWidth(tagsWidth))
 	}
 
 	// Buttons.
@@ -329,11 +349,16 @@ func (a App) formView() string {
 	}
 	buttons := a.rightAlignBlock(lipgloss.JoinHorizontal(lipgloss.Center, cancel, "  ", save), innerWidth)
 
+	agentBody := a.formAgentBody(bodyWidth(agentWidth))
+	tagsAgent := lipgloss.JoinHorizontal(lipgloss.Top,
+		field("Tags", tagsBody, f.field == formTags, tagsWidth), "  ",
+		field("Agent", agentBody, f.field == formAgent, agentWidth))
+
 	groups := []string{
 		field("Title", f.title.View(), f.field == formTitle, innerWidth),
 		projectDue,
 		priority,
-		field("Tags", tagsBody, f.field == formTags, innerWidth),
+		tagsAgent,
 		field("Notes", f.notes.View(), f.field == formNotes, innerWidth),
 		buttons,
 	}
@@ -428,4 +453,36 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// formAgentBody draws the agent selector. New tasks pick an installed
+// agent with ←/→; when editing, it shows the task's latest agent run.
+func (a App) formAgentBody(width int) string {
+	f := a.form
+	if f.editing != 0 {
+		run := f.original.AgentRun
+		if run == nil {
+			return mutedStyle.Render(truncate("None · press A", width))
+		}
+		return mutedStyle.Render(truncate(agent.Name(run.Agent)+" · "+agentStatusText(run.Status), width))
+	}
+	if len(f.agents) == 0 {
+		return mutedStyle.Render(truncate("None installed", width))
+	}
+	arrows := mutedStyle.Render("‹ ›")
+	if f.field == formAgent {
+		arrows = accentStyle.Render("‹ ›")
+	}
+	name, style := "None", mutedStyle
+	if kind, ok := f.agentKind(); ok {
+		name, style = kind.Name, textStyle
+		projectID := int64(0)
+		if f.project >= 0 && f.project < len(a.projects) {
+			projectID = a.projects[f.project].ID
+		}
+		if a.projectSource(projectID) == "" {
+			name, style = kind.Name+" · no source", errorStyle
+		}
+	}
+	return padRight(style.Render(truncate(name, width-4)), width-3) + arrows
 }

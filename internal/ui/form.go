@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
 
+	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/dateparse"
 	"github.com/fadyelgendy/tickbox/internal/model"
 )
@@ -20,12 +21,15 @@ const (
 	formDue
 	formPriority
 	formTags
+	formAgent
 	formNotes
 	formFields
 )
 
 // isChoice reports whether the field is picked with ←/→ rather than typed.
-func (f formField) isChoice() bool { return f == formProject || f == formPriority }
+func (f formField) isChoice() bool {
+	return f == formProject || f == formPriority || f == formAgent
+}
 
 type formModel struct {
 	title    textinput.Model
@@ -38,6 +42,10 @@ type formModel struct {
 	field    formField
 	editing  int64
 	original model.Task
+	// agents are the installed agents offered for a new task; agent is
+	// the chosen one's index plus one, or 0 for none.
+	agents []agent.Kind
+	agent  int
 }
 
 func newForm() formModel {
@@ -93,7 +101,9 @@ func (f *formModel) setSize(width, height int) {
 	contentWidth := max(width-8, 28)
 	inputWidth := clamp(contentWidth-5, 8, 80)
 	f.title.SetWidth(inputWidth)
-	f.tags.SetWidth(inputWidth)
+	// Tags share a row with the agent selector; see formView.
+	halfWidth := max((contentWidth-2)*9/20, 14)
+	f.tags.SetWidth(max(halfWidth-5, 4))
 	// The due input is resized at render time to make room for the preview.
 	f.due.SetWidth(clamp(contentWidth/2-6, 6, 40))
 	f.notes.SetWidth(inputWidth + 1)
@@ -103,6 +113,7 @@ func (f *formModel) setSize(width, height int) {
 func (f *formModel) load(task model.Task, projects []model.Project) {
 	f.original = task.Clone()
 	f.editing = task.ID
+	f.agent = 0
 	f.title.SetValue(task.Title)
 	f.project = projectIndexByName(projects, task.ProjectName)
 	if f.project < 0 {
@@ -127,6 +138,12 @@ func (f *formModel) load(task model.Task, projects []model.Project) {
 func (f *formModel) loadNew(projectName string, projects []model.Project) {
 	f.load(model.Task{ProjectName: projectName, Status: model.StatusTodo}, projects)
 	f.editing = 0
+	f.agents = nil
+	for _, kind := range agent.Kinds {
+		if agentInstalled(kind) {
+			f.agents = append(f.agents, kind)
+		}
+	}
 	f.title.Reset()
 	f.due.Reset()
 	f.tags.Reset()
@@ -143,7 +160,29 @@ func (f *formModel) reset() {
 	f.dueError = ""
 	f.project = 0
 	f.priority = 0
+	f.agent = 0
 	f.focusField(formTitle)
+}
+
+// agentKind is the agent chosen for a new task, if any.
+func (f formModel) agentKind() (agent.Kind, bool) {
+	if f.editing != 0 || f.agent <= 0 || f.agent > len(f.agents) {
+		return agent.Kind{}, false
+	}
+	return f.agents[f.agent-1], true
+}
+
+// nextField moves focus forward or back, skipping the agent field when
+// editing: agents on existing tasks are managed with A.
+func (f *formModel) nextField(direction int) {
+	field := f.field
+	for {
+		field = formField((int(field) + direction + int(formFields)) % int(formFields))
+		if field != formAgent || f.editing == 0 {
+			break
+		}
+	}
+	f.focusField(field)
 }
 
 func (f *formModel) focusField(field formField) {

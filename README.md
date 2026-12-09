@@ -218,6 +218,11 @@ project's rules as its instructions. It keeps working if you quit tickbox.
 - `L` shows the agent's log live. `A` on a working task stops the agent.
 - Agents tick checklist items as they go, through the MCP server below.
 
+You can also pick an agent when you add a task: the form's **Agent** field
+lists the installed agents (`←`/`→` to choose, **None** by default), and
+saving starts the agent on the new task. When editing a task the field shows
+its latest agent run; use `A` to start or stop agents on existing tasks.
+
 Only one agent works in a project at a time, since agents share its folder.
 The project needs a source location first (press `e` on it in the sidebar).
 
