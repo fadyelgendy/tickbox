@@ -1002,6 +1002,8 @@ func (a App) View() tea.View {
 		}
 	} else if a.confirmText != "" {
 		view = a.overlay(confirmDialog(a.confirmText, a.width))
+	} else if a.settings.browser.open {
+		view = a.overlay(a.folderBrowserView())
 	} else if a.settings.open {
 		view = a.overlay(a.projectSettingsView())
 	} else if a.agentDialog.open {

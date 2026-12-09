@@ -25,6 +25,7 @@ type projectSettings struct {
 	onRules    bool // focus is on the rules field rather than the source
 	confirming bool // asking whether to discard unsaved changes
 	errorText  string
+	browser    folderBrowser // choosing the source folder
 
 	origSource string
 	origRules  string
@@ -102,6 +103,9 @@ func (a App) settingsRulesHeight() int {
 }
 
 func (a App) updateProjectSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if a.settings.browser.open {
+		return a.updateFolderBrowser(msg)
+	}
 	s := &a.settings
 	keyMsg, isKey := msg.(tea.KeyPressMsg)
 	if !isKey {
@@ -144,6 +148,9 @@ func (a App) updateProjectSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case !s.onRules && keyMsg.String() == "enter":
 		s.focus(true)
+		return a, nil
+	case !s.onRules && keyMsg.String() == "ctrl+o":
+		s.browser = newFolderBrowser(s.source.Value())
 		return a, nil
 	}
 	var cmd tea.Cmd
@@ -202,7 +209,7 @@ func (a App) projectSettingsView() string {
 		return inputBoxStyle.Width(inner)
 	}
 
-	sourceHelp := faintStyle.Render(truncate("Folder the agent works in. ~ means your home folder.", inner))
+	sourceHelp := faintStyle.Render(truncate("Folder the agent works in. ", inner)) + keyStyle.Render("ctrl+o") + faintStyle.Render(" to browse")
 	if s.errorText != "" {
 		sourceHelp = errorStyle.Render(truncate(s.errorText, inner))
 	}

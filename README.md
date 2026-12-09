@@ -195,7 +195,10 @@ tickbox can hand tasks to AI coding agents such as Claude Code and Codex.
 Select a project in the sidebar and press `e` to set:
 
 - **Source location**: the folder holding the project's code, where the
-  agent works. `~` means your home folder. The folder must exist.
+  agent works. Type a path (`~` means your home folder) or press `ctrl+o` to
+  browse: type to filter, `enter`/`→` opens a folder, `←` goes up, `~` jumps
+  home, and `ctrl+s` chooses the folder you're in. Git repositories are
+  marked, and folders starting with a dot show when you type a dot.
 - **Agent rules**: instructions the agent must follow on the project's tasks,
   for example "Run `go test ./...` before finishing" or "Never push to main".
 

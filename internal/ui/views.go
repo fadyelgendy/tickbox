@@ -709,7 +709,10 @@ func (a App) helpView() string {
 		line = hint([2]string{"enter", "save"}, [2]string{"esc", "cancel"})
 	}
 	if a.settings.open {
-		line = hint([2]string{"tab", "next field"}, [2]string{"ctrl+s", "save"}, [2]string{"esc", "cancel"})
+		line = hint([2]string{"tab", "next field"}, [2]string{"ctrl+o", "browse folders"}, [2]string{"ctrl+s", "save"}, [2]string{"esc", "cancel"})
+	}
+	if a.settings.browser.open {
+		line = hint([2]string{"type", "filter"}, [2]string{"enter/→", "open"}, [2]string{"←", "up"}, [2]string{"~", "home"}, [2]string{"ctrl+s", "choose"}, [2]string{"esc", "back"})
 	}
 	if a.agentDialog.open {
 		line = hint([2]string{"↑/↓", "choose"}, [2]string{"enter", "confirm"}, [2]string{"esc", "cancel"})
