@@ -34,6 +34,30 @@ type Project struct {
 	// AgentRules are instructions an AI agent must follow when working on
 	// the project's tasks.
 	AgentRules string `json:"agent_rules,omitempty"`
+	// AgentAccess is how much an AI agent may do unasked on the project's
+	// tasks: AccessFull (the default) or AccessGuarded.
+	AgentAccess AgentAccess `json:"agent_access"`
+}
+
+// AgentAccess is the permission level agents run with.
+type AgentAccess string
+
+const (
+	// AccessFull runs agents without permission prompts or a sandbox, so
+	// they can run any command and change any file the user can.
+	AccessFull AgentAccess = "full"
+	// AccessGuarded lets agents work on their own but blocks risky actions:
+	// Claude's auto permission mode, Codex's workspace-write sandbox.
+	AccessGuarded AgentAccess = "guarded"
+)
+
+// ParseAgentAccess reads a stored or typed access level; anything but
+// "guarded" is full access, the default.
+func ParseAgentAccess(s string) AgentAccess {
+	if AgentAccess(s) == AccessGuarded {
+		return AccessGuarded
+	}
+	return AccessFull
 }
 
 type Tag struct {

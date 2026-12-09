@@ -150,8 +150,14 @@ func TestSaveTaskStartsAgent(t *testing.T) {
 		t.Fatal("task saved even though its agent couldn't work")
 	}
 
-	if _, err := s.SaveProjectSettings(project, t.TempDir(), "Be careful."); err != nil {
+	if snap, _ := s.Snapshot(Query{ProjectID: project}); snap.Projects[len(snap.Projects)-1].AgentAccess != model.AccessFull {
+		t.Fatal("projects don't default to full access")
+	}
+	if _, err := s.SaveProjectSettings(project, t.TempDir(), "Be careful.", "guarded"); err != nil {
 		t.Fatal(err)
+	}
+	if p, _ := s.db.ProjectByID(context.Background(), project); p.AgentAccess != model.AccessGuarded {
+		t.Fatalf("access = %q, want guarded", p.AgentAccess)
 	}
 	res, err := s.SaveTask(TaskInput{ProjectID: project, Title: "Agent task", Agent: "claude"})
 	if err != nil {

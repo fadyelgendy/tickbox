@@ -49,10 +49,14 @@ func TestNewTaskFormAssignsAgent(t *testing.T) {
 	if cmd != nil || app.screen != screenForm || !strings.Contains(app.errorText, "no source location") {
 		t.Fatalf("save without source: cmd=%v screen=%v err=%q", cmd != nil, app.screen, app.errorText)
 	}
-	if _, err := db.UpdateProjectSettings(context.Background(), 1, t.TempDir(), ""); err != nil {
+	if _, err := db.UpdateProjectSettings(context.Background(), 1, t.TempDir(), "", model.AccessFull); err != nil {
 		t.Fatal(err)
 	}
 	app = settle(t, app)
+	// With a source set, the field warns that the agent gets full access.
+	if !strings.Contains(ansi.Strip(app.View().Content), "Claude Code · full access") {
+		t.Fatal("full access is not flagged in the agent field")
+	}
 
 	app, cmd = appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	app = runCmds(t, app, cmd)
@@ -122,7 +126,7 @@ func TestEditTaskFormAssignsAgent(t *testing.T) {
 	app, db := newTestApp(t)
 	started, _ := stubAgents(t, t.TempDir())
 	ctx := context.Background()
-	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), ""); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), "", model.AccessFull); err != nil {
 		t.Fatal(err)
 	}
 	task := model.Task{ProjectID: 1, Title: "Existing task", Status: model.StatusTodo}

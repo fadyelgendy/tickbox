@@ -82,7 +82,7 @@ func newFixture(t *testing.T, scripts map[string]string) fixture {
 	if err := os.Mkdir(source, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.UpdateProjectSettings(ctx, project.ID, source, "Never push to main."); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, project.ID, source, "Never push to main.", model.AccessFull); err != nil {
 		t.Fatal(err)
 	}
 	task := model.Task{ProjectID: project.ID, Title: "Fix login", Notes: "Token refresh fails.", Status: model.StatusTodo,
@@ -144,7 +144,7 @@ func TestRunClaudeSuccess(t *testing.T) {
 	if got.Status != model.AgentNeedsReview || got.Summary != "Fixed the refresh race." || got.ExitCode == nil || *got.ExitCode != 0 || got.EndedAt == nil {
 		t.Fatalf("run = %+v", got)
 	}
-	for _, want := range []string{"model test-model", "Looking at auth.go", "→ Bash go test ./...", "✗ FAIL auth_test.go", "not json at all", "1m1s, 3 turns, $0.12", "ready for review"} {
+	for _, want := range []string{"model test-model", "Looking at auth.go", "→ Bash go test ./...", "✗ FAIL auth_test.go", "not json at all", "1m1s, 3 turns, $0.12", "ready for review", "permissions: full access"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("log is missing %q:\n%s", want, log)
 		}
@@ -160,7 +160,7 @@ func TestRunClaudeSuccess(t *testing.T) {
 		t.Errorf("agent ran in %q, want %q", lines[0], f.source)
 	}
 	args := string(invocation)
-	for _, want := range []string{"--permission-mode\nauto", "--output-format\nstream-json", "Never push to main.", "Task #", "] " + strconv.FormatInt(f.task.Subtasks[0].ID, 10) + ": reproduce", `"--db","` + f.dbPath} {
+	for _, want := range []string{"--permission-mode\nbypassPermissions", "--output-format\nstream-json", "Never push to main.", "Task #", "] " + strconv.FormatInt(f.task.Subtasks[0].ID, 10) + ": reproduce", `"--db","` + f.dbPath} {
 		if !strings.Contains(args, want) {
 			t.Errorf("claude arguments are missing %q", want)
 		}
@@ -215,7 +215,7 @@ done
 	if got.Status != model.AgentNeedsReview || got.Summary != "Codex summary" {
 		t.Fatalf("run = %+v", got)
 	}
-	if !strings.Contains(log, "cd "+f.source) || strings.Contains(log, "sandbox") {
+	if !strings.Contains(log, "cd "+f.source) || strings.Contains(log, "\nsandbox ") {
 		t.Fatalf("codex arguments not as expected:\n%s", log)
 	}
 	if _, err := os.Stat(run.LogPath + ".summary"); !errors.Is(err, os.ErrNotExist) {
@@ -332,15 +332,26 @@ func TestPromptAndArgs(t *testing.T) {
 	if s := cfg.MCPServers["tickbox"]; s.Command != "/bin/tickbox" || strings.Join(s.Args, " ") != "mcp --db /data/t.db" {
 		t.Fatalf("mcp config = %+v", cfg)
 	}
+	// Full access is the default; guarded uses the auto permission mode.
+	if j := strings.Join(args, " "); !strings.Contains(j, "--permission-mode bypassPermissions") {
+		t.Errorf("default claude args = %s, want bypassPermissions", j)
+	}
+	if j := strings.Join(claude.args(invocation{prompt: "p", access: model.AccessGuarded}), " "); !strings.Contains(j, "--permission-mode auto") {
+		t.Errorf("guarded claude args = %s, want auto", j)
+	}
 	codex, _ := Lookup("codex")
 	joined := strings.Join(codex.args(invocation{prompt: "p", workdir: "/w", exe: `/bin/tick "box"`, dbPath: "/d.db", summaryPath: "/s"}), " ")
-	if strings.Contains(joined, "--sandbox") {
-		t.Error("codex can't take --sandbox with --approve-for-me")
+	if strings.Contains(joined, "--sandbox") || strings.Contains(joined, "--approve-for-me") {
+		t.Error("full-access codex must not be sandboxed")
 	}
-	for _, want := range []string{"--approve-for-me", "-C /w", "-o /s", `mcp_servers.tickbox.command="/bin/tick \"box\""`, `mcp_servers.tickbox.args=["mcp","--db","/d.db"]`} {
+	for _, want := range []string{"--dangerously-bypass-approvals-and-sandbox", "-C /w", "-o /s", `mcp_servers.tickbox.command="/bin/tick \"box\""`, `mcp_servers.tickbox.args=["mcp","--db","/d.db"]`} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("codex args missing %q in %s", want, joined)
 		}
+	}
+	guarded := strings.Join(codex.args(invocation{prompt: "p", workdir: "/w", access: model.AccessGuarded}), " ")
+	if !strings.Contains(guarded, "--approve-for-me") || strings.Contains(guarded, "--dangerously") || strings.Contains(guarded, "--sandbox") {
+		t.Errorf("guarded codex args = %s", guarded)
 	}
 	if Name("codex") != "Codex" || Name("other") != "other" {
 		t.Error("Name() is wrong")

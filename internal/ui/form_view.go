@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/fadyelgendy/tickbox/internal/dateparse"
+	"github.com/fadyelgendy/tickbox/internal/model"
 )
 
 func (a App) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -476,8 +477,12 @@ func (a App) formAgentBody(width int) string {
 		if f.project >= 0 && f.project < len(a.projects) {
 			projectID = a.projects[f.project].ID
 		}
-		if a.projectSource(projectID) == "" {
+		switch {
+		case a.projectSource(projectID) == "":
 			name, style = kind.Name+" · no source", errorStyle
+		case a.projectAccess(projectID) == model.AccessFull:
+			// Full access is the default; say so where the agent is chosen.
+			name, style = kind.Name+" · full access", warningStyle()
 		}
 	}
 	return padRight(style.Render(truncate(name, width-4)), width-3) + arrows

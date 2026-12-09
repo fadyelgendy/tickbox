@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/fadyelgendy/tickbox/internal/model"
 )
 
 func TestUpdateProjectSettings(t *testing.T) {
@@ -18,7 +20,7 @@ func TestUpdateProjectSettings(t *testing.T) {
 	}
 	dir := t.TempDir()
 
-	source, err := s.UpdateProjectSettings(ctx, project.ID, dir+"/./", "  Run the tests.\nNever push to main.  ")
+	source, err := s.UpdateProjectSettings(ctx, project.ID, dir+"/./", "  Run the tests.\nNever push to main.  ", model.AccessFull)
 	if err != nil {
 		t.Fatalf("UpdateProjectSettings() error = %v", err)
 	}
@@ -41,17 +43,17 @@ func TestUpdateProjectSettings(t *testing.T) {
 	}
 
 	// Clearing both fields is allowed.
-	if _, err := s.UpdateProjectSettings(ctx, project.ID, "  ", ""); err != nil {
+	if _, err := s.UpdateProjectSettings(ctx, project.ID, "  ", "", model.AccessFull); err != nil {
 		t.Fatalf("clearing settings error = %v", err)
 	}
 	if got, _ := s.ProjectByName(ctx, "Work"); got.SourcePath != "" || got.AgentRules != "" {
 		t.Fatalf("project after clearing = %+v", got)
 	}
 
-	if _, err := s.UpdateProjectSettings(ctx, 999, dir, ""); err == nil {
+	if _, err := s.UpdateProjectSettings(ctx, 999, dir, "", model.AccessFull); err == nil {
 		t.Fatal("updating a missing project succeeded")
 	}
-	if _, err := s.UpdateProjectSettings(ctx, project.ID, "", strings.Repeat("x", MaxAgentRules+1)); err == nil {
+	if _, err := s.UpdateProjectSettings(ctx, project.ID, "", strings.Repeat("x", MaxAgentRules+1), model.AccessFull); err == nil {
 		t.Fatal("over-long rules were accepted")
 	}
 }
@@ -78,5 +80,42 @@ func TestCleanSourcePath(t *testing.T) {
 	got, err := CleanSourcePath("~/code")
 	if err != nil || got != filepath.Join(home, "code") {
 		t.Fatalf("CleanSourcePath(~/code) = %q, %v", got, err)
+	}
+}
+
+func TestProjectAgentAccess(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	project, err := s.CreateProject(ctx, "Work")
+	if err != nil {
+		t.Fatalf("CreateProject() error = %v", err)
+	}
+	if project.AgentAccess != model.AccessFull {
+		t.Fatalf("new project access = %q, want full by default", project.AgentAccess)
+	}
+	if _, err := s.UpdateProjectSettings(ctx, project.ID, "", "", model.AccessGuarded); err != nil {
+		t.Fatal(err)
+	}
+	for _, get := range []func() (model.Project, error){
+		func() (model.Project, error) { return s.ProjectByID(ctx, project.ID) },
+		func() (model.Project, error) { return s.ProjectByName(ctx, "work") },
+		func() (model.Project, error) {
+			all, err := s.Projects(ctx)
+			if err != nil {
+				return model.Project{}, err
+			}
+			return all[1], nil
+		},
+	} {
+		if got, err := get(); err != nil || got.AgentAccess != model.AccessGuarded {
+			t.Fatalf("access = %q (%v), want guarded", got.AgentAccess, err)
+		}
+	}
+	// Anything unknown is stored as full access.
+	if _, err := s.UpdateProjectSettings(ctx, project.ID, "", "", "bogus"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.ProjectByID(ctx, project.ID); got.AgentAccess != model.AccessFull {
+		t.Fatalf("access after bogus = %q, want full", got.AgentAccess)
 	}
 }

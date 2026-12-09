@@ -70,6 +70,20 @@
         <span class="grow">{a.name}</span>
         {#if !a.installed}<span class="muted small">not installed</span>{/if}
       {/snippet}
+      {#snippet note()}
+        {@const project = app.snap?.projects.find((p) => p.id === m.task.project_id)}
+        {#if project?.agent_access === 'guarded'}
+          <p class="muted small">Guarded: works on its own, but risky actions are blocked.</p>
+        {:else}
+          <p class="warning">
+            <Icon name="alert" size={15} />
+            <span
+              >Runs with <strong>full access</strong>: no permission prompts or sandbox, so it can run any command and change
+              any file you can. Change this in {project?.name ?? 'the project'}'s agent settings.</span
+            >
+          </p>
+        {/if}
+      {/snippet}
     </Picker>
   {:else if m.kind === 'tag-filter'}
     <Picker

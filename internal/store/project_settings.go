@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/fadyelgendy/tickbox/internal/model"
 )
 
 // MaxAgentRules is the longest agent rules text accepted, in characters.
@@ -47,10 +49,10 @@ func CleanSourcePath(path string) (string, error) {
 	return abs, nil
 }
 
-// UpdateProjectSettings sets where a project's source code lives and the
-// rules AI agents must follow on its tasks. It returns the cleaned source
-// path that was stored.
-func (s *Store) UpdateProjectSettings(ctx context.Context, id int64, sourcePath, agentRules string) (string, error) {
+// UpdateProjectSettings sets where a project's source code lives, the
+// rules AI agents must follow on its tasks, and how much they may do
+// unasked. It returns the cleaned source path that was stored.
+func (s *Store) UpdateProjectSettings(ctx context.Context, id int64, sourcePath, agentRules string, access model.AgentAccess) (string, error) {
 	source, err := CleanSourcePath(sourcePath)
 	if err != nil {
 		return "", err
@@ -59,7 +61,8 @@ func (s *Store) UpdateProjectSettings(ctx context.Context, id int64, sourcePath,
 	if len([]rune(agentRules)) > MaxAgentRules {
 		return "", fmt.Errorf("agent rules are longer than %d characters", MaxAgentRules)
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE projects SET source_path=?, agent_rules=? WHERE id=?`, source, agentRules, id)
+	access = model.ParseAgentAccess(string(access))
+	res, err := s.DB.ExecContext(ctx, `UPDATE projects SET source_path=?, agent_rules=?, agent_access=? WHERE id=?`, source, agentRules, string(access), id)
 	if err != nil {
 		return "", err
 	}

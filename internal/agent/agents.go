@@ -59,13 +59,16 @@ type invocation struct {
 	exe         string // the tickbox binary, for the MCP server
 	dbPath      string
 	summaryPath string // where Codex writes its final message
+	access      model.AgentAccess
 }
 
 // args returns the command-line arguments for the agent. Both run without
-// a person watching, with guarded autonomy: Claude's auto permission mode
-// approves routine edits and commands and blocks risky ones; Codex runs
-// commands in its workspace-write sandbox, limited to the folder, and
-// reviews approval requests itself.
+// a person watching. With full access (the default) they skip permission
+// prompts and sandboxing: Claude's bypassPermissions mode, Codex's
+// --dangerously-bypass-approvals-and-sandbox. Guarded, Claude's auto
+// permission mode approves routine edits and commands and blocks risky
+// ones, and Codex runs commands in its workspace-write sandbox, limited to
+// the folder, reviewing approval requests itself.
 // Each gets tickbox's MCP server so it can tick subtasks.
 func (k Kind) args(inv invocation) []string {
 	switch k.ID {
@@ -75,21 +78,29 @@ func (k Kind) args(inv invocation) []string {
 				"tickbox": map[string]any{"type": "stdio", "command": inv.exe, "args": []string{"mcp", "--db", inv.dbPath}},
 			},
 		})
+		mode := "bypassPermissions"
+		if inv.access == model.AccessGuarded {
+			mode = "auto"
+		}
 		return []string{
 			"-p", inv.prompt,
 			"--output-format", "stream-json", "--verbose",
-			"--permission-mode", "auto",
+			"--permission-mode", mode,
 			"--mcp-config", string(mcpConfig),
 			"--allowedTools", "mcp__tickbox",
 		}
 	case "codex":
 		command, _ := json.Marshal(inv.exe)
 		mcpArgs, _ := json.Marshal([]string{"mcp", "--db", inv.dbPath})
+		permissions := "--dangerously-bypass-approvals-and-sandbox"
+		if inv.access == model.AccessGuarded {
+			// Implies the workspace-write sandbox; Codex rejects it
+			// together with a --sandbox flag.
+			permissions = "--approve-for-me"
+		}
 		return []string{
 			"exec",
-			// Implies the workspace-write sandbox; Codex rejects the two
-			// flags together.
-			"--approve-for-me",
+			permissions,
 			"--skip-git-repo-check",
 			"--color", "never",
 			"-C", inv.workdir,
@@ -101,6 +112,15 @@ func (k Kind) args(inv invocation) []string {
 		}
 	}
 	return nil
+}
+
+// AccessDescription explains an access level in a few words, for logs and
+// settings.
+func AccessDescription(access model.AgentAccess) string {
+	if access == model.AccessGuarded {
+		return "guarded: works on its own but risky actions are blocked"
+	}
+	return "full access: no permission prompts or sandbox; it can run any command and change any file you can"
 }
 
 // Prompt is the instruction given to an agent working on task.

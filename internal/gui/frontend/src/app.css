@@ -255,6 +255,9 @@ kbd {
 .danger-text {
   color: var(--danger);
 }
+.warn-text {
+  color: var(--medium);
+}
 .mono {
   font-family: var(--mono);
 }
@@ -306,4 +309,23 @@ kbd {
 }
 :root[data-theme='light'] .tag-ico {
   color: color-mix(in srgb, var(--tag) 70%, #000) !important;
+}
+
+/* A caution, such as agents running with full access. */
+.warning {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--medium) 45%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--medium) 12%, transparent);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.warning > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--medium);
 }

@@ -561,12 +561,12 @@ func (s *Service) DeleteProject(id int64) (string, error) {
 	return msg, nil
 }
 
-// SaveProjectSettings stores the folder agents work in and the rules they
-// follow.
-func (s *Service) SaveProjectSettings(id int64, sourcePath, rules string) (string, error) {
+// SaveProjectSettings stores the folder agents work in, the rules they
+// follow, and their access level ("full" or "guarded").
+func (s *Service) SaveProjectSettings(id int64, sourcePath, rules, access string) (string, error) {
 	c, cancel := ctx()
 	defer cancel()
-	if _, err := s.db.UpdateProjectSettings(c, id, sourcePath, rules); err != nil {
+	if _, err := s.db.UpdateProjectSettings(c, id, sourcePath, rules, model.ParseAgentAccess(access)); err != nil {
 		return "", err
 	}
 	return "✓ Saved agent settings", nil

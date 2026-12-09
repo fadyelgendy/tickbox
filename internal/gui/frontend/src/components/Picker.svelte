@@ -12,6 +12,7 @@
     pick,
     close,
     row,
+    note,
     placeholder = 'Type to filter…',
   }: {
     title: string
@@ -22,6 +23,7 @@
     pick: (item: T) => void
     close: () => void
     row?: Snippet<[T]>
+    note?: Snippet // shown under the list
     placeholder?: string
   } = $props()
 
@@ -72,9 +74,13 @@
       <li class="none muted">Nothing matches.</li>
     {/each}
   </ul>
+  {#if note}<div class="note">{@render note()}</div>{/if}
 </Modal>
 
 <style>
+  .note {
+    margin-top: 12px;
+  }
   ul {
     list-style: none;
     margin: 10px 0 0;

@@ -94,11 +94,11 @@ export function RenameTag(id: number, name: string): $CancellablePromise<string>
 }
 
 /**
- * SaveProjectSettings stores the folder agents work in and the rules they
- * follow.
+ * SaveProjectSettings stores the folder agents work in, the rules they
+ * follow, and their access level ("full" or "guarded").
  */
-export function SaveProjectSettings(id: number, sourcePath: string, rules: string): $CancellablePromise<string> {
-    return $Call.ByID(1865288677, id, sourcePath, rules);
+export function SaveProjectSettings(id: number, sourcePath: string, rules: string, access: string): $CancellablePromise<string> {
+    return $Call.ByID(1865288677, id, sourcePath, rules, access);
 }
 
 export function SaveTask($in: $models.TaskInput): $CancellablePromise<$models.SaveResult> {

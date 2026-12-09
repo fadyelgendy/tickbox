@@ -89,6 +89,16 @@ func (a App) projectSource(projectID int64) string {
 	return ""
 }
 
+// projectAccess returns the access level agents get on a project's tasks.
+func (a App) projectAccess(projectID int64) model.AgentAccess {
+	for _, project := range a.projects {
+		if project.ID == projectID {
+			return model.ParseAgentAccess(string(project.AgentAccess))
+		}
+	}
+	return model.AccessFull
+}
+
 func (a App) updateAgentDialog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := &a.agentDialog
 	switch msg.String() {
@@ -170,7 +180,11 @@ func (a App) agentDialogView() string {
 		rows = append(rows, row)
 	}
 	where := faintStyle.Render(truncate("Works in "+a.projectSource(d.task.ProjectID), inner))
-	body := lipgloss.JoinVertical(lipgloss.Left, header, subject, "", strings.Join(rows, "\n"), "", where)
+	access := faintStyle.Render(truncate("Guarded: risky actions are blocked", inner))
+	if a.projectAccess(d.task.ProjectID) == model.AccessFull {
+		access = warningStyle().Render(truncate("⚠ Full access: no prompts or sandbox", inner))
+	}
+	body := lipgloss.JoinVertical(lipgloss.Left, header, subject, "", strings.Join(rows, "\n"), "", where, access)
 	content := lipgloss.NewStyle().Padding(1, 3).Width(width - 2).Render(a.fixedWidth(body, inner))
 	return paint(formModalStyle.Render(content), colorPalette.Surface)
 }

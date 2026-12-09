@@ -77,6 +77,7 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 		exe:         exe,
 		dbPath:      dbPath,
 		summaryPath: summaryPath,
+		access:      model.ParseAgentAccess(string(project.AgentAccess)),
 	})...)
 	cmd.Dir = run.Workdir
 	cmd.Stderr = log
@@ -91,6 +92,7 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 
 	logf(log, "tickbox: starting %s on task #%d %q", kind.Name, task.ID, task.Title)
 	logf(log, "tickbox: working in %s", run.Workdir)
+	logf(log, "tickbox: permissions: %s", AccessDescription(model.ParseAgentAccess(string(project.AgentAccess))))
 	if err := cmd.Start(); err != nil {
 		return fail("couldn't start "+kind.Name+": "+err.Error(), nil)
 	}

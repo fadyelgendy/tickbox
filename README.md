@@ -201,6 +201,8 @@ Select a project in the sidebar and press `e` to set:
   browse: type to filter, `enter`/`→` opens a folder, `←` goes up, `~` jumps
   home, and `ctrl+s` chooses the folder you're in. Git repositories are
   marked, and folders starting with a dot show when you type a dot.
+- **Agent access**: **Full access** (the default) or **Guarded**, switched
+  with `←`/`→` or `space`. See [Agent access](#agent-access) below.
 - **Agent rules**: instructions the agent must follow on the project's tasks,
   for example "Run `go test ./...` before finishing" or "Never push to main".
 
@@ -228,12 +230,30 @@ working on the task the field shows it instead; stop it with `A` first.
 Only one agent works in a project at a time, since agents share its folder.
 The project needs a source location first (press `e` on it in the sidebar).
 
-Agents run with nobody watching, so they get guarded autonomy:
+### Agent access
 
-- **Claude Code**: `claude -p --permission-mode auto`. A safety check approves
-  routine edits and commands and blocks risky ones.
-- **Codex**: `codex exec --approve-for-me`. Commands run in Codex's
-  workspace-write sandbox, limited to the folder.
+> [!WARNING]
+> **Agents run with full access by default.** They get no permission prompts
+> and no sandbox, so they can run any command and change any file your user
+> account can, inside or outside the project's folder. Only assign agents to
+> tasks and projects you trust them with, and review their work.
+
+Each project chooses how much its agents may do unasked, in its agent settings
+(`e` on the project in the sidebar):
+
+- **Full access** (default), so agents can finish tasks without getting stuck
+  on a refused action:
+  - **Claude Code**: `claude -p --permission-mode bypassPermissions`.
+  - **Codex**: `codex exec --dangerously-bypass-approvals-and-sandbox`.
+- **Guarded**: agents work on their own but risky actions are blocked, so
+  some tasks may stop short:
+  - **Claude Code**: `claude -p --permission-mode auto`. A safety check
+    approves routine edits and commands and blocks risky ones.
+  - **Codex**: `codex exec --approve-for-me`. Commands run in Codex's
+    workspace-write sandbox, limited to the folder.
+
+The agent picker and the task form's **Agent** field warn when the agent
+will get full access, and the agent's log records which level it ran with.
 
 Logs are kept in `agent-logs/` next to the database.
 

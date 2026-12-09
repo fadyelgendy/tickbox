@@ -41,6 +41,7 @@
   const agents = $derived(app.snap?.agents ?? [])
   const project = $derived(projects.find((p) => p.id === form.projectId))
   const noSource = $derived(!!form.agent && !project?.source_path)
+  const fullAccess = $derived(project?.agent_access !== 'guarded')
   const dirty = $derived(JSON.stringify(form) !== original)
 
   let dueTimer: ReturnType<typeof setTimeout> | undefined
@@ -213,9 +214,13 @@
             {/each}
           </select>
         {/if}
-        <div class="hint" class:danger-text={noSource}>
+        <div class="hint" class:danger-text={noSource} class:warn-text={!noSource && !!form.agent && fullAccess}>
           {#if noSource}
             {project?.name} has no source folder yet
+          {:else if form.agent && fullAccess}
+            <span title="Agents run with no permission prompts or sandbox. Change this in the project's agent settings."
+              >⚠ Starts when you save, with full access</span
+            >
           {:else if form.agent}
             Starts working when you save
           {:else}
@@ -289,6 +294,13 @@
     white-space: pre;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* The scoped .hint colour would otherwise win over the global classes. */
+  .hint.danger-text {
+    color: var(--danger);
+  }
+  .hint.warn-text {
+    color: var(--medium);
   }
   .locked {
     display: flex;

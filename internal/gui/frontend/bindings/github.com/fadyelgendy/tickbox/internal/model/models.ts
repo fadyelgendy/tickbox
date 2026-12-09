@@ -6,6 +6,28 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * AgentAccess is the permission level agents run with.
+ */
+export enum AgentAccess {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * AccessFull runs agents without permission prompts or a sandbox, so
+     * they can run any command and change any file the user can.
+     */
+    AccessFull = "full",
+
+    /**
+     * AccessGuarded lets agents work on their own but blocks risky actions:
+     * Claude's auto permission mode, Codex's workspace-write sandbox.
+     */
+    AccessGuarded = "guarded",
+};
+
+/**
  * AgentRun is one AI agent working on a task.
  */
 export class AgentRun {
@@ -105,6 +127,12 @@ export class Project {
      */
     "agent_rules"?: string;
 
+    /**
+     * AgentAccess is how much an AI agent may do unasked on the project's
+     * tasks: AccessFull (the default) or AccessGuarded.
+     */
+    "agent_access": AgentAccess;
+
     /** Creates a new Project instance. */
     constructor($$source: Partial<Project> = {}) {
         if (!("id" in $$source)) {
@@ -121,6 +149,9 @@ export class Project {
         }
         if (!("open_count" in $$source)) {
             this["open_count"] = 0;
+        }
+        if (!("agent_access" in $$source)) {
+            this["agent_access"] = AgentAccess.$zero;
         }
 
         Object.assign(this, $$source);

@@ -67,7 +67,7 @@ func TestAssignAgentFlow(t *testing.T) {
 	if app.agentDialog.open || !strings.Contains(app.errorText, "source location") {
 		t.Fatalf("no source: open=%v err=%q", app.agentDialog.open, app.errorText)
 	}
-	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), ""); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), "", model.AccessFull); err != nil {
 		t.Fatal(err)
 	}
 	app = settle(t, app)

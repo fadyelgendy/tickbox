@@ -8,6 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/fadyelgendy/tickbox/internal/model"
 )
 
 func TestProjectAgentSettingsDialog(t *testing.T) {
@@ -43,9 +45,21 @@ func TestProjectAgentSettingsDialog(t *testing.T) {
 	dir := t.TempDir()
 	app.settings.source.SetValue("")
 	app = typeText(t, app, dir)
-	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // enter moves to rules
-	if !app.settings.onRules {
-		t.Fatal("enter on source did not move to the rules field")
+	// Full access is the default, with a warning.
+	if app.settings.access != model.AccessFull || !strings.Contains(ansi.Strip(app.View().Content), "No prompts or sandbox: agents can run any command") {
+		t.Fatal("settings don't default to full access with a warning")
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // enter moves to access
+	if app.settings.field != settingsAccess {
+		t.Fatal("enter on source did not move to the access field")
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyRight))
+	if app.settings.access != model.AccessGuarded || !strings.Contains(ansi.Strip(app.View().Content), "risky actions are blocked") {
+		t.Fatal("→ did not switch to guarded")
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // and on to rules
+	if app.settings.field != settingsRules {
+		t.Fatal("enter on access did not move to the rules field")
 	}
 	app = typeText(t, app, "Run the tests")
 	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // newline in rules
@@ -60,7 +74,7 @@ func TestProjectAgentSettingsDialog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if project.SourcePath != dir || project.AgentRules != "Run the tests\nNever push to main" {
+	if project.SourcePath != dir || project.AgentRules != "Run the tests\nNever push to main" || project.AgentAccess != model.AccessGuarded {
 		t.Fatalf("saved project = %+v", project)
 	}
 
