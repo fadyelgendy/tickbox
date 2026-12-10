@@ -90,6 +90,9 @@ type Task struct {
 	Subtasks    []Subtask  `json:"subtasks,omitempty"`
 	// TimeEntries holds every work session on the task, oldest first.
 	TimeEntries []TimeEntry `json:"time_entries,omitempty"`
+	// PendingAgent is the agent queued to start once the task is started,
+	// giving the user a chance to edit the task first. Empty when none.
+	PendingAgent string `json:"pending_agent,omitempty"`
 	// AgentRun is the task's most recent AI agent run, if any.
 	AgentRun *AgentRun `json:"agent_run,omitempty"`
 }

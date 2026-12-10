@@ -163,24 +163,55 @@ func TestSaveTaskStartsAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(*started) != 1 || !strings.Contains(res.Message, "Claude Code is working on it") {
+	// The new task isn't started, so its agent waits for it.
+	if len(*started) != 0 || !strings.Contains(res.Message, "starts when you start the task") {
 		t.Fatalf("started = %v, result = %+v", *started, res)
+	}
+	in, _ := s.EditInput(res.TaskID)
+	if in.Agent != "claude" {
+		t.Fatalf("edit input agent = %q, want the queued one", in.Agent)
+	}
+	// Saving the edit unchanged keeps it queued without starting it.
+	if _, err := s.SaveTask(in); err != nil || len(*started) != 0 {
+		t.Fatalf("err = %v, started = %v", err, *started)
+	}
+	msg, err := s.ToggleTimer(res.TaskID)
+	if err != nil || !strings.Contains(msg, "Claude Code is working on it") || len(*started) != 1 {
+		t.Fatalf("ToggleTimer = %q, %v; started = %v", msg, err, *started)
+	}
+	if task, _ := db.Task(context.Background(), res.TaskID); task.PendingAgent != "" {
+		t.Fatalf("pending agent left after starting: %q", task.PendingAgent)
 	}
 
 	// Editing while it works can't start another.
-	in, _ := s.EditInput(res.TaskID)
+	in, _ = s.EditInput(res.TaskID)
 	in.Agent = "claude"
 	if _, err := s.SaveTask(in); err == nil || !strings.Contains(err.Error(), "already working") {
 		t.Fatalf("err = %v", err)
 	}
 
-	// A second task in the same project saves, but its agent can't start.
+	// A second task in the same project queues its agent, but it can't
+	// start while the first works, and stays queued.
 	res2, err := s.SaveTask(TaskInput{ProjectID: project, Title: "Second", Agent: "claude"})
+	if err != nil || res2.AgentError != "" {
+		t.Fatalf("res = %+v, err = %v", res2, err)
+	}
+	if _, err := s.ToggleTimer(res2.TaskID); err == nil || !strings.Contains(err.Error(), "didn't start") {
+		t.Fatalf("err = %v", err)
+	}
+	if task, _ := db.Task(context.Background(), res2.TaskID); task.PendingAgent != "claude" || len(*started) != 2 {
+		t.Fatalf("pending = %q, started = %v", task.PendingAgent, *started)
+	}
+	if msg, err := s.UnassignAgent(res2.TaskID); err != nil || !strings.Contains(msg, "Unassigned") {
+		t.Fatalf("UnassignAgent = %q, %v", msg, err)
+	}
+	// StartAgent on an unstarted task queues too.
+	res3, err := s.SaveTask(TaskInput{ProjectID: project, Title: "Third"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res2.AgentError == "" {
-		t.Fatal("two agents started in one project")
+	if msg, err := s.StartAgent(res3.TaskID, "claude"); err != nil || !strings.Contains(msg, "when you start it") {
+		t.Fatalf("StartAgent = %q, %v", msg, err)
 	}
 
 	if msg, err := s.StopAgent(res.TaskID); err != nil || !strings.Contains(msg, "Stopped") {

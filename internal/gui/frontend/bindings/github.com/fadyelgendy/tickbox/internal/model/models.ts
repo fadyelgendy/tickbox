@@ -264,6 +264,12 @@ export class Task {
     "time_entries"?: TimeEntry[];
 
     /**
+     * PendingAgent is the agent queued to start once the task is started,
+     * giving the user a chance to edit the task first. Empty when none.
+     */
+    "pending_agent"?: string;
+
+    /**
      * AgentRun is the task's most recent AI agent run, if any.
      */
     "agent_run"?: AgentRun | null;
@@ -311,7 +317,7 @@ export class Task {
         const $$createField11_0 = $$createType1;
         const $$createField12_0 = $$createType3;
         const $$createField13_0 = $$createType5;
-        const $$createField14_0 = $$createType7;
+        const $$createField15_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tags" in $$parsedSource) {
             $$parsedSource["tags"] = $$createField11_0($$parsedSource["tags"]);
@@ -323,7 +329,7 @@ export class Task {
             $$parsedSource["time_entries"] = $$createField13_0($$parsedSource["time_entries"]);
         }
         if ("agent_run" in $$parsedSource) {
-            $$parsedSource["agent_run"] = $$createField14_0($$parsedSource["agent_run"]);
+            $$parsedSource["agent_run"] = $$createField15_0($$parsedSource["agent_run"]);
         }
         return new Task($$parsedSource as Partial<Task>);
     }

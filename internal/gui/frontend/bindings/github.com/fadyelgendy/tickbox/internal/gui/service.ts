@@ -123,7 +123,8 @@ export function Snapshot(q: $models.Query): $CancellablePromise<$models.Snapshot
 
 /**
  * StartAgent assigns an agent to a task. It works in the project's source
- * folder and leaves the task ready for review.
+ * folder and leaves the task ready for review. An agent only works on a
+ * started task: on any other it waits until the task is started.
  */
 export function StartAgent(taskID: number, kindID: string): $CancellablePromise<string> {
     return $Call.ByID(1819399147, taskID, kindID);
@@ -157,6 +158,13 @@ export function ToggleDone(id: number): $CancellablePromise<string> {
  */
 export function ToggleTimer(id: number): $CancellablePromise<string> {
     return $Call.ByID(1811973895, id);
+}
+
+/**
+ * UnassignAgent drops the agent queued on a task before it starts.
+ */
+export function UnassignAgent(taskID: number): $CancellablePromise<string> {
+    return $Call.ByID(2438592541, taskID);
 }
 
 /**

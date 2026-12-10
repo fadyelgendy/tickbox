@@ -114,6 +114,11 @@ export function agentStatusText(status: string): string {
   )[status] ?? status
 }
 
+// agentQueued reports whether an agent waits for the task to be started.
+export function agentQueued(task: Task): boolean {
+  return !!task.pending_agent && task.status !== 'done' && !agentActive(task)
+}
+
 export function agentActive(task: Task): boolean {
   const s = task.agent_run?.status
   return s === 'starting' || s === 'running'

@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/dateparse"
 	"github.com/fadyelgendy/tickbox/internal/model"
 )
@@ -121,6 +122,10 @@ func (a App) saveForm() (App, tea.Cmd) {
 	editing := a.form.editing != 0
 	title := task.Title
 	kind, withAgent := a.form.agentKind()
+	// Choosing None drops an agent queued on the task.
+	unqueue := editing && !withAgent && a.form.original.PendingAgent != "" && a.form.agentLocked() == ""
+	// Leaving a queued agent as it was keeps it queued without a toast.
+	keepQueued := editing && withAgent && kind.ID == a.form.original.PendingAgent
 	if withAgent && a.projectSource(projectID) == "" {
 		a.errorText = projectName + " has no source location for " + kind.Name + " to work in. Set it with e in the sidebar, or choose no agent"
 		return a, nil
@@ -139,11 +144,17 @@ func (a App) saveForm() (App, tea.Cmd) {
 			return errorMsg{err}
 		}
 		saved := savedMsg{title: title}
-		if withAgent {
-			saved.agent = kind.Name
-			if _, err := startAgentRun(ctx, currentStore, dbPath, task.ID, kind.ID); err != nil {
-				saved.agentErr = err
+		switch {
+		case unqueue:
+			if err := currentStore.SetPendingAgent(ctx, task.ID, ""); err != nil {
+				return errorMsg{err}
 			}
+		case withAgent && !keepQueued:
+			// The agent only starts on a started task; otherwise it waits
+			// until the task is started.
+			saved.agent = kind.Name
+			started, err := agent.Assign(ctx, currentStore, dbPath, task.ID, kind.ID, startAgentRun)
+			saved.agentErr, saved.queued = err, err == nil && !started
 		}
 		return saved
 	}
@@ -456,7 +467,7 @@ func firstNonEmpty(values ...string) string {
 }
 
 // formAgentBody draws the agent selector: ←/→ picks an installed agent to
-// start when the form is saved. While an agent works on the task, or the
+// hand the task to once it is started. While an agent works on the task, or the
 // task is done, it shows that instead.
 func (a App) formAgentBody(width int) string {
 	f := a.form

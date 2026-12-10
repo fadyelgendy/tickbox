@@ -68,10 +68,13 @@
       {#snippet row(a: AgentKind)}
         <Icon name="bot" size={15} />
         <span class="grow">{a.name}</span>
-        {#if !a.installed}<span class="muted small">not installed</span>{/if}
+        {#if !a.installed}<span class="muted small">not installed</span>{:else if a.id === m.task.pending_agent}<span class="muted small">queued</span>{/if}
       {/snippet}
       {#snippet note()}
         {@const project = app.snap?.projects.find((p) => p.id === m.task.project_id)}
+        {#if m.task.status !== 'in_progress'}
+          <p class="muted small">Starts when you start the task, so you can still edit it first.</p>
+        {/if}
         {#if project?.agent_access === 'guarded'}
           <p class="muted small">Guarded: works on its own, but risky actions are blocked.</p>
         {:else}

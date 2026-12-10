@@ -13,6 +13,7 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/model"
 	"github.com/fadyelgendy/tickbox/internal/store"
 )
@@ -70,6 +71,9 @@ const timerTickInterval = time.Second
 type actionDoneMsg struct {
 	message string
 	undo    UndoAction
+	// err is shown once the list reloads, for a step that failed after the
+	// action itself succeeded.
+	err string
 }
 
 type undoDoneMsg struct{ message string }
@@ -79,6 +83,7 @@ type undoDoneMsg struct{ message string }
 type savedMsg struct {
 	title    string
 	agent    string
+	queued   bool // the agent waits for the task to be started
 	agentErr error
 }
 
@@ -349,6 +354,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := a.showToast(agentToast(msg))
 		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
 
+	case agentUnassignedMsg:
+		cmd := a.showToast("✓ Unassigned " + msg.name)
+		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
+
 	case agentStoppedMsg:
 		cmd := a.showToast("■ Stopped " + msg.name)
 		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
@@ -423,6 +432,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.pushUndo(msg.undo)
 		expire := a.showToast(msg.message)
 		a.toastUndo = msg.undo.Kind != ""
+		if msg.err != "" {
+			a.errorAfterLoad = msg.err
+		}
 		return a, tea.Batch(expire, loadSnapshot(a.currentFilter()))
 
 	case undoDoneMsg:
@@ -436,6 +448,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch {
 		case msg.agentErr != nil:
 			a.errorAfterLoad = "Saved, but " + msg.agent + " didn't start: " + msg.agentErr.Error()
+		case msg.queued:
+			text += " · ◇ " + msg.agent + " starts when you start the task"
 		case msg.agent != "":
 			text += " · ▶ " + msg.agent + " is working on it"
 		}
@@ -818,13 +832,23 @@ func (a App) toggleTimer() (tea.Model, tea.Cmd) {
 			return actionDoneMsg{message: "■ Stopped “" + title + "” after " + formatDuration(elapsed)}
 		}
 	}
+	dbPath := a.dbPath
 	return a, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if _, err := currentStore.StartTimer(ctx, id); err != nil {
 			return errorMsg{err}
 		}
-		return actionDoneMsg{message: "▶ Started “" + title + "”"}
+		message := "▶ Started “" + title + "”"
+		// Starting the task hands it to the agent queued on it, if any.
+		name, err := agent.StartPending(ctx, currentStore, dbPath, id, startAgentRun)
+		switch {
+		case err != nil:
+			return actionDoneMsg{message: message, err: "Started, but " + name + " didn't start: " + err.Error()}
+		case name != "":
+			message += " · " + name + " is working on it"
+		}
+		return actionDoneMsg{message: message}
 	}
 }
 

@@ -226,7 +226,7 @@ SELECT 1 FROM task_tags tt JOIN tags tg ON tg.id=tt.tag_id WHERE tt.task_id=t.id
 	return "SELECT " + taskColumns + " FROM tasks t JOIN projects p ON p.id=t.project_id WHERE " + strings.Join(where, " AND ") + " " + orderBy, args
 }
 
-const taskColumns = `t.id, t.project_id, p.name, t.title, t.notes, t.priority, t.status, t.due_at, t.created_at, t.updated_at, t.completed_at`
+const taskColumns = `t.id, t.project_id, p.name, t.title, t.notes, t.priority, t.status, t.due_at, t.created_at, t.updated_at, t.completed_at, t.pending_agent`
 
 type View string
 
@@ -289,7 +289,7 @@ func scanTask(r rowScanner) (model.Task, error) {
 	var priority int
 	var status string
 	var due, created, updated, completed any
-	if err := r.Scan(&t.ID, &t.ProjectID, &t.ProjectName, &t.Title, &t.Notes, &priority, &status, &due, &created, &updated, &completed); err != nil {
+	if err := r.Scan(&t.ID, &t.ProjectID, &t.ProjectName, &t.Title, &t.Notes, &priority, &status, &due, &created, &updated, &completed, &t.PendingAgent); err != nil {
 		return t, err
 	}
 	t.Priority = model.Priority(priority)
@@ -612,7 +612,8 @@ func (s *Store) SetStatus(ctx context.Context, id int64, status model.Status) er
 	if status == model.StatusDone {
 		completed = ts
 	}
-	if _, err := s.DB.ExecContext(ctx, `UPDATE tasks SET status=?, updated_at=?, completed_at=? WHERE id=?`, string(status), ts, completed, id); err != nil {
+	// A finished task no longer waits for an agent.
+	if _, err := s.DB.ExecContext(ctx, `UPDATE tasks SET status=?, updated_at=?, completed_at=?, pending_agent=CASE WHEN ?='done' THEN '' ELSE pending_agent END WHERE id=?`, string(status), ts, completed, string(status), id); err != nil {
 		return err
 	}
 	if status == model.StatusDone {
@@ -652,8 +653,8 @@ func (s *Store) RestoreTask(ctx context.Context, original model.Task) error {
 	if err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE tasks SET project_id=?, title=?, notes=?, priority=?, status=?, due_at=?, created_at=?, updated_at=?, completed_at=? WHERE id=?`,
-		projectID, original.Title, original.Notes, int(original.Priority), string(original.Status), nullableTimeString(original.DueAt), timeString(original.CreatedAt), timeString(original.UpdatedAt), nullableTimeString(original.CompletedAt), original.ID)
+	res, err := tx.ExecContext(ctx, `UPDATE tasks SET project_id=?, title=?, notes=?, priority=?, status=?, due_at=?, created_at=?, updated_at=?, completed_at=?, pending_agent=? WHERE id=?`,
+		projectID, original.Title, original.Notes, int(original.Priority), string(original.Status), nullableTimeString(original.DueAt), timeString(original.CreatedAt), timeString(original.UpdatedAt), nullableTimeString(original.CompletedAt), original.PendingAgent, original.ID)
 	if err != nil {
 		_ = tx.Rollback()
 		return err
@@ -662,8 +663,8 @@ func (s *Store) RestoreTask(ctx context.Context, original model.Task) error {
 		// The task was deleted: recreate it along with its time log. A
 		// session that was running when it was deleted is restored stopped
 		// at the moment of deletion rather than left running.
-		if _, err := tx.ExecContext(ctx, `INSERT INTO tasks(id,project_id,title,notes,priority,status,due_at,created_at,updated_at,completed_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-			original.ID, projectID, original.Title, original.Notes, int(original.Priority), string(original.Status), nullableTimeString(original.DueAt), timeString(original.CreatedAt), timeString(original.UpdatedAt), nullableTimeString(original.CompletedAt)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO tasks(id,project_id,title,notes,priority,status,due_at,created_at,updated_at,completed_at,pending_agent) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+			original.ID, projectID, original.Title, original.Notes, int(original.Priority), string(original.Status), nullableTimeString(original.DueAt), timeString(original.CreatedAt), timeString(original.UpdatedAt), nullableTimeString(original.CompletedAt), original.PendingAgent); err != nil {
 			_ = tx.Rollback()
 			return err
 		}

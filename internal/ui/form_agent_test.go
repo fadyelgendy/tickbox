@@ -60,10 +60,29 @@ func TestNewTaskFormAssignsAgent(t *testing.T) {
 
 	app, cmd = appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	app = runCmds(t, app, cmd)
+	// A new task isn't started, so the agent waits for it.
+	if len(*started) != 0 {
+		t.Fatalf("started = %v before the task was started", *started)
+	}
+	if !strings.Contains(app.toast, "Saved Fix login") || !strings.Contains(app.toast, "Claude Code starts when you start the task") {
+		t.Fatalf("toast = %q", app.toast)
+	}
+	if task := app.selectedTask(); task == nil || task.PendingAgent != "claude" || task.AgentRun != nil {
+		t.Fatalf("task = %+v", task)
+	}
+	// The queued agent shows up in the edit form, and editing keeps it.
+	app = applyUpdate(t, app, keyPress("e", 'e'))
+	if kind, ok := app.form.agentKind(); !ok || kind.ID != "claude" || app.form.dirty() {
+		t.Fatalf("edit form agent = %v %v, dirty = %v", kind, ok, app.form.dirty())
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyEscape))
+
+	app, cmd = appUpdate(t, app, keyPress("s", 's'))
+	app = runCmds(t, app, cmd)
 	if len(*started) != 1 || (*started)[0] != "claude" {
 		t.Fatalf("started = %v", *started)
 	}
-	if !strings.Contains(app.toast, "Saved Fix login") || !strings.Contains(app.toast, "Claude Code is working on it") {
+	if !strings.Contains(app.toast, "Claude Code is working on it") {
 		t.Fatalf("toast = %q", app.toast)
 	}
 	task := app.selectedTask()
@@ -84,14 +103,27 @@ func TestNewTaskFormAssignsAgent(t *testing.T) {
 	}
 	app = applyUpdate(t, app, specialKey(tea.KeyEscape))
 
-	// A second task in the same project saves, but its agent can't start
-	// while the first one works; the reason is shown.
+	// A second task in the same project queues its agent, but starting it
+	// while the first one works fails with the reason and keeps it queued.
 	app = openForm(app)
 	app = applyUpdate(t, app, specialKey(tea.KeyRight))
 	app, cmd = appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	app = runCmds(t, app, cmd)
-	if len(app.tasks) != 2 || !strings.Contains(app.errorText, "Saved, but Claude Code didn't start") {
+	if len(app.tasks) != 2 || app.errorText != "" {
 		t.Fatalf("tasks=%d err=%q", len(app.tasks), app.errorText)
+	}
+	for i, task := range app.tasks {
+		if task.Title == "Fix login" && task.AgentRun == nil {
+			app.selected = i
+		}
+	}
+	app, cmd = appUpdate(t, app, keyPress("s", 's'))
+	app = runCmds(t, app, cmd)
+	if !strings.Contains(app.errorText, "Claude Code didn't start") || app.selectedTask().PendingAgent != "claude" {
+		t.Fatalf("err=%q task=%+v", app.errorText, app.selectedTask())
+	}
+	if len(*started) != 2 {
+		t.Fatalf("started = %v", *started)
 	}
 
 	// Choosing None saves without starting anything.
@@ -99,7 +131,7 @@ func TestNewTaskFormAssignsAgent(t *testing.T) {
 	app = openForm(app)
 	app, cmd = appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	app = runCmds(t, app, cmd)
-	if len(*started) != 2 || len(app.tasks) != 3 || strings.Contains(app.toast, "working") {
+	if len(*started) != 2 || len(app.tasks) != 3 || strings.Contains(app.toast, "working") || strings.Contains(app.toast, "starts") {
 		t.Fatalf("started=%v tasks=%d toast=%q", *started, len(app.tasks), app.toast)
 	}
 }
@@ -149,6 +181,32 @@ func TestEditTaskFormAssignsAgent(t *testing.T) {
 		t.Fatal("choosing an agent should count as a change")
 	}
 	app, cmd := appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	app = runCmds(t, app, cmd)
+	if len(*started) != 0 || app.selectedTask().PendingAgent != "claude" {
+		t.Fatalf("started=%v task=%+v before the task was started", *started, app.selectedTask())
+	}
+	// Choosing None again drops the queued agent.
+	app = applyUpdate(t, app, keyPress("e", 'e'))
+	for app.form.field != formAgent {
+		app = applyUpdate(t, app, specialKey(tea.KeyTab))
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyLeft))
+	app, cmd = appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	app = runCmds(t, app, cmd)
+	if app.selectedTask().PendingAgent != "" {
+		t.Fatal("choosing None kept the agent queued")
+	}
+	// On a started task, the agent starts as soon as the form is saved.
+	if _, err := db.StartTimer(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	app = settle(t, app)
+	app = applyUpdate(t, app, keyPress("e", 'e'))
+	for app.form.field != formAgent {
+		app = applyUpdate(t, app, specialKey(tea.KeyTab))
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyRight))
+	app, cmd = appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	app = runCmds(t, app, cmd)
 	if len(*started) != 1 || !strings.Contains(app.toast, "Claude Code is working on it") {
 		t.Fatalf("started=%v toast=%q", *started, app.toast)

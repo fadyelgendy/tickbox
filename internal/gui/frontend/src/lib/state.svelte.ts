@@ -232,6 +232,10 @@ export function agentAction(task: Task | null = selectedTask()) {
   app.modal = { kind: 'agent', task }
 }
 
+export async function unassignAgent(task: Task | null = selectedTask()) {
+  if (task) await act(() => api.UnassignAgent(task.id))
+}
+
 export function showLog(task: Task | null = selectedTask()) {
   if (!task) return
   if (!task.agent_run) return toast('No agent has worked on this task yet')

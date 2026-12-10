@@ -120,6 +120,7 @@ func (f *formModel) load(task model.Task, projects []model.Project) {
 			f.agents = append(f.agents, kind)
 		}
 	}
+	f.agent = f.pendingIndex()
 	f.title.SetValue(task.Title)
 	f.project = projectIndexByName(projects, task.ProjectName)
 	if f.project < 0 {
@@ -180,7 +181,19 @@ func (f formModel) agentLocked() string {
 	return ""
 }
 
-// agentKind is the agent chosen to start when the form is saved, if any.
+// pendingIndex is the selector position of the agent queued on the task
+// being edited, or 0 (None).
+func (f formModel) pendingIndex() int {
+	for i, kind := range f.agents {
+		if kind.ID == f.original.PendingAgent {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// agentKind is the agent chosen for the task, if any. It starts once the
+// task is started.
 func (f formModel) agentKind() (agent.Kind, bool) {
 	if f.agentLocked() != "" || f.agent <= 0 || f.agent > len(f.agents) {
 		return agent.Kind{}, false
@@ -224,7 +237,7 @@ func focusToggle(input *textinput.Model, focused bool) {
 func (f formModel) dirty() bool {
 	return f.editing == 0 || f.title.Value() != f.original.Title || f.due.Value() != dueInput(f.original.DueAt) ||
 		f.tags.Value() != tagInput(f.original.Tags) || f.notes.Value() != model.FormatChecklist(f.original.Notes, f.original.Subtasks) || int(f.original.Priority) != f.priority ||
-		f.agent != 0
+		f.agent != f.pendingIndex()
 }
 
 func dueInput(t *time.Time) string {

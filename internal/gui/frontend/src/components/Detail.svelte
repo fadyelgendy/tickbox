@@ -7,6 +7,7 @@
     confirmDelete,
     moveTask,
     toggleTimer,
+    unassignAgent,
     agentAction,
     showLog,
     toggleSubtask,
@@ -24,6 +25,7 @@
     stopwatch,
     agentStatusText,
     agentActive,
+    agentQueued,
   } from '../lib/format'
   import Icon from './Icon.svelte'
 
@@ -98,7 +100,19 @@
         <div class="section-title">
           <span class="label">Agent</span>
         </div>
-        {#if task.agent_run}
+        {#if agentQueued(task)}
+          <div class="agent-row">
+            <span class="agent-status starting">
+              <Icon name="bot" size={14} />
+              {app.snap?.agents.find((a) => a.id === task.pending_agent)?.name ?? task.pending_agent} · queued
+            </span>
+          </div>
+          <p class="agent-text muted">Starts when you start the task, so you can still edit it first.</p>
+          <div class="agent-actions">
+            <button class="btn small" onclick={() => toggleTimer(task)} title="Start the task (s)"><Icon name="play" size={13} /> Start task</button>
+            <button class="btn small" onclick={() => unassignAgent(task)}>Unassign</button>
+          </div>
+        {:else if task.agent_run}
           {@const r = task.agent_run}
           <div class="agent-row">
             <span class="agent-status {r.status}">

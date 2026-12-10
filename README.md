@@ -17,8 +17,8 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 - Fuzzy search over titles, notes, and tags
 - Toggle, delete confirmation, priority cycling, project movement, and in-memory undo
 - Toast notifications, help overlay, and responsive panes
-- AI agents: assign Claude Code or Codex to a task and it works on it in the
-  project's folder, following your rules; plus an MCP server (`tickbox mcp`)
+- AI agents: assign Claude Code or Codex to a task and, once you start the
+  task, it works on it in the project's folder, following your rules; plus an MCP server (`tickbox mcp`)
 - Embedded SQLite migrations with WAL and foreign keys enabled
 - Follows your terminal's colour theme (background, text and ANSI colours)
 - `NO_COLOR` support and graceful fallback for limited-color terminals
@@ -211,12 +211,18 @@ Select a project in the sidebar and press `e` to set:
 ### Assigning an agent
 
 Select a task and press `A`, then choose **Claude Code** or **Codex** (agents
-that aren't installed are greyed out). The agent starts in the background, in
-the project's source folder, with the task's title, notes, checklist and the
-project's rules as its instructions. It keeps working if you quit tickbox.
+that aren't installed are greyed out). An agent only works on a started task:
+on a task that isn't in progress yet it is queued (`◇` in the list), so you can
+still edit the task first. Start the task with `s` (or **Start task** in the
+desktop app) to hand it over. `A` on a queued task can switch or unassign the
+agent.
 
-- The list marks the task `⟳` while the agent works, `◆` when it's ready for
-  review, and `✗` if it failed. A to-do task moves to in progress.
+Once started, the agent works in the background, in the project's source
+folder, with the task's title, notes, checklist and the project's rules as its
+instructions. It keeps working if you quit tickbox.
+
+- The list marks the task `◇` while the agent is queued, `⟳` while it works,
+  `◆` when it's ready for review, and `✗` if it failed.
 - The detail pane shows the agent's status and, once it finishes, its summary
   of what it changed. Review the work yourself, then mark the task done.
 - `L` shows the agent's log live. `A` on a working task stops the agent.
@@ -224,8 +230,10 @@ project's rules as its instructions. It keeps working if you quit tickbox.
 
 You can also pick an agent in the task form, when adding or editing a task:
 the **Agent** field lists the installed agents (`←`/`→` to choose, **None** by
-default), and saving starts the chosen agent on the task. While an agent is
-working on the task the field shows it instead; stop it with `A` first.
+default). Saving queues the chosen agent until the task is started, or starts
+it right away if the task is already in progress; choosing **None** drops a
+queued agent. While an agent is working on the task the field shows it
+instead; stop it with `A` first.
 
 Only one agent works in a project at a time, since agents share its folder.
 The project needs a source location first (press `e` on it in the sidebar).

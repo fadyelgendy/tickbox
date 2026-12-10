@@ -228,6 +228,8 @@ func (s *Service) EditInput(id int64) (TaskInput, error) {
 		Title:     task.Title,
 		Priority:  int(task.Priority),
 		Notes:     model.FormatChecklist(task.Notes, task.Subtasks),
+		// The agent queued for when the task is started, if any.
+		Agent: task.PendingAgent,
 	}
 	if task.DueAt != nil {
 		in.Due = dateparse.FormatShort(time.Now(), task.DueAt.Local())
@@ -288,6 +290,7 @@ func (s *Service) SaveTask(in TaskInput) (SaveResult, error) {
 		Subtasks:  subtasks,
 	}
 	tags := strings.Fields(in.Tags)
+	assign := in.Agent != ""
 	if in.ID != 0 {
 		before, err := s.db.Task(c, in.ID)
 		if err != nil {
@@ -295,6 +298,14 @@ func (s *Service) SaveTask(in TaskInput) (SaveResult, error) {
 		}
 		if in.Agent != "" && before.AgentRun != nil && before.AgentRun.Status.Active() {
 			return SaveResult{}, fmt.Errorf("%s is already working on this task", agent.Name(before.AgentRun.Agent))
+		}
+		switch {
+		case in.Agent == before.PendingAgent:
+			assign = false // still queued as it was
+		case in.Agent == "" && before.PendingAgent != "":
+			if err := s.db.SetPendingAgent(c, in.ID, ""); err != nil {
+				return SaveResult{}, err
+			}
 		}
 		task.Status, task.CompletedAt = before.Status, before.CompletedAt
 		if err := s.db.UpdateTask(c, &task, tags); err != nil {
@@ -304,11 +315,17 @@ func (s *Service) SaveTask(in TaskInput) (SaveResult, error) {
 		return SaveResult{}, err
 	}
 	res := SaveResult{TaskID: task.ID, Message: "✓ Saved " + quote(title)}
-	if in.Agent != "" {
-		if _, err := startAgentRun(c, s.db, s.dbPath, task.ID, kind.ID); err != nil {
+	if assign {
+		// The agent only works on a started task; otherwise it waits until
+		// the task is started, leaving time to edit it.
+		started, err := agent.Assign(c, s.db, s.dbPath, task.ID, kind.ID, startAgentRun)
+		switch {
+		case err != nil:
 			res.AgentError = "Saved, but " + kind.Name + " didn't start: " + err.Error()
-		} else {
+		case started:
 			res.Message += " · ▶ " + kind.Name + " is working on it"
+		default:
+			res.Message += " · ◇ " + kind.Name + " starts when you start the task"
 		}
 	}
 	return res, nil
@@ -459,7 +476,16 @@ func (s *Service) ToggleTimer(id int64) (string, error) {
 	if _, err := s.db.StartTimer(c, id); err != nil {
 		return "", err
 	}
-	return "▶ Timing " + quote(task.Title), nil
+	msg := "▶ Timing " + quote(task.Title)
+	// Starting the task hands it to the agent queued on it, if any.
+	name, err := agent.StartPending(c, s.db, s.dbPath, id, startAgentRun)
+	switch {
+	case err != nil:
+		return "", fmt.Errorf("Started, but %s didn't start: %w", name, err)
+	case name != "":
+		msg += " · ▶ " + name + " is working on it"
+	}
+	return msg, nil
 }
 
 func (s *Service) StopTimer() (string, error) {
@@ -599,7 +625,8 @@ func plural(n int, one, many string) string {
 }
 
 // StartAgent assigns an agent to a task. It works in the project's source
-// folder and leaves the task ready for review.
+// folder and leaves the task ready for review. An agent only works on a
+// started task: on any other it waits until the task is started.
 func (s *Service) StartAgent(taskID int64, kindID string) (string, error) {
 	c, cancel := ctx()
 	defer cancel()
@@ -614,10 +641,31 @@ func (s *Service) StartAgent(taskID int64, kindID string) (string, error) {
 	if task.Status == model.StatusDone {
 		return "", errors.New("Task is done; reopen it to assign an agent")
 	}
-	if _, err := startAgentRun(c, s.db, s.dbPath, taskID, kind.ID); err != nil {
+	started, err := agent.Assign(c, s.db, s.dbPath, taskID, kind.ID, startAgentRun)
+	if err != nil {
 		return "", err
 	}
+	if !started {
+		return "◇ " + kind.Name + " will start on " + quote(task.Title) + " when you start it", nil
+	}
 	return "▶ " + kind.Name + " is working on " + quote(task.Title), nil
+}
+
+// UnassignAgent drops the agent queued on a task before it starts.
+func (s *Service) UnassignAgent(taskID int64) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	task, err := s.db.Task(c, taskID)
+	if err != nil {
+		return "", err
+	}
+	if task.PendingAgent == "" {
+		return "No agent is queued on this task", nil
+	}
+	if err := s.db.SetPendingAgent(c, taskID, ""); err != nil {
+		return "", err
+	}
+	return "✓ Unassigned " + agent.Name(task.PendingAgent), nil
 }
 
 func (s *Service) StopAgent(taskID int64) (string, error) {

@@ -32,14 +32,20 @@ type agentDialog struct {
 type agentOption struct {
 	label    string
 	meta     string
-	kindID   string // empty for the stop option
+	kindID   string // empty for the stop and unassign options
 	disabled bool
+	unassign bool // drops the agent queued on the task
 }
 
+// agentStartedMsg reports an agent handed a task. queued is set when the
+// task isn't started yet, so the agent waits for it.
 type agentStartedMsg struct {
-	name  string
-	title string
+	name   string
+	title  string
+	queued bool
 }
+
+type agentUnassignedMsg struct{ name string }
 
 type agentStoppedMsg struct{ name string }
 
@@ -65,7 +71,13 @@ func (a App) openAgentDialog() (tea.Model, tea.Cmd) {
 			if !agentInstalled(kind) {
 				option.meta, option.disabled = "not installed", true
 			}
+			if kind.ID == task.PendingAgent {
+				option.meta = "queued"
+			}
 			d.options = append(d.options, option)
+		}
+		if task.PendingAgent != "" {
+			d.options = append(d.options, agentOption{label: "Unassign " + agent.Name(task.PendingAgent), unassign: true})
 		}
 		// Start on the first agent that can run.
 		for i, option := range d.options {
@@ -119,6 +131,9 @@ func (a App) updateAgentDialog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		task := d.task
 		a.agentDialog = agentDialog{}
+		if option.unassign {
+			return a, unassignAgentCmd(task)
+		}
 		if option.kindID == "" {
 			return a, stopAgentCmd(*task.AgentRun)
 		}
@@ -131,10 +146,22 @@ func startAgentCmd(dbPath string, task model.Task, kindID string) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if _, err := startAgentRun(ctx, currentStore, dbPath, task.ID, kindID); err != nil {
+		started, err := agent.Assign(ctx, currentStore, dbPath, task.ID, kindID, startAgentRun)
+		if err != nil {
 			return errorMsg{err}
 		}
-		return agentStartedMsg{name: agent.Name(kindID), title: task.Title}
+		return agentStartedMsg{name: agent.Name(kindID), title: task.Title, queued: !started}
+	}
+}
+
+func unassignAgentCmd(task model.Task) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := currentStore.SetPendingAgent(ctx, task.ID, ""); err != nil {
+			return errorMsg{err}
+		}
+		return agentUnassignedMsg{name: agent.Name(task.PendingAgent)}
 	}
 }
 
@@ -193,6 +220,9 @@ func (a App) agentDialogView() string {
 // agent works on it, or when its work needs a look.
 func agentBadge(task model.Task) string {
 	run := task.AgentRun
+	if task.PendingAgent != "" && task.Status != model.StatusDone && (run == nil || !run.Status.Active()) {
+		return lipgloss.NewStyle().Foreground(c(colorPalette.Info)).Render("◇")
+	}
 	if run == nil {
 		return ""
 	}
@@ -212,6 +242,15 @@ func agentBadge(task model.Task) string {
 // agentSection describes the task's latest agent run in the detail pane.
 func agentSection(task model.Task, width int) string {
 	run := task.AgentRun
+	if task.PendingAgent != "" && task.Status != model.StatusDone && (run == nil || !run.Status.Active()) {
+		return strings.Join([]string{
+			sectionHeading("AGENT", agent.Name(task.PendingAgent), width),
+			lipgloss.NewStyle().Foreground(c(colorPalette.Info)).Bold(true).Render("◇ Queued"),
+			mutedStyle.Render(wrapText("Starts when you start the task. Edit it first if you need to.", width)),
+			"",
+			keyStyle.Render("s") + mutedStyle.Render(" start task") + mutedStyle.Render(" · ") + keyStyle.Render("A") + mutedStyle.Render(" change"),
+		}, "\n")
+	}
 	if run == nil {
 		lines := []string{headingStyle.Render("AGENT")}
 		if task.Status != model.StatusDone {
@@ -259,5 +298,8 @@ func agentSection(task model.Task, width int) string {
 
 // agentToast is the message shown when an agent starts.
 func agentToast(msg agentStartedMsg) string {
+	if msg.queued {
+		return fmt.Sprintf("◇ %s will start on “%s” when you start it (s)", msg.name, titleLine(msg.title, 32))
+	}
 	return fmt.Sprintf("▶ %s is working on “%s”", msg.name, titleLine(msg.title, 40))
 }

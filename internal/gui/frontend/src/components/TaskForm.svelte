@@ -42,6 +42,9 @@
   const project = $derived(projects.find((p) => p.id === form.projectId))
   const noSource = $derived(!!form.agent && !project?.source_path)
   const fullAccess = $derived(project?.agent_access !== 'guarded')
+  // Agents only work on started tasks; on others the agent waits.
+  const startsNow = task?.status === 'in_progress'
+  const startsWhen = $derived(form.agent === input.agent && !!input.agent ? 'Queued: starts when you start the task' : startsNow ? 'Starts when you save' : 'Starts when you start the task')
   const dirty = $derived(JSON.stringify(form) !== original)
 
   let dueTimer: ReturnType<typeof setTimeout> | undefined
@@ -219,10 +222,10 @@
             {project?.name} has no source folder yet
           {:else if form.agent && fullAccess}
             <span title="Agents run with no permission prompts or sandbox. Change this in the project's agent settings."
-              >⚠ Starts when you save, with full access</span
+              >⚠ {startsWhen}, with full access</span
             >
           {:else if form.agent}
-            Starts working when you save
+            {startsWhen}
           {:else}
             {' '}
           {/if}
@@ -246,7 +249,7 @@
     {:else}
       <span class="keys muted"><kbd>ctrl</kbd>+<kbd>s</kbd> save · <kbd>esc</kbd> cancel</span>
       <button class="btn" onclick={close}>Cancel</button>
-      <button class="btn primary" disabled={saving || noSource} onclick={save}>{saving ? 'Saving…' : form.agent && !agentLocked ? 'Save and start agent' : 'Save'}</button>
+      <button class="btn primary" disabled={saving || noSource} onclick={save}>{saving ? 'Saving…' : form.agent && !agentLocked && startsNow && form.agent !== input.agent ? 'Save and start agent' : 'Save'}</button>
     {/if}
   {/snippet}
 </Modal>

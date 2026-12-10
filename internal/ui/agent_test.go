@@ -89,14 +89,36 @@ func TestAssignAgentFlow(t *testing.T) {
 	app = applyUpdate(t, app, specialKey(tea.KeyUp))
 	app, cmd := appUpdate(t, app, specialKey(tea.KeyEnter))
 	app = runCmds(t, app, cmd)
-	if len(*started) != 1 || (*started)[0] != "claude" || app.agentDialog.open {
-		t.Fatalf("started = %v, dialog open = %v", *started, app.agentDialog.open)
+	// The task isn't started, so the agent is queued rather than started.
+	if len(*started) != 0 || app.agentDialog.open || app.selectedTask().PendingAgent != "claude" {
+		t.Fatalf("started = %v, dialog open = %v, pending = %q", *started, app.agentDialog.open, app.selectedTask().PendingAgent)
 	}
-	if !strings.Contains(app.toast, "Claude Code is working on") {
+	if !strings.Contains(app.toast, "Claude Code will start") {
+		t.Fatalf("toast = %q", app.toast)
+	}
+	view = ansi.Strip(app.View().Content)
+	if !strings.Contains(view, "◇ Fix login") || !strings.Contains(view, "◇ Queued") {
+		t.Fatalf("queued badge or detail missing:\n%s", view)
+	}
+	// A queued agent can be unassigned from the dialog.
+	app = applyUpdate(t, app, keyPress("A", 'A'))
+	last := app.agentDialog.options[len(app.agentDialog.options)-1]
+	if !last.unassign || app.agentDialog.options[0].meta != "queued" {
+		t.Fatalf("options while queued = %+v", app.agentDialog.options)
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyEscape))
+
+	// Starting the task hands it to the agent.
+	app, cmd = appUpdate(t, app, keyPress("s", 's'))
+	app = runCmds(t, app, cmd)
+	if len(*started) != 1 || (*started)[0] != "claude" {
+		t.Fatalf("started = %v", *started)
+	}
+	if !strings.Contains(app.toast, "Claude Code is working on it") {
 		t.Fatalf("toast = %q", app.toast)
 	}
 	selected := app.selectedTask()
-	if selected.AgentRun == nil || selected.AgentRun.Status != model.AgentRunning || selected.Status != model.StatusInProgress {
+	if selected.AgentRun == nil || selected.AgentRun.Status != model.AgentRunning || selected.Status != model.StatusInProgress || selected.PendingAgent != "" {
 		t.Fatalf("task after start = %+v", selected)
 	}
 	view = ansi.Strip(app.View().Content)

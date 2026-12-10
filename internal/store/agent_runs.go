@@ -181,3 +181,38 @@ WHERE id=? AND status IN ('starting', 'running')`,
 	}
 	return nil
 }
+
+// SetPendingAgent queues agent to start on a task once it is started, or
+// clears the queue when agent is empty.
+func (s *Store) SetPendingAgent(ctx context.Context, taskID int64, agent string) error {
+	res, err := s.DB.ExecContext(ctx, `UPDATE tasks SET pending_agent=? WHERE id=?`, agent, taskID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("task %d: %w", taskID, ErrNotFound)
+	}
+	return nil
+}
+
+// TakePendingAgent clears and returns the agent queued on a task, but only
+// once the task is in progress. It returns "" when there is nothing to start.
+func (s *Store) TakePendingAgent(ctx context.Context, taskID int64) (string, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var agent string
+	err = tx.QueryRowContext(ctx, `SELECT pending_agent FROM tasks WHERE id=? AND status='in_progress'`, taskID).Scan(&agent)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && agent == "") {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET pending_agent='' WHERE id=?`, taskID); err != nil {
+		return "", err
+	}
+	return agent, tx.Commit()
+}

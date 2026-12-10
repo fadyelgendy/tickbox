@@ -13,7 +13,7 @@
     setPriority,
     reload,
   } from '../lib/state.svelte'
-  import { dueLabel, isOverdue, isDueToday, priorities, agentStatusText, agentActive, runningEntry, views, sorts } from '../lib/format'
+  import { dueLabel, isOverdue, isDueToday, priorities, agentStatusText, agentActive, agentQueued, runningEntry, views, sorts } from '../lib/format'
   import type { Task } from '../lib/api'
   import Icon from './Icon.svelte'
   import Menu, { type MenuItem } from './Menu.svelte'
@@ -131,11 +131,16 @@
       <span class="prio mono p{t.priority}" title="{priorities[t.priority].label} priority">{priorities[t.priority].marker}</span>
       <div class="main">
         <div class="title">{t.title}</div>
-        {#if t.tags?.length || t.subtasks?.length || t.agent_run || runningEntry(t) || t.status === 'in_progress' || app.query.tag}
+        {#if t.tags?.length || t.subtasks?.length || t.agent_run || agentQueued(t) || runningEntry(t) || t.status === 'in_progress' || app.query.tag}
           <div class="meta">
             {#if runningEntry(t)}<span class="chip timing"><span class="dot"></span>timing</span>{/if}
             {#if t.status === 'in_progress' && !runningEntry(t)}<span class="chip progress">in progress</span>{/if}
-            {#if t.agent_run}
+            {#if agentQueued(t)}
+              <span class="chip agent queued" title="Agent starts when you start the task">
+                <Icon name="bot" size={12} />
+                queued
+              </span>
+            {:else if t.agent_run}
               <span class="chip agent {t.agent_run.status}" title="Agent: {agentStatusText(t.agent_run.status)}">
                 <Icon name="bot" size={12} />
                 {agentStatusText(t.agent_run.status)}
@@ -324,6 +329,10 @@
     50% {
       opacity: 0.3;
     }
+  }
+  .chip.agent.queued {
+    color: var(--info);
+    border-color: color-mix(in srgb, var(--info) 40%, transparent);
   }
   .chip.agent.running,
   .chip.agent.starting {
