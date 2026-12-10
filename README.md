@@ -117,11 +117,12 @@ choose either explicitly with `--theme light`, `--theme dark`, or
 | `A` | Assign an AI agent to the task, or stop the one working on it |
 | `L` | Show the agent's log |
 | `u` | Undo last toggle, delete, priority, or move |
-| `enter` | Save form (`ctrl+s` also works) |
+| `ctrl+s` | Save form |
 | `esc` | Cancel form / confirmation |
 | `tab` / `shift+tab` | Next / previous form field |
 | `←` / `→` | Cycle project or priority |
 | `enter` on Due | Open the calendar (type dates like `fri 3pm` directly, too) |
+| `↑` / `↓`, `enter` on Tags | Pick one of your existing tags shown after the cursor and add it (`→` at the end adds it too); new tags can still be typed |
 
 In the calendar: arrow keys (or `h`/`j`/`k`/`l`) move by day and week, `[` / `]`
 change month, `tab` moves to the hour and minute (`↑`/`↓` adjust, minutes in

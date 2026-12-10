@@ -47,6 +47,58 @@
   const startsWhen = $derived(form.agent === input.agent && !!input.agent ? 'Queued: starts when you start the task' : startsNow ? 'Starts when you save' : 'Starts when you start the task')
   const dirty = $derived(JSON.stringify(form) !== original)
 
+  // Existing tags offered under the tags field: the ones not typed yet that
+  // start with the word being typed. ↑/↓ pick, enter or a click adds.
+  let tagsFocused = $state(false)
+  let tagsDismissed = $state(false)
+  let tagActive = $state(-1)
+  const tagPartial = $derived.by(() => {
+    const words = form.tags.split(/\s+/).filter(Boolean)
+    return words.length && !/\s$/.test(form.tags) ? words[words.length - 1] : ''
+  })
+  const tagSuggestions = $derived.by(() => {
+    const words = form.tags.split(/\s+/).filter(Boolean)
+    if (tagPartial) words.pop()
+    const used = new Set(words.map((w) => w.replace(/^#/, '').toLowerCase()))
+    const prefix = tagPartial.replace(/^#/, '').toLowerCase()
+    return (app.snap?.tags ?? []).filter((t) => {
+      const name = t.name.toLowerCase()
+      return !used.has(name) && name !== prefix && name.startsWith(prefix)
+    })
+  })
+  const tagsOpen = $derived(tagsFocused && !tagsDismissed && tagSuggestions.length > 0)
+  $effect(() => {
+    // Typing part of a tag highlights the first match; otherwise enter saves.
+    void form.tags
+    tagActive = tagPartial ? 0 : -1
+    tagsDismissed = false
+  })
+
+  function addTag(name: string) {
+    const base = tagPartial ? form.tags.slice(0, form.tags.length - tagPartial.length) : form.tags
+    form.tags = (base && !/\s$/.test(base) ? base + ' ' : base) + '#' + name + ' '
+    document.getElementById('task-tags')?.focus()
+  }
+
+  function onTagsKey(e: KeyboardEvent) {
+    if (!tagsOpen) return
+    const n = tagSuggestions.length
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      tagActive = (tagActive + 1) % n
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      tagActive = tagActive <= 0 ? n - 1 : tagActive - 1
+    } else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && tagActive >= 0) {
+      e.preventDefault()
+      e.stopPropagation()
+      addTag(tagSuggestions[Math.min(tagActive, n - 1)].name)
+    } else if (e.key === 'Escape') {
+      e.stopPropagation()
+      tagsDismissed = true
+    }
+  }
+
   let dueTimer: ReturnType<typeof setTimeout> | undefined
   $effect(() => {
     const text = form.due
@@ -195,7 +247,41 @@
     <div class="row">
       <div class="field">
         <label class="label" for="task-tags">Tags</label>
-        <input id="task-tags" class="input" bind:value={form.tags} placeholder="#work #home" autocomplete="off" />
+        <div class="tags-input">
+          <input
+            id="task-tags"
+            class="input"
+            bind:value={form.tags}
+            placeholder="#work #home"
+            autocomplete="off"
+            role="combobox"
+            aria-expanded={tagsOpen}
+            aria-controls="task-tags-list"
+            onfocus={() => (tagsFocused = true)}
+            onblur={() => (tagsFocused = false)}
+            onkeydown={onTagsKey}
+          />
+          {#if tagsOpen}
+            <ul class="tag-pop" id="task-tags-list" role="listbox">
+              {#each tagSuggestions as t, i (t.id)}
+                <li role="option" aria-selected={i === tagActive}>
+                  <button
+                    class:active={i === tagActive}
+                    tabindex="-1"
+                    onmousedown={(e) => {
+                      e.preventDefault()
+                      addTag(t.name)
+                    }}
+                    onmouseenter={() => (tagActive = i)}
+                  >
+                    <span class="tag" style:--tag={t.color}>#{t.name}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+        <div class="hint">{tagsOpen ? '↑↓ pick · enter adds · or type a new tag' : ' '}</div>
       </div>
       <div class="field">
         <label class="label" for="task-agent">Agent</label>
@@ -284,6 +370,39 @@
     position: absolute;
     right: 4px;
     top: 4px;
+  }
+  .tags-input {
+    position: relative;
+  }
+  .tag-pop {
+    position: absolute;
+    z-index: 50;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    max-height: 180px;
+    overflow-y: auto;
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--raised);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  }
+  .tag-pop button {
+    display: flex;
+    width: 100%;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .tag-pop button.active {
+    background: var(--surface);
   }
   .cal-pop {
     position: fixed;

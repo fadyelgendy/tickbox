@@ -75,6 +75,9 @@ func (a App) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case formDue:
 		a.form.due, cmd = a.form.due.Update(msg)
 	case formTags:
+		if a.updateTagSuggestions(keyMsg) {
+			return a, nil
+		}
 		a.form.tags, cmd = a.form.tags.Update(msg)
 	case formNotes:
 		a.form.notes, cmd = a.form.notes.Update(msg)
@@ -347,6 +350,21 @@ func (a App) formView() string {
 	tagsBody := f.tags.View()
 	if f.field != formTags && strings.TrimSpace(f.tags.Value()) != "" {
 		tagsBody = a.colorTags(f.tags.Value(), bodyWidth(tagsWidth))
+	}
+	// While typing, offer existing tags after the cursor: ↑/↓ pick, enter adds.
+	if f.field == formTags {
+		if suggestions := a.tagSuggestions(); len(suggestions) > 0 {
+			tagsInner := bodyWidth(tagsWidth)
+			tags := f.tags
+			typed := lipgloss.Width(tags.Value()) + 1
+			if typed < tagsInner-6 {
+				tags.Placeholder = ""
+				tags.SetWidth(max(typed, 1))
+				body := ansi.Truncate(tags.View(), typed, "")
+				room := tagsInner - lipgloss.Width(body) - 1
+				tagsBody = padRight(body+" "+a.tagSuggestionView(suggestions, room), tagsInner)
+			}
+		}
 	}
 
 	// Buttons.

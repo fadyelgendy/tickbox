@@ -38,6 +38,8 @@ type formModel struct {
 	dueError string
 	priority int
 	tags     textinput.Model
+	// tagPick is the highlighted existing-tag suggestion.
+	tagPick  int
 	notes    textarea.Model
 	field    formField
 	editing  int64
@@ -157,6 +159,7 @@ func (f *formModel) reset() {
 	f.title.Reset()
 	f.due.Reset()
 	f.tags.Reset()
+	f.tagPick = 0
 	f.notes.Reset()
 	f.dueError = ""
 	f.project = 0
