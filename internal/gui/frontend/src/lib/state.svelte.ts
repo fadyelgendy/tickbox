@@ -204,7 +204,7 @@ export async function toggleTimer(task: Task | null = selectedTask()) {
 }
 
 export async function toggleSubtask(task: Task, subtaskId: number, done: boolean) {
-  await act(() => api.SetSubtaskDone(task.id, subtaskId, done))
+  await act(() => api.SetSubtaskDone(task.id, subtaskId, done), { undo: true })
 }
 
 // ---- agents --------------------------------------------------------------

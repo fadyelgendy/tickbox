@@ -111,7 +111,11 @@ export function SetPriority(id: number, priority: number): $CancellablePromise<s
     return $Call.ByID(2543770714, id, priority);
 }
 
-export function SetSubtaskDone(taskID: number, subtaskID: number, done: boolean): $CancellablePromise<void> {
+/**
+ * SetSubtaskDone ticks or unticks a subtask. Ticking the last open one marks
+ * the task done, and the returned message says so.
+ */
+export function SetSubtaskDone(taskID: number, subtaskID: number, done: boolean): $CancellablePromise<string> {
     return $Call.ByID(2871627517, taskID, subtaskID, done);
 }
 

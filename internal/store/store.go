@@ -570,6 +570,17 @@ func (s *Store) UpdateTask(ctx context.Context, t *model.Task, tagNames []string
 	if tags == nil {
 		tags = []model.Tag{}
 	}
+	// Ticking the last open subtask in an edit finishes the task, but a task
+	// reopened with everything already ticked stays open.
+	if t.Status != model.StatusDone && allDone(t.Subtasks) {
+		wasDone, err := s.allSubtasksDone(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		if !wasDone {
+			t.Status = model.StatusDone
+		}
+	}
 	ts := now()
 	if t.Status == model.StatusDone && t.CompletedAt == nil {
 		t.CompletedAt = &ts

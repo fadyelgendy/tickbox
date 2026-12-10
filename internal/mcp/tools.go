@@ -119,7 +119,7 @@ func (s *Server) toolList() []tool {
 		},
 		{
 			Name:        "set_subtask_done",
-			Description: "Tick or untick a subtask.",
+			Description: "Tick or untick a subtask. Ticking the last open subtask marks the task done.",
 			Schema: object([]string{"task_id", "subtask_id", "done"}, map[string]any{
 				"task_id":    integer("Task ID."),
 				"subtask_id": integer("Subtask ID, from get_task."),
@@ -474,8 +474,9 @@ func (s *Server) setSubtaskDone(ctx context.Context, args json.RawMessage) (any,
 	if err := decode(args, &in); err != nil {
 		return nil, err
 	}
-	if err := s.store.SetSubtaskDone(ctx, in.TaskID, in.SubtaskID, in.Done); err != nil {
+	completed, err := s.store.SetSubtaskDone(ctx, in.TaskID, in.SubtaskID, in.Done)
+	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"task_id": in.TaskID, "subtask_id": in.SubtaskID, "done": in.Done}, nil
+	return map[string]any{"task_id": in.TaskID, "subtask_id": in.SubtaskID, "done": in.Done, "task_done": completed}, nil
 }

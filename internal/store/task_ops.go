@@ -73,21 +73,61 @@ func (s *Store) AddSubtask(ctx context.Context, taskID int64, title string) (mod
 	return model.Subtask{ID: id, TaskID: taskID, Title: title, Position: position}, nil
 }
 
-// SetSubtaskDone ticks or unticks one subtask of a task.
-func (s *Store) SetSubtaskDone(ctx context.Context, taskID, subtaskID int64, done bool) error {
+// SetSubtaskDone ticks or unticks one subtask of a task. Ticking the last
+// open subtask marks the task itself done; completed reports whether it did.
+func (s *Store) SetSubtaskDone(ctx context.Context, taskID, subtaskID int64, done bool) (completed bool, err error) {
 	value := 0
 	if done {
 		value = 1
 	}
 	res, err := s.DB.ExecContext(ctx, `UPDATE subtasks SET done=? WHERE id=? AND task_id=?`, value, subtaskID, taskID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("subtask %d of task %d: %w", subtaskID, taskID, ErrNotFound)
+		return false, fmt.Errorf("subtask %d of task %d: %w", subtaskID, taskID, ErrNotFound)
 	}
-	_, err = s.DB.ExecContext(ctx, `UPDATE tasks SET updated_at=? WHERE id=?`, timeString(now()), taskID)
-	return err
+	if _, err = s.DB.ExecContext(ctx, `UPDATE tasks SET updated_at=? WHERE id=?`, timeString(now()), taskID); err != nil {
+		return false, err
+	}
+	if !done {
+		return false, nil
+	}
+	return s.completeIfSubtasksDone(ctx, taskID)
+}
+
+// completeIfSubtasksDone marks a task done when it has subtasks and every one
+// of them is ticked. It reports whether the task changed.
+func (s *Store) completeIfSubtasksDone(ctx context.Context, taskID int64) (bool, error) {
+	ts := timeString(now())
+	res, err := s.DB.ExecContext(ctx, `
+UPDATE tasks SET status='done', updated_at=?, completed_at=?, pending_agent=''
+WHERE id=? AND status<>'done'
+  AND EXISTS(SELECT 1 FROM subtasks WHERE task_id=tasks.id)
+  AND NOT EXISTS(SELECT 1 FROM subtasks WHERE task_id=tasks.id AND done=0)`, ts, ts, taskID)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	return true, s.stopTaskTimer(ctx, taskID)
+}
+
+// allSubtasksDone reports whether a task has subtasks and all are ticked.
+func (s *Store) allSubtasksDone(ctx context.Context, taskID int64) (bool, error) {
+	var total, open int
+	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(done=0), 0) FROM subtasks WHERE task_id=?`, taskID).Scan(&total, &open)
+	return total > 0 && open == 0, err
+}
+
+func allDone(subs []model.Subtask) bool {
+	for _, sub := range subs {
+		if !sub.Done {
+			return false
+		}
+	}
+	return len(subs) > 0
 }
 
 // TaskOrNotFound is Task with a missing task reported as ErrNotFound.

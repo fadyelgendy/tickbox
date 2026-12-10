@@ -448,10 +448,21 @@ func (s *Service) MoveTask(id, projectID int64) (string, error) {
 	return "✓ Moved to " + project.Name, nil
 }
 
-func (s *Service) SetSubtaskDone(taskID, subtaskID int64, done bool) error {
+// SetSubtaskDone ticks or unticks a subtask. Ticking the last open one marks
+// the task done, and the returned message says so.
+func (s *Service) SetSubtaskDone(taskID, subtaskID int64, done bool) (string, error) {
 	c, cancel := ctx()
 	defer cancel()
-	return s.db.SetSubtaskDone(c, taskID, subtaskID, done)
+	task, err := s.db.Task(c, taskID)
+	if err != nil {
+		return "", err
+	}
+	completed, err := s.db.SetSubtaskDone(c, taskID, subtaskID, done)
+	if err != nil || !completed {
+		return "", err
+	}
+	s.pushUndo("toggle", task)
+	return "✓ All subtasks done, marked " + quote(task.Title) + " done", nil
 }
 
 // ToggleTimer starts timing a task, or stops its timer if it is running.

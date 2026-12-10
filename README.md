@@ -10,7 +10,7 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 
 ## Features
 
-- Projects, tasks, colored tags, priorities, notes, and subtasks
+- Projects, tasks, colored tags, priorities, notes, and subtasks (ticking the last open subtask marks the task done)
 - All / Today / Upcoming / Done views with live counts
 - Sidebar project filtering and tag filtering
 - Natural-language due dates (`today 9am`, `fri 15:00`, `in 3d`, `dec 20`)
@@ -288,7 +288,7 @@ the Work project?". The server provides these tools:
 | `create_task` | Add a task (natural-language due dates, `- [ ]` lines become subtasks) |
 | `set_task_status` | Set `todo`, `in_progress` or `done` |
 | `append_task_note` | Add text to the end of a task's notes, e.g. a summary of the work |
-| `add_subtask` / `set_subtask_done` | Add or tick checklist items |
+| `add_subtask` / `set_subtask_done` | Add or tick checklist items (the last tick marks the task done) |
 
 The server tells agents to read the task first, work inside the source
 folder, follow the agent rules, mark the task in progress, tick subtasks as
