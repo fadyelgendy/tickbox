@@ -6,71 +6,141 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/model"
 )
 
-// runningPaneDefaultRows is how many running tasks the pane shows until it
-// is resized with + and -; the heading counts any tasks left out.
-const runningPaneDefaultRows = 5
+// isHome reports whether Home is showing: Home is picked in the sidebar
+// and no tag filter (which spans every project) is set.
+func (a App) isHome() bool { return a.project < 0 && a.tagFilter == "" }
 
-// runningPaneMinListRows is how many lines the running pane always leaves
-// for the task list below it, however large it is made.
-const runningPaneMinListRows = 8
-
-// runningPaneChrome is the pane's lines besides its task rows: two border
-// lines, the heading and the column header.
-const runningPaneChrome = 4
-
-// runningPaneHeight is how tall the running pane above the task list is,
-// or 0 when nothing runs or the terminal is too short to spare the room.
-func (a App) runningPaneHeight(paneHeight int) int {
-	shown := a.runningPaneTasks(paneHeight)
-	if shown == 0 {
-		return 0
-	}
-	return runningPaneChrome + shown
-}
-
-// runningPaneTasks is how many running tasks fit in the pane: each takes one
-// line, up to the size picked with + and -, leaving room for the task list.
-func (a App) runningPaneTasks(paneHeight int) int {
-	if len(a.active) == 0 {
-		return 0
-	}
-	fit := paneHeight - runningPaneMinListRows - runningPaneChrome
-	return clamp(min(len(a.active), a.runningRowsLimit()), 0, max(fit, 0))
-}
-
-// runningRowsLimit is the most task rows the running pane shows.
-func (a App) runningRowsLimit() int {
-	if a.runningRows <= 0 {
-		return runningPaneDefaultRows
-	}
-	return a.runningRows
-}
-
-// resizeRunningPane grows or shrinks the running pane by delta rows, within
-// what the running tasks and the window allow.
-func (a App) resizeRunningPane(delta int) App {
-	most := max(len(a.active), 1)
-	if _, _, _, h := a.paneGeometry(); h > 0 {
-		most = min(most, max(h-runningPaneMinListRows-runningPaneChrome, 1))
-	}
-	a.runningRows = clamp(min(a.runningRowsLimit(), most)+delta, 1, most)
-	return a
-}
-
-// middleView stacks the running pane over the task list.
+// middleView shows Home, or the task list of the project or tag picked.
 func (a App) middleView(width, height int) string {
-	runningHeight := a.runningPaneHeight(height)
-	if runningHeight == 0 {
-		return a.listView(width, height)
+	if a.isHome() {
+		return a.homeView(width, height)
 	}
-	return lipgloss.JoinVertical(lipgloss.Left,
-		a.runningView(width, runningHeight),
-		a.listView(width, height-runningHeight))
+	return a.listView(width, height)
+}
+
+// statCard is one number on Home's stats cards.
+type statCard struct {
+	label string
+	value int
+	color string
+}
+
+func (a App) statCards() []statCard {
+	overdue := colorPalette.Danger
+	if a.stats.Overdue == 0 {
+		overdue = colorPalette.Muted
+	}
+	return []statCard{
+		{"OPEN", a.stats.Open, colorPalette.Bright},
+		{"DUE TODAY", a.stats.DueToday, colorPalette.Medium},
+		{"OVERDUE", a.stats.Overdue, overdue},
+		{"UPCOMING", max(a.stats.Upcoming, 0), colorPalette.Info},
+		{"RUNNING", len(a.active), colorPalette.Accent},
+		{"DONE TODAY", a.stats.DoneToday, colorPalette.Low},
+	}
+}
+
+// statCardMinWidth is the narrowest a stats card gets, borders included.
+const statCardMinWidth = 14
+
+// statCardsView lays the stats cards out in as few rows as fit the width:
+// all six side by side, or three or two to a row.
+func (a App) statCardsView(width int) []string {
+	cards := a.statCards()
+	perRow := 2
+	for _, n := range []int{6, 3} {
+		if n*statCardMinWidth+(n-1) <= width {
+			perRow = n
+			break
+		}
+	}
+	// Cards share the width, the leftover columns going to the first ones.
+	room := width - (perRow - 1)
+	var out []string
+	for start := 0; start < len(cards); start += perRow {
+		row := make([]string, 0, perRow*2)
+		for i, card := range cards[start:min(start+perRow, len(cards))] {
+			if i > 0 {
+				row = append(row, " ")
+			}
+			cardWidth := max(room/perRow, 8)
+			if i < room%perRow {
+				cardWidth++
+			}
+			inner := cardWidth - 4
+			number := lipgloss.NewStyle().Foreground(c(card.color)).Bold(true).Render(truncate(fmt.Sprint(card.value), inner))
+			label := mutedStyle.Render(truncate(card.label, inner))
+			row = append(row, paneStyle.Width(cardWidth).Render(number+"\n"+label))
+		}
+		out = append(out, strings.Split(lipgloss.JoinHorizontal(lipgloss.Top, row...), "\n")...)
+	}
+	return out
+}
+
+// homeView is the screen the app opens on: today's numbers as stats cards
+// over the table of tasks being worked on in any project. The running
+// tasks are the list here, so they can be selected and acted on.
+func (a App) homeView(width, height int) string {
+	now := time.Now()
+	innerWidth, innerHeight := width-4, height-2
+
+	date := mutedStyle.Render(now.Format("Mon 2 Jan"))
+	title := headingStyle.Render("HOME")
+	lines := []string{padRight(title, max(innerWidth-lipgloss.Width(date), 0)) + date, ""}
+	lines = append(lines, a.statCardsView(innerWidth)...)
+	lines = append(lines, "")
+
+	heading := headingStyle.Render(fmt.Sprintf("RUNNING · %d", len(a.active)))
+	if len(a.active) == 0 {
+		lines = append(lines, heading, "",
+			mutedStyle.Render("Nothing is running."),
+			mutedStyle.Render("Start a task with ")+keyStyle.Render("s")+mutedStyle.Render(" or hand it to an agent with ")+keyStyle.Render("A")+mutedStyle.Render("."))
+		return pane(width, height, a.focus == paneList).Render(strings.Join(fitLines(lines, innerWidth, innerHeight), "\n"))
+	}
+
+	// The table gets what the cards leave; it scrolls to keep the
+	// selected task in view.
+	visible := max(innerHeight-len(lines)-2, 1)
+	offset := clamp(a.selected-visible+1, 0, max(len(a.active)-visible, 0))
+	end := min(offset+visible, len(a.active))
+	if hidden := len(a.active) - (end - offset); hidden > 0 {
+		more := mutedStyle.Render(fmt.Sprintf("%d–%d of %d", offset+1, end, len(a.active)))
+		heading = padRight(heading, max(innerWidth-lipgloss.Width(more), 0)) + more
+	}
+	rows := make([]runningRow, 0, end-offset)
+	for _, task := range a.active[offset:end] {
+		rows = append(rows, a.runningRow(task, now))
+	}
+	cols := runningTableColumns(rows, innerWidth)
+	lines = append(lines, heading, runningHeaderLine(cols, innerWidth))
+	for i, row := range rows {
+		line := runningRowLine(row, cols, innerWidth)
+		if offset+i == a.selected {
+			line = paint(line, colorPalette.Selected)
+		}
+		lines = append(lines, line)
+	}
+	return pane(width, height, a.focus == paneList).Render(strings.Join(fitLines(lines, innerWidth, innerHeight), "\n"))
+}
+
+// fitLines cuts or pads lines to exactly height lines of at most width.
+func fitLines(lines []string, width, height int) []string {
+	if len(lines) > height {
+		lines = lines[:max(height, 0)]
+	}
+	for i, line := range lines {
+		lines[i] = lipgloss.NewStyle().MaxWidth(width).Render(line)
+	}
+	for len(lines) < height {
+		lines = append(lines, "")
+	}
+	return lines
 }
 
 // runningRow is one running task's cells, before they are laid out.
@@ -82,33 +152,6 @@ type runningRow struct {
 // leaves a column out.
 type runningColumns struct {
 	agent, subtasks, project, clock int
-}
-
-// runningView lists the tasks being worked on in any project as a table, so
-// it's clear at a glance what is running: the task and a short description,
-// the agent on it, subtask progress, its project and the time tracked.
-func (a App) runningView(width, height int) string {
-	now := time.Now()
-	innerWidth := width - 4
-	shown := clamp(height-runningPaneChrome, 0, len(a.active))
-
-	heading := headingStyle.Render(truncate(fmt.Sprintf("RUNNING · %d", len(a.active)), innerWidth))
-	if hidden := len(a.active) - shown; hidden > 0 {
-		more := mutedStyle.Render(fmt.Sprintf("+%d more", hidden))
-		heading = padRight(heading, max(innerWidth-lipgloss.Width(more), 0)) + more
-	}
-
-	rows := make([]runningRow, shown)
-	for i, task := range a.active[:shown] {
-		rows[i] = a.runningRow(task, now)
-	}
-	cols := runningTableColumns(rows, innerWidth)
-
-	lines := []string{heading, runningHeaderLine(cols, innerWidth)}
-	for _, row := range rows {
-		lines = append(lines, runningRowLine(row, cols, innerWidth))
-	}
-	return pane(width, height, false).Render(strings.Join(lines, "\n"))
 }
 
 // runningRow collects the cells of one running task.
@@ -179,17 +222,18 @@ func runningTaskWidth(cols runningColumns, width int) int {
 	return max(width-used, 4)
 }
 
-// runningCells lays out a row's cells after the task column.
+// runningCells lays out a row's cells after the task column. The cells
+// may be styled already, so they are cut to width keeping their styles.
 func runningCells(cols runningColumns, agent, subtasks, project, clock string) string {
 	var out string
 	if cols.agent > 0 {
-		out += "  " + padRight(truncate(agent, cols.agent), cols.agent)
+		out += "  " + padRight(ansi.Truncate(agent, cols.agent, "…"), cols.agent)
 	}
 	if cols.subtasks > 0 {
 		out += "  " + padRight(subtasks, cols.subtasks)
 	}
 	if cols.project > 0 {
-		out += "  " + padRight(truncate(project, cols.project), cols.project)
+		out += "  " + padRight(ansi.Truncate(project, cols.project, "…"), cols.project)
 	}
 	return out + "  " + padLeft(clock, cols.clock)
 }

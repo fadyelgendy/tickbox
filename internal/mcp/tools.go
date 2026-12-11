@@ -82,10 +82,10 @@ func (s *Server) toolList() []tool {
 		},
 		{
 			Name:        "create_task",
-			Description: "Create a task in an existing project (Inbox if none is given).",
+			Description: "Create a task in an existing project (the first project if none is given).",
 			Schema: object([]string{"title"}, map[string]any{
 				"title":    str("Task title."),
-				"project":  str(projectArg + " Defaults to Inbox."),
+				"project":  str(projectArg + " Defaults to the first project."),
 				"notes":    str("Details. Lines like \"- [ ] step\" become subtasks."),
 				"priority": enum("Priority (default none).", "none", "low", "medium", "high"),
 				"due":      str(`Due date in natural language, e.g. "today 5pm", "fri", "in 3d", "dec 20".`),
@@ -389,7 +389,11 @@ func (s *Server) createTask(ctx context.Context, args json.RawMessage) (any, err
 	}
 	project := in.Project
 	if strings.TrimSpace(project) == "" {
-		project = "Inbox"
+		id, err := s.store.DefaultProject(ctx)
+		if err != nil {
+			return nil, err
+		}
+		project = strconv.FormatInt(id, 10)
 	}
 	p, err := s.resolveProject(ctx, project)
 	if err != nil {

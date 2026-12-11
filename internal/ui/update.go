@@ -64,7 +64,7 @@ func (a App) updateUpdateDialog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if !u.installed {
 			return a, a.showToast("Update later with U")
 		}
-		return a, a.showToast("Restart tickbox to use v" + u.release.Version)
+		return a, a.showToast("Restart " + AppName + " to use v" + u.release.Version)
 	case "s":
 		if u.installed {
 			return a, nil
@@ -98,7 +98,7 @@ func (a App) updateDialogView() string {
 	u := a.upd
 	inner := clamp(a.width-16, 30, 60)
 	heading := brightStyle.Render("Update available")
-	version := "tickbox v" + u.release.Version + " is out. You have v" + strings.TrimPrefix(Version, "v") + "."
+	version := AppName + " v" + u.release.Version + " is out. You have v" + strings.TrimPrefix(Version, "v") + "."
 	lines := []string{heading, mutedStyle.Render(truncate(version, inner)), ""}
 	switch {
 	case u.installed:

@@ -8,8 +8,8 @@
     confirmDeleteProject,
     renameTag,
     confirmDeleteTag,
-    isInbox,
-    toast,
+    isHome,
+    goHome,
   } from '../lib/state.svelte'
   import type { Project, Tag } from '../lib/api'
   import Icon from './Icon.svelte'
@@ -20,8 +20,8 @@
   function projectMenu(p: Project): MenuItem[] {
     return [
       { label: 'Agent settings…', icon: 'bot', run: () => (app.modal = { kind: 'settings', project: p }) },
-      { label: 'Rename…', icon: 'rename', disabled: isInbox(p), run: () => renameProject(p) },
-      { label: 'Delete project', icon: 'trash', danger: true, disabled: isInbox(p), run: () => confirmDeleteProject(p) },
+      { label: 'Rename…', icon: 'rename', run: () => renameProject(p) },
+      { label: 'Delete project', icon: 'trash', danger: true, run: () => confirmDeleteProject(p) },
     ]
   }
 
@@ -47,7 +47,29 @@
 </script>
 
 <aside class="sidebar">
-  <div class="section-head">
+  <ul class="home">
+    <li>
+      <div
+        class="row"
+        class:on={isHome()}
+        role="button"
+        tabindex="0"
+        onclick={goHome}
+        onkeydown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            goHome()
+            e.preventDefault()
+          }
+        }}
+      >
+        <span class="ico"><Icon name="home" size={15} /></span>
+        <span class="name">Home</span>
+        {#if app.snap?.active.length}<span class="n running" title="{app.snap.active.length} running">{app.snap.active.length}</span>{/if}
+      </div>
+    </li>
+  </ul>
+
+  <div class="section-head projects-head">
     <span class="label">Projects</span>
     <button class="icon-btn" title="New project (n)" onclick={newProject}><Icon name="plus" size={15} /></button>
   </div>
@@ -64,14 +86,13 @@
           onkeydown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') selectProject(p.id)
             else if (e.key === 'e') app.modal = { kind: 'settings', project: p }
-            else if ((e.key === 'r' || e.key === 'd') && isInbox(p)) toast("Inbox can't be renamed or deleted")
             else if (e.key === 'r') renameProject(p)
             else if (e.key === 'd') confirmDeleteProject(p)
             else return
             e.preventDefault()
           }}
         >
-          <span class="ico"><Icon name={isInbox(p) ? 'inbox' : 'folder'} size={15} /></span>
+          <span class="ico"><Icon name="folder" size={15} /></span>
           <span class="name">{p.name}</span>
           {#if p.source_path}<span class="agent-dot" title="Agents work in {p.source_path}"><Icon name="bot" size={12} /></span>{/if}
           <span class="n">{p.open_count || ''}</span>
@@ -80,6 +101,8 @@
           </button>
         </div>
       </li>
+    {:else}
+      <li><p class="empty">No projects yet. Press <kbd>n</kbd> to add one.</p></li>
     {/each}
   </ul>
 
@@ -151,8 +174,13 @@
   .section-head .label {
     margin: 0;
   }
-  .tags-head {
+  .tags-head,
+  .projects-head {
     margin-top: 18px;
+  }
+  .n.running {
+    color: var(--accent);
+    font-weight: 600;
   }
   ul {
     list-style: none;

@@ -134,6 +134,7 @@ func (s *Store) Projects(ctx context.Context) ([]model.Project, error) {
 	rows, err := s.DB.QueryContext(ctx, `
 SELECT p.id, p.name, p.position, p.created_at,
        (SELECT COUNT(*) FROM tasks t WHERE t.project_id=p.id AND t.status <> 'done') AS open_count,
+       (SELECT COUNT(*) FROM tasks t WHERE t.project_id=p.id) AS task_count,
        p.source_path, p.agent_rules, p.agent_access
 FROM projects p ORDER BY p.position, p.name`)
 	if err != nil {
@@ -144,7 +145,7 @@ FROM projects p ORDER BY p.position, p.name`)
 	for rows.Next() {
 		var p model.Project
 		var created any
-		if err := rows.Scan(&p.ID, &p.Name, &p.Position, &created, &p.OpenCount, &p.SourcePath, &p.AgentRules, &p.AgentAccess); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Position, &created, &p.OpenCount, &p.TaskCount, &p.SourcePath, &p.AgentRules, &p.AgentAccess); err != nil {
 			return nil, err
 		}
 		p.CreatedAt, err = scanTime(created)
@@ -409,9 +410,24 @@ FROM projects p WHERE p.id=?`, id).Scan(&p.ID, &p.Name, &p.Position, &created, &
 	return p, err
 }
 
+// DefaultProjectName is the project made for a task saved without one
+// when no project exists yet.
+const DefaultProjectName = "General"
+
+// DefaultProject is the project a task without one goes to: the first
+// project in the sidebar, or a new "General" project if there are none.
+func (s *Store) DefaultProject(ctx context.Context) (int64, error) {
+	var id int64
+	err := s.DB.QueryRowContext(ctx, `SELECT id FROM projects ORDER BY position, name LIMIT 1`).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return s.ensureProject(ctx, DefaultProjectName)
+	}
+	return id, err
+}
+
 func (s *Store) ensureProject(ctx context.Context, name string) (int64, error) {
 	if strings.TrimSpace(name) == "" {
-		name = "Inbox"
+		return s.DefaultProject(ctx)
 	}
 	var id int64
 	err := s.DB.QueryRowContext(ctx, `SELECT id FROM projects WHERE name=? COLLATE NOCASE`, name).Scan(&id)
@@ -725,7 +741,7 @@ func tagNames(tags []model.Tag) []string {
 
 func Counters(ctx context.Context, s *Store) (Stats, error) {
 	var st Stats
-	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(status <> 'done'),0), COALESCE(SUM(status='done'),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at)<date('now')),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at)=date('now')),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at)>date('now')),0) FROM tasks`).Scan(&st.Total, &st.Open, &st.Done, &st.Overdue, &st.DueToday, &st.Upcoming)
+	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(status <> 'done'),0), COALESCE(SUM(status='done'),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at)<date('now')),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at)=date('now')),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at)>date('now')),0), COALESCE(SUM(status = 'done' AND completed_at IS NOT NULL AND date(completed_at,'localtime')=date('now','localtime')),0) FROM tasks`).Scan(&st.Total, &st.Open, &st.Done, &st.Overdue, &st.DueToday, &st.Upcoming, &st.DoneToday)
 	return st, err
 }
 
@@ -736,12 +752,11 @@ type Stats struct {
 	Overdue  int
 	DueToday int
 	Upcoming int
+	// DoneToday counts tasks finished today, in local time.
+	DoneToday int
 }
 
 func Seed(ctx context.Context, s *Store) error {
-	if _, err := s.ensureProject(ctx, "Inbox"); err != nil {
-		return err
-	}
 	work, err := s.ensureProject(ctx, "Work")
 	if err != nil {
 		return err
@@ -796,9 +811,9 @@ func Seed(ctx context.Context, s *Store) error {
 		{task: model.Task{ProjectID: work, Title: "Set up CI for release builds", Priority: model.PriorityLow, Status: model.StatusTodo, DueAt: upcoming1}, tags: []string{"backend"}},
 		{task: model.Task{ProjectID: work, Title: `Read "Designing Data-Intensive Apps" ch.3`, Priority: model.PriorityNone, Status: model.StatusTodo, DueAt: upcoming4}, tags: []string{"reading"}},
 		{task: model.Task{ProjectID: work, Title: "Draft API schema for tasks table", Priority: model.PriorityMedium, Status: model.StatusDone, DueAt: doneAt, CompletedAt: doneAt}, tags: []string{"backend"}},
-		{task: model.Task{ProjectID: 1, Title: "Renew library card", Priority: model.PriorityLow, Status: model.StatusTodo, DueAt: today}},
-		{task: model.Task{ProjectID: 1, Title: "Book dentist", Priority: model.PriorityMedium, Status: model.StatusTodo, DueAt: upcoming2}, tags: []string{"errands"}},
-		{task: model.Task{ProjectID: 1, Title: "Archive old tickets", Priority: model.PriorityNone, Status: model.StatusDone, CompletedAt: doneAt}},
+		{task: model.Task{ProjectID: personal, Title: "Renew library card", Priority: model.PriorityLow, Status: model.StatusTodo, DueAt: today}},
+		{task: model.Task{ProjectID: personal, Title: "Book dentist", Priority: model.PriorityMedium, Status: model.StatusTodo, DueAt: upcoming2}, tags: []string{"errands"}},
+		{task: model.Task{ProjectID: personal, Title: "Archive old tickets", Priority: model.PriorityNone, Status: model.StatusDone, CompletedAt: doneAt}},
 		{task: model.Task{ProjectID: personal, Title: "Plan weekend hike", Priority: model.PriorityLow, Status: model.StatusTodo, DueAt: upcoming3}, tags: []string{"errands"}},
 		{task: model.Task{ProjectID: personal, Title: `Read "The Design of Everyday Things"`, Priority: model.PriorityNone, Status: model.StatusTodo, DueAt: upcoming6}, tags: []string{"reading"}},
 		{task: model.Task{ProjectID: personal, Title: "Buy groceries", Priority: model.PriorityNone, Status: model.StatusDone, CompletedAt: doneAt}, tags: []string{"errands"}},
@@ -815,9 +830,8 @@ func Seed(ctx context.Context, s *Store) error {
 
 // Project management errors.
 var (
-	ErrProjectExists    = errors.New("a project with that name already exists")
-	ErrProjectName      = errors.New("project name can't be empty")
-	ErrProtectedProject = errors.New("Inbox can't be renamed or deleted")
+	ErrProjectExists = errors.New("a project with that name already exists")
+	ErrProjectName   = errors.New("project name can't be empty")
 )
 
 // MaxProjectName is the longest project name accepted.
@@ -840,14 +854,6 @@ func (s *Store) projectNameTaken(ctx context.Context, name string, exceptID int6
 	return count > 0, err
 }
 
-func (s *Store) isInbox(ctx context.Context, id int64) (bool, error) {
-	var name string
-	if err := s.DB.QueryRowContext(ctx, `SELECT name FROM projects WHERE id=?`, id).Scan(&name); err != nil {
-		return false, err
-	}
-	return strings.EqualFold(name, "Inbox"), nil
-}
-
 // CreateProject adds a project at the end of the project list.
 func (s *Store) CreateProject(ctx context.Context, name string) (model.Project, error) {
 	name, err := cleanProjectName(name)
@@ -867,18 +873,11 @@ func (s *Store) CreateProject(ctx context.Context, name string) (model.Project, 
 	return s.ProjectByName(ctx, name)
 }
 
-// RenameProject changes a project's name. Inbox can't be renamed.
+// RenameProject changes a project's name.
 func (s *Store) RenameProject(ctx context.Context, id int64, name string) error {
 	name, err := cleanProjectName(name)
 	if err != nil {
 		return err
-	}
-	inbox, err := s.isInbox(ctx, id)
-	if err != nil {
-		return err
-	}
-	if inbox {
-		return ErrProtectedProject
 	}
 	taken, err := s.projectNameTaken(ctx, name, id)
 	if err != nil {
@@ -891,35 +890,46 @@ func (s *Store) RenameProject(ctx context.Context, id int64, name string) error 
 	return err
 }
 
-// DeleteProject removes a project, moving its tasks to Inbox first. It
-// returns how many tasks were moved. Inbox can't be deleted.
+// DeleteProject removes a project together with its tasks, and returns
+// how many tasks were deleted.
 func (s *Store) DeleteProject(ctx context.Context, id int64) (int, error) {
-	inbox, err := s.isInbox(ctx, id)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM tasks WHERE project_id=?`, id)
 	if err != nil {
 		return 0, err
 	}
-	if inbox {
-		return 0, ErrProtectedProject
+	var taskIDs []int64
+	for rows.Next() {
+		var taskID int64
+		if err := rows.Scan(&taskID); err != nil {
+			_ = rows.Close()
+			return 0, err
+		}
+		taskIDs = append(taskIDs, taskID)
 	}
-	inboxID, err := s.ensureProject(ctx, "Inbox")
-	if err != nil {
+	if err := rows.Close(); err != nil {
 		return 0, err
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE tasks SET project_id=?, updated_at=? WHERE project_id=?`, inboxID, timeString(now()), id)
+	res, err := tx.ExecContext(ctx, `DELETE FROM tasks WHERE project_id=?`, id)
 	if err != nil {
 		_ = tx.Rollback()
 		return 0, err
 	}
-	moved, _ := res.RowsAffected()
+	deleted, _ := res.RowsAffected()
 	if _, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id=?`, id); err != nil {
 		_ = tx.Rollback()
 		return 0, err
 	}
-	return int(moved), tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	for _, taskID := range taskIDs {
+		s.markAttachmentsDeleted(taskID)
+	}
+	return int(deleted), nil
 }
 
 // Tag management errors.

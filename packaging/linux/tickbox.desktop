@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=tickbox
+Name=TickBox
 GenericName=Task manager
 Comment=Tasks, projects and AI agents
 Exec=tickbox-gui

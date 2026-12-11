@@ -15,9 +15,9 @@ func (a App) helpScreen() string {
 	}
 	title := brightStyle.Render("Keyboard shortcuts")
 	versionText := mutedStyle.Render(version)
-	gap := max(width-lipgloss.Width(badgeStyle.Render("TICKBOX"))-2-lipgloss.Width(title)-lipgloss.Width(versionText), 1)
+	gap := max(width-lipgloss.Width(badgeStyle.Render(AppName))-2-lipgloss.Width(title)-lipgloss.Width(versionText), 1)
 	title = brightStyle.Render("Keyboard shortcuts")
-	header := padRight(badgeStyle.Render("TICKBOX")+"  "+title+strings.Repeat(" ", gap)+versionText, width)
+	header := padRight(badgeStyle.Render(AppName)+"  "+title+strings.Repeat(" ", gap)+versionText, width)
 	bodyHeight := max(a.height-2-2*a.verticalMargin(), 10)
 	body := a.helpContent(width, bodyHeight)
 	status := a.statusView()
@@ -38,7 +38,7 @@ func (a App) helpContent(width, height int) string {
 		keyHelp("1 – 4", "switch view tab"),
 		keyHelp("enter", "open details"),
 		"",
-		accentStyle.Render("SIDEBAR (projects & tags)"),
+		accentStyle.Render("SIDEBAR (home, projects & tags)"),
 		keyHelp("n", "new project"),
 		keyHelp("r", "rename"),
 		keyHelp("e", "agent settings"),
@@ -46,7 +46,7 @@ func (a App) helpContent(width, height int) string {
 		keyHelp("enter", "filter by tag"),
 	}
 	tasks := []string{
-		accentStyle.Render("TICKBOX"),
+		accentStyle.Render("TASKS"),
 		keyHelp("a", "add task"),
 		keyHelp("e", "edit task"),
 		keyHelp("A", "assign / stop / resume agent"),
@@ -66,7 +66,6 @@ func (a App) helpContent(width, height int) string {
 		keyHelp("#", "filter by tag"),
 		keyHelp("o", "cycle sort order"),
 		keyHelp("h", "hide / show done"),
-		keyHelp("+ / -", "resize running tasks"),
 		keyHelp("esc", "clear filter"),
 		"",
 		accentStyle.Render("APP"),

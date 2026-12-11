@@ -156,7 +156,7 @@ export class Preview {
  */
 export class Query {
     /**
-     * 0: the first project, unless Tag is set
+     * 0: Home, which lists the running tasks, unless Tag is set
      */
     "projectId": number;
 
@@ -334,7 +334,7 @@ export class Snapshot {
     "tasks": model$0.Task[];
 
     /**
-     * the project listed, 0 with a tag filter
+     * the project listed, 0 on Home or with a tag filter
      */
     "projectId": number;
     "stats": Stats;
@@ -433,6 +433,11 @@ export class Stats {
     "dueToday": number;
     "upcoming": number;
 
+    /**
+     * DoneToday counts tasks finished today.
+     */
+    "doneToday": number;
+
     /** Creates a new Stats instance. */
     constructor($$source: Partial<Stats> = {}) {
         if (!("total" in $$source)) {
@@ -452,6 +457,9 @@ export class Stats {
         }
         if (!("upcoming" in $$source)) {
             this["upcoming"] = 0;
+        }
+        if (!("doneToday" in $$source)) {
+            this["doneToday"] = 0;
         }
 
         Object.assign(this, $$source);

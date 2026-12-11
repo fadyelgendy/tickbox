@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>tickbox</string>
+	<string>TickBox</string>
 	<key>CFBundleDisplayName</key>
-	<string>tickbox</string>
+	<string>TickBox</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.fadyelgendy.tickbox</string>
 	<key>CFBundleExecutable</key>

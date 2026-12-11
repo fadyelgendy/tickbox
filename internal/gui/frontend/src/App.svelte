@@ -20,6 +20,7 @@
     selectEdge,
     newProject,
     selectedTask,
+    isHome,
     checkForUpdate,
   } from './lib/state.svelte'
   import { theme, applyTheme } from './lib/theme.svelte'
@@ -27,6 +28,7 @@
   import TopBar from './components/TopBar.svelte'
   import Sidebar from './components/Sidebar.svelte'
   import TaskList from './components/TaskList.svelte'
+  import Home from './components/Home.svelte'
   import Detail from './components/Detail.svelte'
   import Toast from './components/Toast.svelte'
   import Modals from './components/Modals.svelte'
@@ -196,7 +198,11 @@
   <div class="body">
     <Sidebar />
     <main class="list-pane">
-      <TaskList />
+      {#if isHome()}
+        <Home />
+      {:else}
+        <TaskList />
+      {/if}
     </main>
     <Detail />
   </div>

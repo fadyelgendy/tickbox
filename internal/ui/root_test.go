@@ -45,9 +45,21 @@ func newTestApp(t *testing.T) (App, *store.Store) {
 		t.Fatalf("store.Open() error = %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	// Most tests work in one project, picked in the sidebar; the app
+	// itself opens on Home.
+	addInbox(t, db)
 	app := New(db, filepath.Join(t.TempDir(), "ui.db"))
+	app.project = 0
 	app = waitForTasks(t, app, 0)
 	return app, db
+}
+
+// addInbox adds the project most tests use, with ID 1.
+func addInbox(t *testing.T, db *store.Store) {
+	t.Helper()
+	if _, err := db.DB.Exec(`INSERT INTO projects(id, name, position, created_at) VALUES (1, 'Inbox', 0, '1970-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("add Inbox: %v", err)
+	}
 }
 
 func keyPress(text string, code rune) tea.KeyPressMsg {
@@ -442,7 +454,7 @@ func TestHelpScreenMatchesMockupStructure(t *testing.T) {
 		if got := lipgloss.Height(view); got != size[1] {
 			t.Fatalf("help height at %dx%d = %d, want %d", size[0], size[1], got, size[1])
 		}
-		for _, want := range []string{"Keyboard shortcuts", "NAVIGATION", "TICKBOX", "FILTER & SORT"} {
+		for _, want := range []string{"Keyboard shortcuts", "NAVIGATION", "TASKS", "FILTER & SORT"} {
 			if !strings.Contains(view, want) {
 				t.Fatalf("help screen missing %q", want)
 			}
@@ -594,7 +606,7 @@ func TestSidebarProjectManagement(t *testing.T) {
 		t.Fatalf("renamed project = %q, want Q1 plans", project.Name)
 	}
 
-	// Delete moves tasks to Inbox.
+	// Delete removes the project with its tasks, and goes back to Home.
 	task := model.Task{ProjectID: project.ID, Title: "Keep me", Status: model.StatusTodo}
 	if err := db.CreateTask(context.Background(), &task, nil); err != nil {
 		t.Fatalf("CreateTask() error = %v", err)
@@ -609,18 +621,21 @@ func TestSidebarProjectManagement(t *testing.T) {
 	if len(app.projects) != 1 {
 		t.Fatalf("projects after delete = %d, want 1", len(app.projects))
 	}
-	if inbox, _ := app.selectedProject(); !isInbox(inbox) || len(app.tasks) != 1 {
-		t.Fatalf("after delete selected %q with %d tasks, want Inbox with the moved task", inbox.Name, len(app.tasks))
+	if !app.isHome() || len(app.tasks) != 0 {
+		t.Fatalf("after delete project = %d with %d tasks, want Home with none", app.project, len(app.tasks))
+	}
+	if _, err := db.Task(context.Background(), task.ID); err == nil {
+		t.Fatal("the deleted project's task is still there")
 	}
 
-	// Inbox is protected.
+	// Home isn't a project: it can't be deleted or renamed.
 	app = applyUpdate(t, app, keyPress("d", 'd'))
 	if app.confirmText != "" || app.errorText == "" {
-		t.Fatal("deleting Inbox was not refused")
+		t.Fatal("deleting Home was not refused")
 	}
 	app = applyUpdate(t, app, keyPress("r", 'r'))
 	if app.projectEdit != projectEditNone {
-		t.Fatal("renaming Inbox was not refused")
+		t.Fatal("renaming Home was not refused")
 	}
 }
 

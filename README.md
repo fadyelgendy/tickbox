@@ -1,4 +1,4 @@
-# tickbox
+# TickBox
 
 `tickbox` is a keyboard-driven terminal task manager built with Go, Bubble Tea v2,
 Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
@@ -180,9 +180,21 @@ Focus the sidebar with `tab`, then:
 | `n` | New project: its name and, optionally, its agent settings in one dialog (`ctrl+s` to save, `esc` to cancel) |
 | `r` | Rename selected project |
 | `e` | Agent settings: the project's source location and agent rules |
-| `d` | Delete selected project; its tasks move to Inbox |
+| `d` | Delete selected project together with its tasks (asks first) |
 
-Inbox is the fallback project and can't be renamed or deleted.
+### Home
+
+TickBox opens on **Home**, at the top of the sidebar. It shows stats cards
+(open, due today, overdue, upcoming, running, and done today) over a table
+of the tasks being worked on in any project: started, timed, or with an
+agent at work. Select a running task with `↑`/`↓` to see it in the detail
+pane and use the task keys on it (`s` stops its timer, `L` opens its agent
+log, and so on). Projects list only their own tasks; running ones are tinted.
+
+There is no built-in Inbox any more. A task saved without a project goes to
+the first project (or a new "General" project if there are none). An old
+Inbox that still has tasks stays as an ordinary project; an empty one is
+removed.
 
 `↑`/`↓` continue past the last project into the tag list. With a tag selected:
 

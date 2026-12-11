@@ -473,7 +473,7 @@ func (a App) filesView() string {
 	listWidth, previewWidth, bodyHeight := a.filesGeometry()
 	task := a.files.task
 	title := truncate("“"+titleLine(task.Title, width)+"”", max(width-30, 10))
-	header := padRight(badgeStyle.Render("TICKBOX")+"  "+brightStyle.Render("Attachments")+"  "+mutedStyle.Render(title), width)
+	header := padRight(badgeStyle.Render(AppName)+"  "+brightStyle.Render("Attachments")+"  "+mutedStyle.Render(title), width)
 
 	inner := max(listWidth-4, 8)
 	lines := []string{sectionHeading("FILES", fmt.Sprintf("%d", len(task.Attachments)), inner)}

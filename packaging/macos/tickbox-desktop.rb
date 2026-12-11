@@ -5,8 +5,8 @@ cask "tickbox-desktop" do
   sha256 "SHA256"
 
   url "https://github.com/fadyelgendy/tickbox/releases/download/v#{version}/tickbox-gui_macOS.zip"
-  name "tickbox"
-  desc "Desktop app for the tickbox task manager"
+  name "TickBox"
+  desc "Desktop app for the TickBox task manager"
   homepage "https://github.com/fadyelgendy/tickbox"
 
   depends_on macos: ">= :monterey"

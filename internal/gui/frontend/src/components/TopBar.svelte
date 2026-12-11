@@ -38,7 +38,7 @@
 <header class="topbar">
   <div class="brand">
     <span class="logo"><Icon name="check" size={14} /></span>
-    tickbox
+    TickBox
   </div>
 
   <nav class="segmented views" aria-label="Views">
@@ -83,7 +83,7 @@
   {/if}
 
   {#if app.update}
-    <button class="update-btn" title="tickbox v{app.update.version} is available" onclick={() => (app.updateShown = true)}>
+    <button class="update-btn" title="TickBox v{app.update.version} is available" onclick={() => (app.updateShown = true)}>
       <Icon name="download" size={14} /> Update
     </button>
   {/if}

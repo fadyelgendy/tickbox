@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -25,16 +26,18 @@ func TestRunningPaneShowsWorkInProgress(t *testing.T) {
 	}
 	app = waitForTasks(t, app, 2)
 	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 180, Height: 40})
-	if strings.Contains(ansi.Strip(app.View().Content), "RUNNING") {
-		t.Fatal("running pane shown while nothing runs")
+	app.project = -1 // Home
+	app = waitForTasks(t, app, 0)
+	if view := ansi.Strip(app.View().Content); !strings.Contains(view, "RUNNING · 0") || !strings.Contains(view, "Nothing is running") {
+		t.Fatalf("Home doesn't say nothing runs:\n%s", view)
 	}
 
 	if err := db.StartTimer(ctx, running.ID); err != nil {
 		t.Fatalf("StartTimer() error = %v", err)
 	}
-	app = waitForTasks(t, app, 2)
+	app = waitForTasks(t, app, 1)
 	view := ansi.Strip(app.View().Content)
-	for _, want := range []string{"RUNNING · 1", "▶ Ship the release", "0:00:0", "Build archives for", "✓ 1/3 2 left", "TASK", "SUBTASKS", "PROJECT", app.activeProjectName(), "TIME"} {
+	for _, want := range []string{"RUNNING · 1", "▶ Ship the release", "0:00:0", "Build archives for", "✓ 1/3 2 left", "TASK", "SUBTASKS", "PROJECT", "Inbox", "TIME"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("view is missing %q:\n%s", want, view)
 		}
@@ -68,11 +71,12 @@ func TestRunningTableDropsColumnsWhenNarrow(t *testing.T) {
 	}
 }
 
-func TestRunningPaneResizes(t *testing.T) {
+func TestHomeShowsStatsAndRunningTasks(t *testing.T) {
 	app, db := newTestApp(t)
 	ctx := context.Background()
+	project := app.projects[0].ID
 	for i := range 4 {
-		task := model.Task{ProjectID: 1, Title: "Task", Status: model.StatusTodo}
+		task := model.Task{ProjectID: project, Title: fmt.Sprintf("Task %d", i), Status: model.StatusTodo}
 		if err := db.CreateTask(ctx, &task, nil); err != nil {
 			t.Fatalf("CreateTask() error = %v", err)
 		}
@@ -84,22 +88,30 @@ func TestRunningPaneResizes(t *testing.T) {
 	}
 	app = waitForTasks(t, app, 4)
 	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 140, Height: 40})
-	_, _, _, h := app.paneGeometry()
-	if got := app.runningPaneTasks(h); got != 3 {
-		t.Fatalf("running pane shows %d tasks, want 3", got)
+
+	// Up from the first project in the sidebar is Home, which lists only
+	// the running tasks.
+	app = applyUpdate(t, app, specialKey(tea.KeyTab))
+	app.project = 0
+	model, cmd := app.Update(specialKey(tea.KeyUp))
+	app = applyUpdate(t, model.(App), cmd())
+	if !app.isHome() || len(app.tasks) != 3 {
+		t.Fatalf("home = %v with %d tasks, want Home with the 3 running", app.isHome(), len(app.tasks))
 	}
-	app = applyUpdate(t, app, tea.KeyPressMsg{Code: '-', Text: "-"})
-	app = applyUpdate(t, app, tea.KeyPressMsg{Code: '-', Text: "-"})
-	if got := app.runningPaneTasks(h); got != 1 {
-		t.Fatalf("after shrinking, running pane shows %d tasks, want 1", got)
+	view := ansi.Strip(app.View().Content)
+	for _, want := range []string{"⌂ Home", "HOME", "OPEN", "DUE TODAY", "OVERDUE", "UPCOMING", "RUNNING · 3", "DONE TODAY", "Task 0"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("Home doesn't show %q:\n%s", want, view)
+		}
 	}
-	if !strings.Contains(ansi.Strip(app.View().Content), "+2 more") {
-		t.Fatal("shrunk pane doesn't count the hidden tasks")
+	if strings.Contains(view, "Task 3") {
+		t.Fatal("Home lists a task that isn't running")
 	}
-	for range 5 {
-		app = applyUpdate(t, app, tea.KeyPressMsg{Code: '+', Text: "+"})
-	}
-	if got := app.runningPaneTasks(h); got != 3 {
-		t.Fatalf("after growing, running pane shows %d tasks, want 3", got)
+
+	// Projects no longer show the running table.
+	app = applyUpdate(t, app, specialKey(tea.KeyDown))
+	app = waitForTasks(t, app, 4)
+	if view := ansi.Strip(app.View().Content); strings.Contains(view, "RUNNING ·") {
+		t.Fatal("a project still shows the running table")
 	}
 }

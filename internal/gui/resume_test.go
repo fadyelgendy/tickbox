@@ -23,10 +23,14 @@ func TestResumeAgent(t *testing.T) {
 	t.Cleanup(func() { resumeAgentRun = old })
 
 	ctx := context.Background()
-	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), "", model.AccessFull); err != nil {
+	project, err := db.ProjectByName(ctx, "Inbox")
+	if err != nil {
 		t.Fatal(err)
 	}
-	task := model.Task{ProjectID: 1, Title: "Fix login", Status: model.StatusInProgress}
+	if _, err := db.UpdateProjectSettings(ctx, project.ID, t.TempDir(), "", model.AccessFull); err != nil {
+		t.Fatal(err)
+	}
+	task := model.Task{ProjectID: project.ID, Title: "Fix login", Status: model.StatusInProgress}
 	if err := db.CreateTask(ctx, &task, nil); err != nil {
 		t.Fatal(err)
 	}

@@ -49,7 +49,7 @@
   ]
 </script>
 
-<Modal title="Keyboard shortcuts" subtitle={`tickbox ${app.snap?.version ?? ''} · ${app.snap?.dbPath ?? ''}`} width={720} close={() => (app.modal = null)}>
+<Modal title="Keyboard shortcuts" subtitle={`TickBox ${app.snap?.version ?? ''} · ${app.snap?.dbPath ?? ''}`} width={720} close={() => (app.modal = null)}>
   <div class="grid">
     {#each groups as g}
       <section>

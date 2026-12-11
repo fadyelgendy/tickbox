@@ -190,9 +190,6 @@ type App struct {
 	running      []runningTimer
 	active       []model.Task
 	timerTicking bool
-	// runningRows is how many tasks the running pane shows, picked with +
-	// and -; 0 means the default.
-	runningRows int
 	// alerts spots finished work across reloads; a pointer, so copies of
 	// the model share it.
 	alerts *alert.Watcher
@@ -238,6 +235,7 @@ func New(db *store.Store, dbPath string) App {
 
 		projectInput: projectInput,
 		picker:       newProjectPicker(),
+		project:      -1, // the app opens on Home
 		sidebarTag:   -1,
 		focus:        paneList,
 		sort:         store.SortDue,
@@ -286,13 +284,14 @@ func loadSnapshot(filter store.TaskFilter) tea.Cmd {
 		if err != nil {
 			return errorMsg{err}
 		}
-		if filter.ProjectID == nil && filter.Tag == "" && len(projects) > 0 {
-			first := projects[0].ID
-			filter.ProjectID = &first
-		}
-		tasks, err := aTasks(ctx, filter)
-		if err != nil {
-			return errorMsg{err}
+		// Without a project or tag, Home is showing; it lists the running
+		// tasks instead.
+		home := filter.ProjectID == nil && filter.Tag == ""
+		var tasks []model.Task
+		if !home {
+			if tasks, err = aTasks(ctx, filter); err != nil {
+				return errorMsg{err}
+			}
 		}
 		tags, err := aTags(ctx)
 		if err != nil {
@@ -313,6 +312,9 @@ func loadSnapshot(filter store.TaskFilter) tea.Cmd {
 		active, err := currentStore.RunningTasks(ctx)
 		if err != nil {
 			return errorMsg{err}
+		}
+		if home {
+			tasks = active
 		}
 		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats, running: running, active: active, completions: completions}
 	}
@@ -472,7 +474,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.follow = nil
 		}
 		if a.project >= len(a.projects) {
-			a.project = 0
+			a.project = -1
 		}
 		if a.sidebarTag >= len(a.tags) {
 			a.sidebarTag = len(a.tags) - 1
@@ -545,6 +547,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case projectSavedMsg:
 		a.pendingProjectID = msg.selectID
+		if msg.selectID == 0 {
+			// A deleted project: go back to Home.
+			a.project, a.selected = -1, 0
+		}
 		cmd := a.showToast(msg.message)
 		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
 
@@ -614,6 +620,9 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case a.selectedTask() == nil && a.isTaskKey(msg):
 		// Say why nothing happens rather than ignoring the key.
 		a.errorText = "No task selected: this list is empty. Pick a project with tasks, or press a to add one"
+		if a.isHome() {
+			a.errorText = "Nothing is running. Pick a project to work on its tasks, or press a to add one"
+		}
 		return a, nil
 	case key.Matches(msg, a.keys.Help):
 		a.helpOpen = true
@@ -659,10 +668,6 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.openLogViewer()
 	case key.Matches(msg, a.keys.Files):
 		return a.openFiles()
-	case len(a.active) > 0 && (msg.String() == "+" || msg.String() == "="):
-		return a.resizeRunningPane(1), nil
-	case len(a.active) > 0 && msg.String() == "-":
-		return a.resizeRunningPane(-1), nil
 	case key.Matches(msg, a.keys.HideDone):
 		a.hideDone = !a.hideDone
 		return a, loadSnapshot(a.currentFilter())
@@ -727,7 +732,9 @@ func (a App) updateNavigation(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				a.sidebarTag--
 				return a, nil
 			}
-			a.project = clamp(a.project-1, 0, max(len(a.projects)-1, 0))
+			// Home sits above the projects, at -1.
+			a.project = clamp(a.project-1, -1, len(a.projects)-1)
+			a.selected = 0
 			return a, loadSnapshot(a.currentFilter())
 		}
 		if a.focus == paneDetail {
@@ -741,7 +748,8 @@ func (a App) updateNavigation(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				a.sidebarTag = min(a.sidebarTag+1, len(a.tags)-1)
 				return a, nil
 			}
-			a.project = clamp(a.project+1, 0, max(len(a.projects)-1, 0))
+			a.project = clamp(a.project+1, -1, len(a.projects)-1)
+			a.selected = 0
 			return a, loadSnapshot(a.currentFilter())
 		}
 		if a.focus == paneDetail {
@@ -856,11 +864,12 @@ func (a *App) moveSelection(delta int) {
 	a.selected = clamp(a.selected+delta, 0, max(len(a.tasks)-1, 0))
 }
 
+// activeProjectName is the project picked in the sidebar, or "" on Home.
 func (a App) activeProjectName() string {
 	if a.project >= 0 && a.project < len(a.projects) {
 		return a.projects[a.project].Name
 	}
-	return "Inbox"
+	return ""
 }
 
 func (a *App) pushUndo(action UndoAction) {
@@ -1177,7 +1186,7 @@ func (a App) View() tea.View {
 		v.BackgroundColor = c(colorPalette.Background)
 	}
 	v.AltScreen = true
-	v.WindowTitle = "tickbox"
+	v.WindowTitle = AppName
 	return v
 }
 

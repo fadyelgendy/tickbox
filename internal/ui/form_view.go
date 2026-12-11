@@ -13,6 +13,7 @@ import (
 	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/dateparse"
 	"github.com/fadyelgendy/tickbox/internal/model"
+	"github.com/fadyelgendy/tickbox/internal/store"
 )
 
 func (a App) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -110,8 +111,9 @@ func (a App) saveForm() (App, tea.Cmd) {
 		a.errorText = "Title is required"
 		return a, nil
 	}
+	// With no project picked (there are none yet), the store makes one.
 	projectID := int64(0)
-	projectName := "Inbox"
+	projectName := ""
 	if a.form.project >= 0 && a.form.project < len(a.projects) {
 		projectID = a.projects[a.form.project].ID
 		projectName = a.projects[a.form.project].Name
@@ -472,7 +474,7 @@ func (a App) projectName(index int) string {
 	if index >= 0 && index < len(a.projects) {
 		return a.projects[index].Name
 	}
-	return "Inbox"
+	return store.DefaultProjectName
 }
 
 func firstNonEmpty(values ...string) string {

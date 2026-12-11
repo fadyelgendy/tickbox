@@ -43,14 +43,14 @@
   }
 </script>
 
-<Modal title="Update available" subtitle="tickbox v{info.version} is out. You have v{info.current}." width={520} {close}>
+<Modal title="Update available" subtitle="TickBox v{info.version} is out. You have v{info.current}." width={520} {close}>
   <div class="body">
     {#if phase === 'installed'}
-      <p class="done"><Icon name="check" size={15} /> v{info.version} is installed. Restart tickbox to use it.</p>
+      <p class="done"><Icon name="check" size={15} /> v{info.version} is installed. Restart TickBox to use it.</p>
     {:else if info.notes}
       <pre class="notes">{info.notes}</pre>
     {:else}
-      <p class="muted">Install it now; tickbox restarts into the new version.</p>
+      <p class="muted">Install it now; TickBox restarts into the new version.</p>
     {/if}
     {#if info.url}
       <button class="link" onclick={() => Browser.OpenURL(info.url)}><Icon name="external" size={13} /> Release page on GitHub</button>

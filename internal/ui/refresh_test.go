@@ -55,6 +55,7 @@ func TestAutoRefreshPicksUpOtherProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	addInbox(t, db)
 	agent, err := store.Open(path) // a second connection, like `tickbox mcp`
 	if err != nil {
 		t.Fatal(err)
@@ -69,6 +70,7 @@ func TestAutoRefreshPicksUpOtherProcesses(t *testing.T) {
 		}
 	}
 	app := New(db, path)
+	app.project = 0
 	app = waitForTasks(t, app, 2)
 	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 120, Height: 34})
 	app.sort = store.SortTitle

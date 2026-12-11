@@ -27,6 +27,10 @@ func newSession(t *testing.T) *session {
 		t.Fatalf("store.Open() error = %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	// The first project, where create_task puts tasks without a project.
+	if _, err := db.CreateProject(context.Background(), "Inbox"); err != nil {
+		t.Fatalf("CreateProject() error = %v", err)
+	}
 	return &session{t: t, server: NewServer(db, "test"), db: db}
 }
 

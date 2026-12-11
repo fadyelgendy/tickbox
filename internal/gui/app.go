@@ -55,7 +55,7 @@ func Run(db *store.Store, dbPath, version string) error {
 	update.Cleanup()
 	service := NewService(db, dbPath, version)
 	app := application.New(application.Options{
-		Name:        "tickbox",
+		Name:        "TickBox",
 		Description: "Tasks, projects and AI agents",
 		Icon:        icon,
 		Services:    []application.Service{application.NewService(service)},
@@ -68,7 +68,7 @@ func Run(db *store.Store, dbPath, version string) error {
 		service.notifyDone = func() { app.Event.Emit(DoneEvent) }
 	}
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "tickbox",
+		Title:            "TickBox",
 		URL:              "/",
 		Width:            1280,
 		Height:           820,

@@ -238,7 +238,8 @@ export function StopAgent(taskID: number): $CancellablePromise<string> {
 }
 
 /**
- * StopTimer stops every running timer.
+ * StopTimer stops every running timer, and the agents working on those
+ * tasks.
  */
 export function StopTimer(): $CancellablePromise<string> {
     return $Call.ByID(2482896503);

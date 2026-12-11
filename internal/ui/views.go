@@ -44,7 +44,7 @@ func (a App) headerView() string {
 	if width < 90 {
 		tabGap = "  "
 	}
-	header := badgeStyle.Render("TICKBOX") + tabGap + strings.Join(tabs, tabGap)
+	header := badgeStyle.Render(AppName) + tabGap + strings.Join(tabs, tabGap)
 	gap := max(width-lipgloss.Width(header)-lipgloss.Width(filterHint), 1)
 	return lipgloss.NewStyle().MaxWidth(width).Render(padRight(header+strings.Repeat(" ", gap)+filterHint, width))
 }
@@ -78,7 +78,27 @@ func pane(width, height int, focused bool) lipgloss.Style {
 
 func (a App) sidebarView(width, height int) string {
 	innerWidth, innerHeight := width-4, height-2
-	lines := []string{headingStyle.Render("PROJECTS")}
+	// Home sits above the projects; the app opens on it.
+	home := "⌂ Home"
+	homeStyle, countStyle := textStyle, mutedStyle
+	if a.project < 0 {
+		homeStyle, countStyle = accentStyle.Bold(true), accentStyle.Bold(true)
+		if a.tagFilter != "" {
+			homeStyle, countStyle = mutedStyle, mutedStyle
+		}
+	}
+	homeCount := ""
+	if len(a.active) > 0 {
+		homeCount = fmt.Sprintf("▶ %d", len(a.active))
+	}
+	homeRow := homeStyle.Render(home) + strings.Repeat(" ", max(innerWidth-lipgloss.Width(home)-lipgloss.Width(homeCount), 1)) + countStyle.Render(homeCount)
+	if a.project < 0 && a.focus == paneSidebar && a.sidebarTag < 0 {
+		homeRow = paint(homeRow, colorPalette.Selected)
+	}
+	lines := []string{homeRow, "", headingStyle.Render("PROJECTS")}
+	if len(a.projects) == 0 && a.projectEdit != projectEditNew {
+		lines = append(lines, mutedStyle.Render("none · n to add"))
+	}
 	inputRow := func() string {
 		input := a.projectInput
 		input.SetWidth(max(innerWidth-3, 4))

@@ -181,6 +181,11 @@ export class Project {
     "open_count": number;
 
     /**
+     * TaskCount counts all the project's tasks, done ones too.
+     */
+    "task_count": number;
+
+    /**
      * SourcePath is the absolute folder holding the project's source code,
      * where an AI agent should work. Empty when not set.
      */
@@ -214,6 +219,9 @@ export class Project {
         }
         if (!("open_count" in $$source)) {
             this["open_count"] = 0;
+        }
+        if (!("task_count" in $$source)) {
+            this["task_count"] = 0;
         }
         if (!("agent_access" in $$source)) {
             this["agent_access"] = AgentAccess.$zero;

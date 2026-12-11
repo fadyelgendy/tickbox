@@ -129,7 +129,7 @@ func (a App) reportScreen() string {
 			tabs[p] = tabStyle.Render(p.label())
 		}
 	}
-	header := padRight(badgeStyle.Render("TICKBOX")+"  "+brightStyle.Render("Time report")+"   "+strings.Join(tabs, "  "), width)
+	header := padRight(badgeStyle.Render(AppName)+"  "+brightStyle.Render("Time report")+"   "+strings.Join(tabs, "  "), width)
 	bodyHeight := max(a.height-3-2*a.verticalMargin(), 6)
 	body := a.reportBody(width, bodyHeight, time.Now())
 	hints := hint(

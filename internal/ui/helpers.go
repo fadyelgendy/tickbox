@@ -165,3 +165,7 @@ func clamp(value, low, high int) int {
 func titleLine(title string, width int) string {
 	return truncate(strings.ReplaceAll(title, "\n", " "), width)
 }
+
+// AppName is the app's display name. The binary, data folder and release
+// assets keep the lowercase "tickbox".
+const AppName = "TickBox"

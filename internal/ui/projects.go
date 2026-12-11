@@ -20,17 +20,6 @@ func (a App) selectedProject() (model.Project, bool) {
 	return a.projects[a.project], true
 }
 
-func isInbox(project model.Project) bool { return strings.EqualFold(project.Name, "Inbox") }
-
-func (a App) inboxID() int64 {
-	for _, project := range a.projects {
-		if isInbox(project) {
-			return project.ID
-		}
-	}
-	return 0
-}
-
 // startProjectEdit opens the inline sidebar input for a new project or for
 // renaming the selected one.
 func (a App) startProjectEdit(mode projectEditMode) (tea.Model, tea.Cmd) {
@@ -39,10 +28,6 @@ func (a App) startProjectEdit(mode projectEditMode) (tea.Model, tea.Cmd) {
 	if mode == projectEditRename {
 		project, ok := a.selectedProject()
 		if !ok {
-			return a, nil
-		}
-		if isInbox(project) {
-			a.errorText = "Inbox can't be renamed"
 			return a, nil
 		}
 		a.projectEditID = project.ID
@@ -114,19 +99,23 @@ func (a App) saveProject() (tea.Model, tea.Cmd) {
 func (a App) confirmDeleteProject() (tea.Model, tea.Cmd) {
 	project, ok := a.selectedProject()
 	if !ok {
-		return a, nil
-	}
-	if isInbox(project) {
-		a.errorText = "Inbox can't be deleted"
+		a.errorText = "Home can't be deleted; pick a project"
 		return a, nil
 	}
 	a.confirmProjectID = project.ID
-	a.confirmText = fmt.Sprintf("Delete “%s”? Tasks move to Inbox.  y yes  n no", titleLine(project.Name, 30))
+	switch project.TaskCount {
+	case 0:
+		a.confirmText = fmt.Sprintf("Delete “%s”?  y yes  n no", titleLine(project.Name, 30))
+	case 1:
+		a.confirmText = fmt.Sprintf("Delete “%s” and its task?  y yes  n no", titleLine(project.Name, 30))
+	default:
+		a.confirmText = fmt.Sprintf("Delete “%s” and its %d tasks?  y yes  n no", titleLine(project.Name, 30), project.TaskCount)
+	}
 	return a, nil
 }
 
 func (a App) deleteProjectConfirmed() (tea.Model, tea.Cmd) {
-	id, inbox := a.confirmProjectID, a.inboxID()
+	id := a.confirmProjectID
 	name := ""
 	if index := projectIndexByID(a.projects, id); index < len(a.projects) {
 		name = a.projects[index].Name
@@ -136,16 +125,16 @@ func (a App) deleteProjectConfirmed() (tea.Model, tea.Cmd) {
 	return a, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		moved, err := currentStore.DeleteProject(ctx, id)
+		deleted, err := currentStore.DeleteProject(ctx, id)
 		if err != nil {
 			return errorMsg{err}
 		}
 		message := "✓ Deleted project " + name
-		if moved == 1 {
-			message += " · 1 task moved to Inbox"
-		} else if moved > 1 {
-			message += fmt.Sprintf(" · %d tasks moved to Inbox", moved)
+		if deleted == 1 {
+			message += " and its task"
+		} else if deleted > 1 {
+			message += fmt.Sprintf(" and its %d tasks", deleted)
 		}
-		return projectSavedMsg{selectID: inbox, message: message}
+		return projectSavedMsg{message: message}
 	}
 }

@@ -28,6 +28,8 @@ type Project struct {
 	Position  int       `json:"position"`
 	CreatedAt time.Time `json:"created_at"`
 	OpenCount int       `json:"open_count"`
+	// TaskCount counts all the project's tasks, done ones too.
+	TaskCount int `json:"task_count"`
 	// SourcePath is the absolute folder holding the project's source code,
 	// where an AI agent should work. Empty when not set.
 	SourcePath string `json:"source_path,omitempty"`

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, act, filterTag, isInbox } from '../lib/state.svelte'
+  import { app, act, filterTag } from '../lib/state.svelte'
   import { api, type AgentKind, type Project, type Tag, type Task } from '../lib/api'
   import TaskForm from './TaskForm.svelte'
   import Confirm from './Confirm.svelte'
@@ -60,7 +60,7 @@
       {close}
     >
       {#snippet row(p: Project)}
-        <Icon name={isInbox(p) ? 'inbox' : 'folder'} size={15} />
+        <Icon name="folder" size={15} />
         <span class="grow">{p.name}</span>
         {#if p.id === m.task.project_id}<span class="muted small">current</span>{/if}
       {/snippet}

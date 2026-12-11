@@ -12,12 +12,12 @@
   installed version.
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="tickbox" Language="1033" Version="$(var.Version)"
+  <Product Id="*" Name="TickBox" Language="1033" Version="$(var.Version)"
            Manufacturer="Fady G Andrawes" UpgradeCode="5776ccbf-8815-4da5-bb68-5e832afb3ab6">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
-             Description="tickbox desktop app" Comments="Keyboard-driven task manager" />
+             Description="TickBox desktop app" Comments="Keyboard-driven task manager" />
 
-    <MajorUpgrade DowngradeErrorMessage="A newer version of tickbox is already installed." />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of TickBox is already installed." />
     <Media Id="1" Cabinet="tickbox.cab" EmbedCab="yes" />
 
     <Icon Id="tickbox.ico" SourceFile="$(var.Icon)" />
@@ -42,7 +42,7 @@
       </Directory>
       <Directory Id="ProgramMenuFolder">
         <Component Id="StartMenu" Guid="19f01316-c56d-46a9-8e00-6954ab39c6ba">
-          <Shortcut Id="AppShortcut" Name="tickbox" Description="Keyboard-driven task manager"
+          <Shortcut Id="AppShortcut" Name="TickBox" Description="Keyboard-driven task manager"
                     Target="[INSTALLDIR]tickbox-gui.exe" WorkingDirectory="INSTALLDIR" Icon="tickbox.ico" />
           <RegistryValue Root="HKCU" Key="Software\tickbox" Name="StartMenuShortcut"
                          Type="integer" Value="1" KeyPath="yes" />
@@ -50,7 +50,7 @@
       </Directory>
     </Directory>
 
-    <Feature Id="Main" Title="tickbox" Level="1">
+    <Feature Id="Main" Title="TickBox" Level="1">
       <ComponentRef Id="App" />
       <ComponentRef Id="StartMenu" />
     </Feature>

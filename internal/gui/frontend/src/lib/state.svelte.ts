@@ -21,6 +21,7 @@ export type Toast = { id: number; text: string; undo: boolean; error: boolean }
 
 export const app = $state({
   snap: null as Snapshot | null,
+  // projectId 0 is Home, where the app opens.
   query: { projectId: 0, tag: '', view: 'all', search: '', hideDone: false, sort: 'due' },
   selectedId: 0,
   modal: null as Modal | null,
@@ -117,6 +118,17 @@ export function currentProject(): Project | null {
   return app.snap.projects.find((p) => p.id === app.snap!.projectId) ?? null
 }
 
+/** Home shows the stats cards and the running tasks instead of a project. */
+export function isHome(): boolean {
+  return !app.query.tag && !app.query.projectId
+}
+
+export function goHome() {
+  app.query.projectId = 0
+  app.query.tag = ''
+  reload()
+}
+
 export function setView(view: string) {
   app.query.view = view
   reload()
@@ -150,8 +162,10 @@ export function selectEdge(last: boolean) {
 
 export function newTask() {
   const snap = app.snap
-  if (!snap?.projects.length) return
-  const projectId = currentProject()?.id ?? snap.projects[0].id
+  if (!snap) return
+  // From Home or a tag filter, a new task goes to the first project; with
+  // no projects at all, the service makes one.
+  const projectId = currentProject()?.id ?? snap.projects[0]?.id ?? 0
   app.modal = {
     kind: 'form',
     agentLocked: '',
@@ -335,8 +349,8 @@ export function confirmDeleteProject(project: Project) {
   app.modal = {
     kind: 'confirm',
     title: `Delete ${project.name}?`,
-    text: project.open_count
-      ? `Its tasks move to Inbox. This can't be undone.`
+    text: project.task_count
+      ? `Its ${project.task_count === 1 ? 'task is' : `${project.task_count} tasks are`} deleted with it. This can't be undone.`
       : `This can't be undone.`,
     confirm: 'Delete project',
     run: () => act(() => api.DeleteProject(project.id)),
@@ -358,10 +372,6 @@ export function confirmDeleteTag(tag: Tag) {
       await act(() => api.DeleteTag(tag.id))
     },
   }
-}
-
-export function isInbox(project: Project): boolean {
-  return project.name.toLowerCase() === 'inbox'
 }
 
 // ---- updates ---------------------------------------------------------------

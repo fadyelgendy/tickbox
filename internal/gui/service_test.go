@@ -21,6 +21,9 @@ func newTestService(t *testing.T) (*Service, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
+	if _, err := db.CreateProject(context.Background(), "Inbox"); err != nil {
+		t.Fatal(err)
+	}
 	return NewService(db, path, "test"), db
 }
 
@@ -50,24 +53,46 @@ func stubAgents(t *testing.T) (started *[]string) {
 	return started
 }
 
+// inbox is the test project made by newTestService.
 func inbox(t *testing.T, s *Service) int64 {
 	t.Helper()
 	snap, err := s.Snapshot(Query{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return snap.ProjectID
+	if len(snap.Projects) == 0 {
+		t.Fatal("no projects")
+	}
+	return snap.Projects[0].ID
 }
 
-func TestSnapshotDefaultsToFirstProject(t *testing.T) {
-	s, _ := newTestService(t)
+func TestSnapshotOpensOnHome(t *testing.T) {
+	s, db := newTestService(t)
 	stubAgents(t)
+	project := inbox(t, s)
+	ctx := context.Background()
+	idle := model.Task{ProjectID: project, Title: "Idle", Status: model.StatusTodo}
+	busy := model.Task{ProjectID: project, Title: "Busy", Status: model.StatusInProgress}
+	for _, task := range []*model.Task{&idle, &busy} {
+		if err := db.CreateTask(ctx, task, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Home (no project, or one that's gone) lists the running tasks.
 	snap, err := s.Snapshot(Query{ProjectID: 999})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(snap.Projects) == 0 || snap.ProjectID != snap.Projects[0].ID {
-		t.Fatalf("project = %d, projects = %+v", snap.ProjectID, snap.Projects)
+	if snap.ProjectID != 0 || len(snap.Tasks) != len(snap.Active) {
+		t.Fatalf("home: project = %d, tasks = %d, active = %d", snap.ProjectID, len(snap.Tasks), len(snap.Active))
+	}
+	for _, task := range snap.Tasks {
+		if task.ID == idle.ID {
+			t.Fatal("Home lists a task that isn't running")
+		}
+	}
+	if snap, _ := s.Snapshot(Query{ProjectID: project}); snap.ProjectID != project || len(snap.Tasks) != 2 {
+		t.Fatalf("project: id = %d, tasks = %d; want %d with 2", snap.ProjectID, len(snap.Tasks), project)
 	}
 	if snap.Tasks == nil {
 		t.Fatal("tasks should be an empty list, not null, for the frontend")
@@ -322,8 +347,8 @@ func TestProjectsAndTags(t *testing.T) {
 	s, _ := newTestService(t)
 	stubAgents(t)
 	project := inbox(t, s)
-	if _, err := s.RenameProject(project, "Elsewhere"); err == nil {
-		t.Fatal("renamed Inbox")
+	if _, err := s.RenameProject(project, "Elsewhere"); err != nil {
+		t.Fatalf("rename Inbox: %v", err)
 	}
 	p, err := s.CreateProject("Side")
 	if err != nil {
@@ -345,7 +370,7 @@ func TestProjectsAndTags(t *testing.T) {
 		t.Fatalf("delete tag = %q, %v", msg, err)
 	}
 	msg, err := s.DeleteProject(p.ID)
-	if err != nil || !strings.Contains(msg, "moved to Inbox") {
+	if err != nil || !strings.Contains(msg, "and 1 task") {
 		t.Fatalf("delete project = %q, %v", msg, err)
 	}
 }

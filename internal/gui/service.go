@@ -76,7 +76,7 @@ func ctx() (context.Context, context.CancelFunc) {
 
 // Query selects the tasks to list, like the TUI's sidebar and views.
 type Query struct {
-	ProjectID int64  `json:"projectId"` // 0: the first project, unless Tag is set
+	ProjectID int64  `json:"projectId"` // 0: Home, which lists the running tasks, unless Tag is set
 	Tag       string `json:"tag"`       // filter by tag across every project
 	View      string `json:"view"`      // all, today, upcoming, done
 	Search    string `json:"search"`
@@ -91,6 +91,8 @@ type Stats struct {
 	Overdue  int `json:"overdue"`
 	DueToday int `json:"dueToday"`
 	Upcoming int `json:"upcoming"`
+	// DoneToday counts tasks finished today.
+	DoneToday int `json:"doneToday"`
 }
 
 // Running is a timer that is running. Several tasks can be timed at once.
@@ -111,7 +113,7 @@ type Snapshot struct {
 	Projects  []model.Project `json:"projects"`
 	Tags      []model.Tag     `json:"tags"`
 	Tasks     []model.Task    `json:"tasks"`
-	ProjectID int64           `json:"projectId"` // the project listed, 0 with a tag filter
+	ProjectID int64           `json:"projectId"` // the project listed, 0 on Home or with a tag filter
 	Stats     Stats           `json:"stats"`
 	Running   []Running       `json:"running"` // oldest first
 	Active    []model.Task    `json:"active"`  // tasks being worked on, in any project
@@ -137,16 +139,16 @@ func (s *Service) Snapshot(q Query) (Snapshot, error) {
 		HideDone: q.HideDone,
 		Sort:     store.Sort(orDefault(q.Sort, string(store.SortDue))),
 	}
-	if q.Tag == "" {
+	home := q.Tag == "" && !hasProject(snap.Projects, q.ProjectID)
+	if q.Tag == "" && !home {
 		snap.ProjectID = q.ProjectID
-		if !hasProject(snap.Projects, snap.ProjectID) && len(snap.Projects) > 0 {
-			snap.ProjectID = snap.Projects[0].ID
-		}
 		id := snap.ProjectID
 		filter.ProjectID = &id
 	}
-	if snap.Tasks, err = s.db.Tasks(c, filter); err != nil {
-		return snap, err
+	if !home {
+		if snap.Tasks, err = s.db.Tasks(c, filter); err != nil {
+			return snap, err
+		}
 	}
 	if snap.Tags, err = s.db.Tags(c); err != nil {
 		return snap, err
@@ -155,7 +157,7 @@ func (s *Service) Snapshot(q Query) (Snapshot, error) {
 	if err != nil {
 		return snap, err
 	}
-	snap.Stats = Stats{st.Total, st.Open, st.Done, st.Overdue, st.DueToday, st.Upcoming}
+	snap.Stats = Stats{st.Total, st.Open, st.Done, st.Overdue, st.DueToday, st.Upcoming, st.DoneToday}
 	if snap.Running, err = s.running(c); err != nil {
 		return snap, err
 	}
@@ -164,6 +166,10 @@ func (s *Service) Snapshot(q Query) (Snapshot, error) {
 	}
 	if snap.Active == nil {
 		snap.Active = []model.Task{}
+	}
+	if home {
+		// Home lists the running tasks, so they can be selected and acted on.
+		snap.Tasks = snap.Active
 	}
 	for _, kind := range agent.Kinds {
 		snap.Agents = append(snap.Agents, AgentKind{ID: kind.ID, Name: kind.Name, Installed: agentInstalled(kind)})
@@ -289,6 +295,12 @@ func (s *Service) SaveTask(in TaskInput) (SaveResult, error) {
 	}
 	if in.Priority < int(model.PriorityNone) || in.Priority > int(model.PriorityHigh) {
 		return SaveResult{}, errors.New("unknown priority")
+	}
+	if in.ProjectID == 0 {
+		// Saved from Home with no project picked.
+		if in.ProjectID, err = s.db.DefaultProject(c); err != nil {
+			return SaveResult{}, err
+		}
 	}
 	project, err := s.db.ProjectByID(c, in.ProjectID)
 	if err != nil {
@@ -657,13 +669,13 @@ func (s *Service) DeleteProject(id int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	moved, err := s.db.DeleteProject(c, id)
+	deleted, err := s.db.DeleteProject(c, id)
 	if err != nil {
 		return "", err
 	}
 	msg := "✓ Deleted " + project.Name
-	if moved > 0 {
-		msg += fmt.Sprintf(" · %d %s moved to Inbox", moved, plural(moved, "task", "tasks"))
+	if deleted > 0 {
+		msg += fmt.Sprintf(" and %d %s", deleted, plural(deleted, "task", "tasks"))
 	}
 	return msg, nil
 }

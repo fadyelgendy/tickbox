@@ -111,7 +111,7 @@ func (a App) logScreen() string {
 	run := a.logView.run
 	status := agentStatusText(run.Status)
 	title := truncate("“"+titleLine(a.logView.title, width)+"”", max(width-40, 10))
-	header := padRight(badgeStyle.Render("TICKBOX")+"  "+brightStyle.Render(agent.Name(run.Agent)+" log")+"  "+mutedStyle.Render(title+" · "+status), width)
+	header := padRight(badgeStyle.Render(AppName)+"  "+brightStyle.Render(agent.Name(run.Agent)+" log")+"  "+mutedStyle.Render(title+" · "+status), width)
 	bodyHeight := max(a.height-3-2*a.verticalMargin(), 6)
 	body := pane(width, bodyHeight, true).Render(a.logView.viewport.View())
 	hints := hint(

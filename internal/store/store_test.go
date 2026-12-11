@@ -27,8 +27,17 @@ func TestMigrationsAndProjectSeed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Projects() error = %v", err)
 	}
-	if len(projects) != 1 || projects[0].Name != "Inbox" {
-		t.Fatalf("seeded projects = %+v, want Inbox", projects)
+	// Inbox is no longer built in: a new database has no projects.
+	if len(projects) != 0 {
+		t.Fatalf("projects = %+v, want none", projects)
+	}
+	// A task saved without a project goes to a new General project.
+	task := model.Task{Title: "Loose", Status: model.StatusTodo}
+	if err := s.CreateTask(ctx, &task, nil); err != nil {
+		t.Fatalf("CreateTask() error = %v", err)
+	}
+	if got, _ := s.Task(ctx, task.ID); got.ProjectName != DefaultProjectName {
+		t.Fatalf("task without a project went to %q, want %s", got.ProjectName, DefaultProjectName)
 	}
 	// Applying again should be harmless.
 	if err := s.Migrate(ctx); err != nil {
@@ -85,7 +94,7 @@ func TestTaskCRUDAndRelations(t *testing.T) {
 func TestCascadeDeleteAndRestore(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
-	task := model.Task{ProjectID: 1, Title: "Delete me", Status: model.StatusTodo}
+	task := model.Task{ProjectName: "Inbox", Title: "Delete me", Status: model.StatusTodo}
 	task.Subtasks = []model.Subtask{{Title: "child"}}
 	if err := s.CreateTask(ctx, &task, []string{"delete"}); err != nil {
 		t.Fatalf("CreateTask() error = %v", err)
@@ -154,18 +163,12 @@ func TestProjectCreateRenameDelete(t *testing.T) {
 	if err := s.RenameProject(ctx, project.ID, "Books"); err != nil {
 		t.Fatalf("RenameProject() error = %v", err)
 	}
-	if err := s.RenameProject(ctx, project.ID, "inbox"); !errors.Is(err, ErrProjectExists) {
-		t.Fatalf("rename onto Inbox error = %v, want ErrProjectExists", err)
-	}
-	inbox, err := s.ProjectByName(ctx, "Inbox")
+	other, err := s.CreateProject(ctx, "Other")
 	if err != nil {
-		t.Fatalf("ProjectByName(Inbox) error = %v", err)
+		t.Fatalf("CreateProject() error = %v", err)
 	}
-	if err := s.RenameProject(ctx, inbox.ID, "Other"); !errors.Is(err, ErrProtectedProject) {
-		t.Fatalf("rename Inbox error = %v, want ErrProtectedProject", err)
-	}
-	if _, err := s.DeleteProject(ctx, inbox.ID); !errors.Is(err, ErrProtectedProject) {
-		t.Fatalf("delete Inbox error = %v, want ErrProtectedProject", err)
+	if err := s.RenameProject(ctx, project.ID, "other"); !errors.Is(err, ErrProjectExists) {
+		t.Fatalf("rename onto Other error = %v, want ErrProjectExists", err)
 	}
 
 	for _, title := range []string{"One", "Two"} {
@@ -174,30 +177,26 @@ func TestProjectCreateRenameDelete(t *testing.T) {
 			t.Fatalf("CreateTask() error = %v", err)
 		}
 	}
-	moved, err := s.DeleteProject(ctx, project.ID)
+	deleted, err := s.DeleteProject(ctx, project.ID)
 	if err != nil {
 		t.Fatalf("DeleteProject() error = %v", err)
 	}
-	if moved != 2 {
-		t.Fatalf("moved = %d, want 2", moved)
+	if deleted != 2 {
+		t.Fatalf("deleted = %d, want 2", deleted)
 	}
-	tasks, err := s.Tasks(ctx, TaskFilter{ProjectID: &inbox.ID, View: ViewAll})
-	if err != nil {
-		t.Fatalf("Tasks() error = %v", err)
-	}
-	if len(tasks) != 2 {
-		t.Fatalf("Inbox tasks after delete = %d, want 2", len(tasks))
+	if st, _ := Counters(ctx, s); st.Total != 0 {
+		t.Fatalf("tasks after delete = %d, want 0", st.Total)
 	}
 	projects, _ := s.Projects(ctx)
-	if len(projects) != 1 {
-		t.Fatalf("projects after delete = %+v, want only Inbox", projects)
+	if len(projects) != 1 || projects[0].ID != other.ID {
+		t.Fatalf("projects after delete = %+v, want only Other", projects)
 	}
 }
 
 func TestTagRenameDeleteAndHidingUnused(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
-	task := model.Task{ProjectID: 1, Title: "Tagged", Status: model.StatusTodo}
+	task := model.Task{ProjectName: "Inbox", Title: "Tagged", Status: model.StatusTodo}
 	if err := s.CreateTask(ctx, &task, []string{"#alpha", "#beta"}); err != nil {
 		t.Fatalf("CreateTask() error = %v", err)
 	}

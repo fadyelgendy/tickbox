@@ -38,8 +38,8 @@ func TestUpdateProjectSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Projects() error = %v", err)
 	}
-	if projects[1].SourcePath != dir {
-		t.Fatalf("Projects()[1].SourcePath = %q, want %q", projects[1].SourcePath, dir)
+	if projects[0].SourcePath != dir {
+		t.Fatalf("Projects()[0].SourcePath = %q, want %q", projects[1].SourcePath, dir)
 	}
 
 	// Clearing both fields is allowed.
@@ -104,7 +104,7 @@ func TestProjectAgentAccess(t *testing.T) {
 			if err != nil {
 				return model.Project{}, err
 			}
-			return all[1], nil
+			return all[0], nil
 		},
 	} {
 		if got, err := get(); err != nil || got.AgentAccess != model.AccessGuarded {
