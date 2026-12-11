@@ -55,7 +55,16 @@
       <span class="chev" class:open><Icon name="chevron-down" size={14} /></span>
     </button>
     {#if open}
-      <div class="cards">
+      {@const showProject = tasks.some((t) => projectName(t))}
+      <div class="table" class:with-project={showProject}>
+        <div class="row header" aria-hidden="true">
+          <span></span>
+          <span>Task</span>
+          <span class="c-agent">Agent</span>
+          <span class="c-subs">Subtasks</span>
+          {#if showProject}<span class="c-project">Project</span>{/if}
+          <span class="c-time">Time</span>
+        </div>
         {#each tasks as t (t.id)}
           {@const entry = runningEntry(t)}
           {@const agent = agentName(t)}
@@ -64,33 +73,43 @@
           {@const subsDone = subs.filter((s) => s.done).length}
           {@const desc = shortDescription(t.notes)}
           {@const project = projectName(t)}
-          <button class="card" class:selected={t.id === app.selectedId} onclick={() => show(t)} title={t.title}>
-            <div class="top">
-              <span class="state" class:timing={!!entry} class:agent={working && !entry}>
-                {#if entry}<Icon name="play" size={11} />{:else if working}<Icon name="bot" size={13} />{:else}<Icon name="clock" size={13} />{/if}
-              </span>
+          <button class="row task" class:selected={t.id === app.selectedId} onclick={() => show(t)} title={t.title}>
+            <span class="state" class:timing={!!entry} class:agent={working && !entry}>
+              {#if entry}<Icon name="play" size={11} />{:else if working}<Icon name="bot" size={13} />{:else}<Icon name="clock" size={13} />{/if}
+            </span>
+            <span class="c-task">
               <span class="title">{t.title}</span>
+              <span class="desc" class:none={!desc}>{desc || 'No description'}</span>
+            </span>
+            <span class="c-agent">
+              {#if agent}
+                <span class="chip agent" class:working title={working ? `${agent} is working on it` : `${agent} starts when the task starts`}>
+                  <Icon name="bot" size={12} />{agent}{working ? '' : ' · queued'}
+                </span>
+              {:else}
+                <span class="faint">—</span>
+              {/if}
+            </span>
+            <span class="c-subs" title={subs.length ? `${subsDone} of ${subs.length} subtasks done, ${subs.length - subsDone} remaining` : 'No subtasks'}>
+              {#if subs.length}
+                <span class="meter"><span style="width: {(subsDone / subs.length) * 100}%"></span></span>
+                <span class="mono">{subsDone}/{subs.length}</span>
+              {:else}
+                <span class="faint">—</span>
+              {/if}
+            </span>
+            {#if showProject}
+              <span class="c-project">
+                {#if project}<Icon name="folder" size={12} /><span class="ellipsis">{project}</span>{:else}<span class="faint">—</span>{/if}
+              </span>
+            {/if}
+            <span class="c-time">
               {#if entry}
                 <span class="timer mono live" title="Time tracked, timer running">{stopwatch(trackedSeconds(t, app.now))}</span>
               {:else}
                 <span class="timer mono" title="Time tracked">{duration(trackedSeconds(t, app.now))}</span>
               {/if}
-            </div>
-            <div class="desc" class:none={!desc}>{desc || 'No description'}</div>
-            <div class="foot">
-              {#if agent}
-                <span class="chip agent" class:working title={working ? `${agent} is working on it` : `${agent} starts when the task starts`}>
-                  <Icon name="bot" size={12} />{agent}{working ? '' : ' · queued'}
-                </span>
-              {/if}
-              {#if subs.length}
-                <span class="chip subs" title="{subsDone} of {subs.length} subtasks done, {subs.length - subsDone} remaining">
-                  <span class="meter"><span style="width: {(subsDone / subs.length) * 100}%"></span></span>
-                  {subsDone}/{subs.length} done · {subs.length - subsDone} left
-                </span>
-              {/if}
-              {#if project}<span class="chip project"><Icon name="folder" size={12} />{project}</span>{/if}
-            </div>
+            </span>
           </button>
         {/each}
       </div>
@@ -101,6 +120,7 @@
 <style>
   .running {
     flex: none;
+    container-type: inline-size;
     padding: 12px 20px 4px;
     border-bottom: 1px solid var(--border);
   }
@@ -144,42 +164,66 @@
   .chev.open {
     transform: none;
   }
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-    gap: 8px;
-    max-height: 220px;
+  .table {
+    --cols: 20px minmax(0, 1fr) minmax(0, 150px) 74px 76px;
+    max-height: 240px;
     overflow-y: auto;
-    padding: 8px 0 10px;
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    min-width: 0;
-    padding: 9px 11px;
+    margin: 6px 0 8px;
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--surface);
+  }
+  .table.with-project {
+    --cols: 20px minmax(0, 1fr) minmax(0, 150px) 74px minmax(0, 120px) 76px;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: var(--cols);
+    align-items: center;
+    column-gap: 10px;
+    width: 100%;
+    padding: 0 11px;
+  }
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 26px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  .header > span {
+    font-size: 11px;
+    color: var(--faint);
+  }
+  .task {
+    min-height: 42px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
     color: var(--text);
     text-align: left;
     font: inherit;
     cursor: pointer;
   }
-  .card:hover {
+  .task:last-child {
+    border-bottom: 0;
+  }
+  .task:hover {
     background: var(--hover);
   }
-  .card.selected {
-    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  }
-  .top {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
+  .task.selected {
+    background: var(--selected);
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   .state {
-    flex: none;
     display: grid;
     place-items: center;
     width: 20px;
@@ -196,17 +240,52 @@
     color: var(--info);
     background: color-mix(in srgb, var(--info) 14%, transparent);
   }
-  .title {
-    flex: 1;
+  .c-task {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
     min-width: 0;
+  }
+  .title,
+  .desc,
+  .ellipsis {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .title {
     font-weight: 600;
     color: var(--bright);
   }
+  .desc {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .desc.none {
+    opacity: 0.6;
+    font-style: italic;
+  }
+  .c-agent {
+    display: flex;
+    min-width: 0;
+  }
+  .c-subs,
+  .c-project {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .c-time {
+    text-align: right;
+  }
+  .faint {
+    color: var(--faint);
+    font-size: 12px;
+  }
   .timer {
-    flex: none;
     font-size: 12.5px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
@@ -215,37 +294,20 @@
     color: var(--low);
     font-weight: 600;
   }
-  .desc {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-  .desc.none {
-    opacity: 0.6;
-    font-style: italic;
-  }
-  .foot {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-  .foot:empty {
-    display: none;
-  }
   .chip {
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    max-width: 100%;
     height: 20px;
     padding: 0 7px;
     border-radius: 999px;
     font-size: 12px;
     color: var(--muted);
-    background: var(--bg, transparent);
     border: 1px solid var(--border);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .chip.agent {
     color: var(--info);
@@ -256,7 +318,8 @@
     border-color: transparent;
   }
   .meter {
-    width: 28px;
+    flex: none;
+    width: 24px;
     height: 4px;
     border-radius: 2px;
     background: var(--border);
@@ -266,6 +329,24 @@
     display: block;
     height: 100%;
     background: var(--low);
+  }
+  /* Narrow columns drop the project, then the subtasks. */
+  @container (max-width: 620px) {
+    .table.with-project {
+      --cols: 20px minmax(0, 1fr) minmax(0, 140px) 74px 76px;
+    }
+    .c-project {
+      display: none;
+    }
+  }
+  @container (max-width: 460px) {
+    .table,
+    .table.with-project {
+      --cols: 20px minmax(0, 1fr) minmax(0, 120px) 76px;
+    }
+    .c-subs {
+      display: none;
+    }
   }
   @keyframes blink {
     50% {

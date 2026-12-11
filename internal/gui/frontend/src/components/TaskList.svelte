@@ -98,20 +98,34 @@
 </div>
 
 <div class="list" bind:this={listEl} role="listbox" aria-label="Tasks">
+  {#if tasks.length}
+    <div class="row header" aria-hidden="true">
+      <span></span>
+      <span class="c-prio" title="Priority">Pri</span>
+      <span>Task</span>
+      <span class="c-tags">Tags</span>
+      <span class="c-status">Status</span>
+      <span class="c-subs">Subtasks</span>
+      <span class="c-due">Due</span>
+    </div>
+  {/if}
   {#each tasks as t (t.id)}
     {@const overdue = isOverdue(t)}
     {@const done = t.status === 'done'}
-    {@const subsDone = (t.subtasks ?? []).filter((s) => s.done).length}
+    {@const subs = t.subtasks ?? []}
+    {@const subsDone = subs.filter((s) => s.done).length}
+    {@const timing = !!runningEntry(t)}
     <!-- Rows are driven by the window-wide shortcuts (j/k, x, e…). -->
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
-      class="task"
+      class="row task"
       class:selected={t.id === app.selectedId}
       class:done
       data-id={t.id}
       role="option"
       aria-selected={t.id === app.selectedId}
       tabindex="-1"
+      title={t.title}
       onclick={() => (app.selectedId = t.id)}
       ondblclick={() => editTask(t)}
       oncontextmenu={(e) => {
@@ -131,36 +145,46 @@
       >
         {#if done}<Icon name="check" size={12} />{/if}
       </button>
-      <span class="prio mono p{t.priority}" title="{priorities[t.priority].label} priority">{priorities[t.priority].marker}</span>
-      <div class="main">
-        <div class="title">{t.title}</div>
-        {#if t.tags?.length || t.subtasks?.length || t.agent_run || agentQueued(t) || runningEntry(t) || t.status === 'in_progress' || app.query.tag}
-          <div class="meta">
-            {#if runningEntry(t)}<span class="chip timing"><span class="dot"></span>timing</span>{/if}
-            {#if t.status === 'in_progress' && !runningEntry(t)}<span class="chip progress">in progress</span>{/if}
-            {#if agentQueued(t)}
-              <span class="chip agent queued" title="Agent starts when you start the task">
-                <Icon name="bot" size={12} />
-                queued
-              </span>
-            {:else if t.agent_run}
-              <span class="chip agent {t.agent_run.status}" title="Agent: {agentStatusText(t.agent_run.status)}">
-                <Icon name="bot" size={12} />
-                {agentStatusText(t.agent_run.status)}
-              </span>
-            {/if}
-            {#if t.subtasks?.length}<span class="chip">☑ {subsDone}/{t.subtasks.length}</span>{/if}
-            {#if app.query.tag}<span class="chip project">{t.project_name}</span>{/if}
-            {#each t.tags ?? [] as tag}<span class="tag" style:--tag={tag.color}>#{tag.name}</span>{/each}
-          </div>
+      <span class="c-prio prio mono p{t.priority}" title="{priorities[t.priority].label} priority">{priorities[t.priority].marker}</span>
+      <span class="c-title">
+        <span class="title">{t.title}</span>
+        {#if app.query.tag && t.project_name}<span class="project muted">{t.project_name}</span>{/if}
+      </span>
+      <span class="c-tags">
+        {#each t.tags ?? [] as tag}<span class="tag" style:--tag={tag.color}>#{tag.name}</span>{/each}
+      </span>
+      <span class="c-status">
+        {#if t.agent_run && agentActive(t)}
+          <span class="chip agent {t.agent_run.status}" title="Agent: {agentStatusText(t.agent_run.status)}{timing ? ', timer running' : ''}">
+            <Icon name="bot" size={12} />{agentStatusText(t.agent_run.status)}
+          </span>
+        {:else if timing}
+          <span class="chip timing"><span class="dot"></span>timing</span>
+        {:else if agentQueued(t)}
+          <span class="chip agent queued" title="Agent starts when you start the task"><Icon name="bot" size={12} />queued</span>
+        {:else if t.agent_run}
+          <span class="chip agent {t.agent_run.status}" title="Agent: {agentStatusText(t.agent_run.status)}">
+            <Icon name="bot" size={12} />{agentStatusText(t.agent_run.status)}
+          </span>
+        {:else if t.status === 'in_progress'}
+          <span class="chip progress">in progress</span>
+        {:else if done}
+          <span class="faint">done</span>
+        {:else}
+          <span class="faint">todo</span>
         {/if}
-      </div>
-      {#if t.due_at}
-        <span class="due" class:overdue class:today={isDueToday(t)}>
-          <Icon name="calendar" size={12} />
-          {dueLabel(t.due_at, new Date(app.now))}
-        </span>
-      {/if}
+      </span>
+      <span class="c-subs" title={subs.length ? `${subsDone} of ${subs.length} subtasks done` : 'No subtasks'}>
+        {#if subs.length}
+          <span class="meter"><span style="width: {(subsDone / subs.length) * 100}%"></span></span>
+          <span class="mono">{subsDone}/{subs.length}</span>
+        {:else}
+          <span class="faint">—</span>
+        {/if}
+      </span>
+      <span class="c-due due" class:overdue={overdue && !done} class:today={isDueToday(t)}>
+        {#if t.due_at}{dueLabel(t.due_at, new Date(app.now))}{:else}<span class="faint">—</span>{/if}
+      </span>
     </div>
   {:else}
     {#if app.snap}
@@ -233,17 +257,46 @@
     overflow-y: auto;
     padding: 0 10px 16px;
     outline: none;
+    container-type: inline-size;
+  }
+  /* Every row shares one column template so the cells line up. */
+  .row {
+    display: grid;
+    grid-template-columns: 18px 24px minmax(0, 1fr) minmax(0, 150px) 132px 74px 96px;
+    align-items: center;
+    column-gap: 10px;
+    padding: 0 12px 0 10px;
+  }
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 30px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--faint);
+    margin-bottom: 4px;
+  }
+  .header > span {
+    font-size: 11px;
+    color: var(--faint);
   }
   .task {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 46px;
-    padding: 7px 12px 7px 10px;
+    min-height: 38px;
+    scroll-margin-top: 36px;
+    padding-top: 4px;
+    padding-bottom: 4px;
     border-radius: 8px;
     border: 1px solid transparent;
     cursor: pointer;
     outline: none;
+  }
+  .task + .task {
+    margin-top: 1px;
   }
   .task:hover {
     background: var(--hover);
@@ -253,7 +306,6 @@
     border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   }
   .check {
-    flex: none;
     display: grid;
     place-items: center;
     width: 18px;
@@ -273,22 +325,29 @@
     background: var(--accent);
     border-color: var(--accent);
   }
-  .prio {
-    flex: none;
-    width: 22px;
-    font-size: 12px;
-    font-weight: 700;
+  .c-prio {
     text-align: center;
   }
-  .main {
-    flex: 1;
+  .prio {
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .c-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
     min-width: 0;
   }
   .title {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text);
+  }
+  .project {
+    flex: none;
+    font-size: 12px;
   }
   .selected .title {
     color: var(--bright);
@@ -297,11 +356,49 @@
     color: var(--faint);
     text-decoration: line-through;
   }
-  .meta {
+  .c-tags {
     display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-    margin-top: 4px;
+    gap: 4px;
+    min-width: 0;
+    overflow: hidden;
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+  }
+  .header .c-tags {
+    mask-image: none;
+  }
+  .done .c-tags {
+    opacity: 0.55;
+  }
+  .c-status {
+    display: flex;
+    min-width: 0;
+    font-size: 12px;
+  }
+  .c-subs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .c-due {
+    text-align: right;
+  }
+  .faint {
+    color: var(--faint);
+  }
+  .meter {
+    flex: none;
+    width: 24px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .meter span {
+    display: block;
+    height: 100%;
+    background: var(--low);
   }
   .chip {
     display: inline-flex;
@@ -314,6 +411,9 @@
     color: var(--muted);
     background: var(--surface);
     border: 1px solid var(--border);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .chip.timing,
   .chip.progress {
@@ -331,6 +431,11 @@
   @keyframes blink {
     50% {
       opacity: 0.3;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .chip .dot {
+      animation: none;
     }
   }
   .chip.agent.queued {
@@ -354,13 +459,12 @@
     border-color: transparent;
   }
   .due {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
     font-size: 12.5px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .due.today {
     color: var(--medium);
@@ -370,6 +474,31 @@
   }
   .done .due {
     color: var(--faint);
+  }
+  /* Narrow columns drop the least important cells first. */
+  @container (max-width: 780px) {
+    .row {
+      grid-template-columns: 18px 24px minmax(0, 1fr) 132px 74px 96px;
+    }
+    .c-tags {
+      display: none;
+    }
+  }
+  @container (max-width: 540px) {
+    .row {
+      grid-template-columns: 18px 24px minmax(0, 1fr) 128px 84px;
+    }
+    .c-subs {
+      display: none;
+    }
+  }
+  @container (max-width: 400px) {
+    .row {
+      grid-template-columns: 18px 24px minmax(0, 1fr) 84px;
+    }
+    .c-status {
+      display: none;
+    }
   }
   .empty {
     display: grid;

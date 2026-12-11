@@ -13,7 +13,11 @@ import (
 
 // runningPaneMaxTasks caps the running pane so the task list keeps most of
 // the middle column; the heading counts any tasks left out.
-const runningPaneMaxTasks = 3
+const runningPaneMaxTasks = 5
+
+// runningPaneChrome is the pane's lines besides its task rows: two border
+// lines, the heading and the column header.
+const runningPaneChrome = 4
 
 // runningPaneHeight is how tall the running pane above the task list is,
 // or 0 when nothing runs or the terminal is too short to spare the room.
@@ -22,16 +26,16 @@ func (a App) runningPaneHeight(paneHeight int) int {
 	if shown == 0 {
 		return 0
 	}
-	return 3 + 2*shown
+	return runningPaneChrome + shown
 }
 
-// runningPaneTasks is how many running tasks fit in the pane: each takes two
-// lines, and the pane takes at most about two fifths of the column.
+// runningPaneTasks is how many running tasks fit in the pane: each takes one
+// line, and the pane takes at most about two fifths of the column.
 func (a App) runningPaneTasks(paneHeight int) int {
 	if len(a.active) == 0 {
 		return 0
 	}
-	fit := (paneHeight*2/5 - 3) / 2
+	fit := paneHeight*2/5 - runningPaneChrome
 	return clamp(min(len(a.active), runningPaneMaxTasks), 0, max(fit, 0))
 }
 
@@ -46,48 +50,58 @@ func (a App) middleView(width, height int) string {
 		a.listView(width, height-runningHeight))
 }
 
-// runningView lists the tasks being worked on in any project, so it's clear
-// at a glance what is running.
+// runningRow is one running task's cells, before they are laid out.
+type runningRow struct {
+	marker, title, desc, agent, subtasks, project, clock string
+}
+
+// runningColumns are the widths of the running table's optional columns; 0
+// leaves a column out.
+type runningColumns struct {
+	agent, subtasks, project, clock int
+}
+
+// runningView lists the tasks being worked on in any project as a table, so
+// it's clear at a glance what is running: the task and a short description,
+// the agent on it, subtask progress, its project and the time tracked.
 func (a App) runningView(width, height int) string {
 	now := time.Now()
 	innerWidth := width - 4
-	shown := clamp((height-3)/2, 0, len(a.active))
+	shown := clamp(height-runningPaneChrome, 0, len(a.active))
 
 	heading := headingStyle.Render(truncate(fmt.Sprintf("RUNNING · %d", len(a.active)), innerWidth))
 	if hidden := len(a.active) - shown; hidden > 0 {
 		more := mutedStyle.Render(fmt.Sprintf("+%d more", hidden))
 		heading = padRight(heading, max(innerWidth-lipgloss.Width(more), 0)) + more
 	}
-	lines := []string{heading}
-	for _, task := range a.active[:shown] {
-		lines = append(lines, a.runningTaskLines(task, innerWidth, now)...)
+
+	rows := make([]runningRow, shown)
+	for i, task := range a.active[:shown] {
+		rows[i] = a.runningRow(task, now)
+	}
+	cols := runningTableColumns(rows, innerWidth)
+
+	lines := []string{heading, runningHeaderLine(cols, innerWidth)}
+	for _, row := range rows {
+		lines = append(lines, runningRowLine(row, cols, innerWidth))
 	}
 	return pane(width, height, false).Render(strings.Join(lines, "\n"))
 }
 
-// runningTaskLines renders one running task in two lines: a marker, the
-// title and its timer, then a short description, the agent and subtask
-// progress.
-func (a App) runningTaskLines(task model.Task, width int, now time.Time) []string {
-	marker := lipgloss.NewStyle().Foreground(c(colorPalette.Accent)).Render("●")
-	var clock string
+// runningRow collects the cells of one running task.
+func (a App) runningRow(task model.Task, now time.Time) runningRow {
+	row := runningRow{
+		marker: lipgloss.NewStyle().Foreground(c(colorPalette.Accent)).Render("●"),
+		title:  strings.Join(strings.Fields(task.Title), " "),
+		desc:   shortDescription(task.Notes),
+		agent:  runningAgentName(task),
+		clock:  mutedStyle.Render(formatDuration(task.TrackedTime(now))),
+	}
 	if running := task.Running(); running != nil {
-		marker = timerStyle().Render("▶")
-		clock = timerStyle().Render(formatClock(task.TrackedTime(now)))
-	} else {
-		clock = mutedStyle.Render(formatDuration(task.TrackedTime(now)))
-	}
-	if run := task.AgentRun; run != nil && run.Status.Active() && task.Running() == nil {
-		marker = lipgloss.NewStyle().Foreground(c(colorPalette.Info)).Bold(true).Render("⟳")
-	}
-	title := strings.Join(strings.Fields(task.Title), " ")
-	titleWidth := max(width-2-lipgloss.Width(clock)-1, 4)
-	first := marker + " " + brightStyle.Render(truncate(title, titleWidth))
-	first = padRight(first, max(width-lipgloss.Width(clock), 0)) + clock
-
-	var meta []string
-	if name := runningAgentName(task); name != "" {
-		meta = append(meta, lipgloss.NewStyle().Foreground(c(colorPalette.Info)).Render(name))
+		row.marker = timerStyle().Render("▶")
+		row.clock = timerStyle().Render(formatClock(task.TrackedTime(now)))
+	} else if run := task.AgentRun; run != nil && run.Status.Active() {
+		row.marker = lipgloss.NewStyle().Foreground(c(colorPalette.Info)).Bold(true).Render("⟳")
 	}
 	if total := len(task.Subtasks); total > 0 {
 		done := 0
@@ -96,28 +110,94 @@ func (a App) runningTaskLines(task model.Task, width int, now time.Time) []strin
 				done++
 			}
 		}
-		meta = append(meta, progressStyle.Render(fmt.Sprintf("✓ %d/%d", done, total))+
-			mutedStyle.Render(fmt.Sprintf(" %d left", total-done)))
+		row.subtasks = progressStyle.Render(fmt.Sprintf("✓ %d/%d", done, total)) +
+			mutedStyle.Render(fmt.Sprintf(" %d left", total-done))
 	}
 	if a.tagFilter != "" || task.ProjectName != a.activeProjectName() {
-		meta = append(meta, mutedStyle.Render(task.ProjectName))
+		row.project = task.ProjectName
 	}
-	metaText := strings.Join(meta, mutedStyle.Render(" · "))
-	descWidth := width - 2 - lipgloss.Width(metaText)
-	if metaText != "" {
-		descWidth -= 2
+	return row
+}
+
+// runningTableColumns sizes each optional column to its widest cell, and
+// leaves out empty columns, then the least important ones while the task
+// column would get too narrow.
+func runningTableColumns(rows []runningRow, width int) runningColumns {
+	cols := runningColumns{clock: lipgloss.Width("TIME")}
+	for _, row := range rows {
+		cols.clock = max(cols.clock, lipgloss.Width(row.clock))
+		if row.agent != "" {
+			cols.agent = min(max(cols.agent, max(lipgloss.Width(row.agent), lipgloss.Width("AGENT"))), 22)
+		}
+		if row.subtasks != "" {
+			cols.subtasks = max(cols.subtasks, max(lipgloss.Width(row.subtasks), lipgloss.Width("SUBTASKS")))
+		}
+		if row.project != "" {
+			cols.project = min(max(cols.project, max(lipgloss.Width(row.project), lipgloss.Width("PROJECT"))), 16)
+		}
 	}
-	desc := ""
-	if summary := shortDescription(task.Notes); summary != "" && descWidth >= 6 {
-		desc = mutedStyle.Render(truncate(summary, descWidth))
-	} else if summary == "" && descWidth >= 14 {
-		desc = faintStyle.Render("No description")
+	const minTask = 18
+	for _, drop := range []*int{&cols.project, &cols.agent, &cols.subtasks} {
+		if runningTaskWidth(cols, width) >= minTask {
+			break
+		}
+		*drop = 0
 	}
-	second := "  " + desc
-	if metaText != "" {
-		second = padRight(second, max(width-lipgloss.Width(metaText), 0)) + metaText
+	return cols
+}
+
+// runningTaskWidth is what's left for the task column: the row minus the
+// marker and each shown column with its two-space gap.
+func runningTaskWidth(cols runningColumns, width int) int {
+	used := 2 + cols.clock + 2
+	for _, w := range []int{cols.agent, cols.subtasks, cols.project} {
+		if w > 0 {
+			used += w + 2
+		}
 	}
-	return []string{padRight(first, width), lipgloss.NewStyle().MaxWidth(width).Render(padRight(second, width))}
+	return max(width-used, 4)
+}
+
+// runningCells lays out a row's cells after the task column.
+func runningCells(cols runningColumns, agent, subtasks, project, clock string) string {
+	var out string
+	if cols.agent > 0 {
+		out += "  " + padRight(truncate(agent, cols.agent), cols.agent)
+	}
+	if cols.subtasks > 0 {
+		out += "  " + padRight(subtasks, cols.subtasks)
+	}
+	if cols.project > 0 {
+		out += "  " + padRight(truncate(project, cols.project), cols.project)
+	}
+	return out + "  " + padLeft(clock, cols.clock)
+}
+
+// runningHeaderLine names the running table's columns.
+func runningHeaderLine(cols runningColumns, width int) string {
+	taskWidth := runningTaskWidth(cols, width)
+	line := "  " + padRight("TASK", taskWidth) + runningCells(cols, "AGENT", "SUBTASKS", "PROJECT", "TIME")
+	return faintStyle.Render(truncate(line, width))
+}
+
+// runningRowLine renders one running task as a table row: the title in
+// bright, followed by its short description where there is room.
+func runningRowLine(row runningRow, cols runningColumns, width int) string {
+	taskWidth := runningTaskWidth(cols, width)
+	task := brightStyle.Render(truncate(row.title, taskWidth))
+	if room := taskWidth - lipgloss.Width(row.title) - 2; row.desc != "" && room >= 8 {
+		task += "  " + mutedStyle.Render(truncate(row.desc, room))
+	}
+	agent := row.agent
+	if agent != "" {
+		agent = lipgloss.NewStyle().Foreground(c(colorPalette.Info)).Render(truncate(agent, max(cols.agent, 1)))
+	}
+	project := row.project
+	if project != "" {
+		project = mutedStyle.Render(truncate(project, max(cols.project, 1)))
+	}
+	line := row.marker + " " + padRight(task, taskWidth) + runningCells(cols, agent, row.subtasks, project, row.clock)
+	return lipgloss.NewStyle().MaxWidth(width).Render(padRight(line, width))
 }
 
 // runningAgentName is the agent working on the task, or queued for it.
