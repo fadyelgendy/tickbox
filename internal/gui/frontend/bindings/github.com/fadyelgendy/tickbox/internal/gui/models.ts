@@ -343,6 +343,11 @@ export class Snapshot {
      * oldest first
      */
     "running": Running[];
+
+    /**
+     * tasks being worked on, in any project
+     */
+    "active": model$0.Task[];
     "agents": AgentKind[];
     "version": string;
     "dbPath": string;
@@ -366,6 +371,9 @@ export class Snapshot {
         }
         if (!("running" in $$source)) {
             this["running"] = [];
+        }
+        if (!("active" in $$source)) {
+            this["active"] = [];
         }
         if (!("agents" in $$source)) {
             this["agents"] = [];
@@ -405,6 +413,9 @@ export class Snapshot {
         }
         if ("running" in $$parsedSource) {
             $$parsedSource["running"] = $$createField5_0($$parsedSource["running"]);
+        }
+        if ("active" in $$parsedSource) {
+            $$parsedSource["active"] = $$createField2_0($$parsedSource["active"]);
         }
         if ("agents" in $$parsedSource) {
             $$parsedSource["agents"] = $$createField6_0($$parsedSource["agents"]);

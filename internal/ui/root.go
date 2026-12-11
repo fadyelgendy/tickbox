@@ -54,6 +54,8 @@ type snapshotMsg struct {
 	tags     []model.Tag
 	stats    store.Stats
 	running  []runningTimer
+	// active is every task being worked on, across all projects.
+	active []model.Task
 	// completions summarises finished work, to ring when it changes.
 	completions store.Completions
 	err         error
@@ -185,6 +187,7 @@ type App struct {
 	files       filesScreen
 
 	running      []runningTimer
+	active       []model.Task
 	timerTicking bool
 	// alerts spots finished work across reloads; a pointer, so copies of
 	// the model share it.
@@ -303,7 +306,11 @@ func loadSnapshot(filter store.TaskFilter) tea.Cmd {
 		if err != nil {
 			return errorMsg{err}
 		}
-		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats, running: running, completions: completions}
+		active, err := currentStore.RunningTasks(ctx)
+		if err != nil {
+			return errorMsg{err}
+		}
+		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats, running: running, active: active, completions: completions}
 	}
 }
 
@@ -424,7 +431,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		a.errorText, a.errorAfterLoad = a.errorAfterLoad, ""
 		a.tasks, a.projects, a.tags, a.stats = msg.tasks, msg.projects, msg.tags, msg.stats
-		a.running = msg.running
+		a.running, a.active = msg.running, msg.active
 		tick := a.startTimerTicks()
 		if a.alerts.Observe(msg.completions) && SoundAlerts {
 			tick = tea.Batch(tick, playAlert)

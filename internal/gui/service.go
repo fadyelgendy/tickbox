@@ -112,6 +112,7 @@ type Snapshot struct {
 	ProjectID int64           `json:"projectId"` // the project listed, 0 with a tag filter
 	Stats     Stats           `json:"stats"`
 	Running   []Running       `json:"running"` // oldest first
+	Active    []model.Task    `json:"active"`  // tasks being worked on, in any project
 	Agents    []AgentKind     `json:"agents"`
 	Version   string          `json:"version"`
 	DBPath    string          `json:"dbPath"`
@@ -155,6 +156,12 @@ func (s *Service) Snapshot(q Query) (Snapshot, error) {
 	snap.Stats = Stats{st.Total, st.Open, st.Done, st.Overdue, st.DueToday, st.Upcoming}
 	if snap.Running, err = s.running(c); err != nil {
 		return snap, err
+	}
+	if snap.Active, err = s.db.RunningTasks(c); err != nil {
+		return snap, err
+	}
+	if snap.Active == nil {
+		snap.Active = []model.Task{}
 	}
 	for _, kind := range agent.Kinds {
 		snap.Agents = append(snap.Agents, AgentKind{ID: kind.ID, Name: kind.Name, Installed: agentInstalled(kind)})

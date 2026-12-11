@@ -55,7 +55,7 @@ func (a App) paneView() string {
 	if sidebarWidth > 0 {
 		panes = append(panes, a.sidebarView(sidebarWidth, paneHeight), paneSpacer(paneHeight))
 	}
-	panes = append(panes, a.listView(listWidth, paneHeight))
+	panes = append(panes, a.middleView(listWidth, paneHeight))
 	if detailWidth > 0 {
 		panes = append(panes, paneSpacer(paneHeight), a.detailView(detailWidth, paneHeight))
 	}

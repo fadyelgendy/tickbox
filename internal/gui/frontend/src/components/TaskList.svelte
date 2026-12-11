@@ -17,6 +17,7 @@
   import type { Task } from '../lib/api'
   import Icon from './Icon.svelte'
   import Menu, { type MenuItem } from './Menu.svelte'
+  import RunningTasks from './RunningTasks.svelte'
 
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null)
   let listEl: HTMLDivElement | undefined = $state()
@@ -56,6 +57,8 @@
     return 'No tasks here yet.'
   }
 </script>
+
+<RunningTasks />
 
 <div class="head">
   <div>
