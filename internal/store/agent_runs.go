@@ -13,7 +13,7 @@ import (
 // Agent run errors.
 var (
 	ErrNoSource      = errors.New("the project has no source location; set it with e in the sidebar")
-	ErrAgentBusy     = errors.New("an agent is already working in this project")
+	ErrAgentBusy     = errors.New("an agent is already working on this task")
 	ErrAgentTaskDone = errors.New("task is done; reopen it to assign an agent")
 	ErrRunFinished   = errors.New("the agent run has already finished")
 )
@@ -84,8 +84,8 @@ func (s *Store) ActiveAgentRuns(ctx context.Context) ([]model.AgentRun, error) {
 // StartAgentRun records a new run of agent on a task, in the task's project
 // source folder. logPath is built from the new run's ID by logPathFor. It
 // refuses when the project has no source location, the task is done, or
-// another agent is active anywhere in the same project, since agents would
-// share the folder.
+// another agent is already working on the task. Agents on different tasks
+// of the same project run in parallel, sharing its folder.
 func (s *Store) StartAgentRun(ctx context.Context, taskID int64, agent string, logPathFor func(runID int64) string) (model.AgentRun, error) {
 	if strings.TrimSpace(agent) == "" {
 		return model.AgentRun{}, errors.New("agent is required")
@@ -113,8 +113,7 @@ func (s *Store) StartAgentRun(ctx context.Context, taskID int64, agent string, l
 	}
 	var busy int
 	if err := tx.QueryRowContext(ctx, `
-SELECT EXISTS(SELECT 1 FROM agent_runs r JOIN tasks t ON t.id=r.task_id
-              WHERE t.project_id=? AND r.status IN ('starting', 'running'))`, projectID).Scan(&busy); err != nil {
+SELECT EXISTS(SELECT 1 FROM agent_runs WHERE task_id=? AND status IN ('starting', 'running'))`, taskID).Scan(&busy); err != nil {
 		return model.AgentRun{}, err
 	}
 	if busy == 1 {

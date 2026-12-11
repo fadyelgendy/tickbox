@@ -241,14 +241,29 @@ func TestStartStopAndBusyProject(t *testing.T) {
 		return got.Status == model.AgentRunning && strings.Contains(log, "started")
 	})
 
-	// A second agent in the same project is refused.
+	// A second agent on the same task is refused.
+	if _, err := Start(ctx, f.db, f.dbPath, f.task.ID, "claude"); !errors.Is(err, store.ErrAgentBusy) {
+		t.Fatalf("second Start() on the task error = %v, want ErrAgentBusy", err)
+	}
+	// Another task in the same project gets its own agent in parallel.
 	other := model.Task{ProjectID: f.task.ProjectID, Title: "Other", Status: model.StatusTodo}
 	if err := f.db.CreateTask(ctx, &other, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Start(ctx, f.db, f.dbPath, other.ID, "claude"); !errors.Is(err, store.ErrAgentBusy) {
-		t.Fatalf("second Start() error = %v, want ErrAgentBusy", err)
+	parallel, err := Start(ctx, f.db, f.dbPath, other.ID, "claude")
+	if err != nil {
+		t.Fatalf("parallel Start() error = %v", err)
 	}
+	waitFor(t, func() bool {
+		got, _ := f.finished(t, parallel.ID)
+		return got.Status == model.AgentRunning
+	})
+	if latest, _ := f.db.AgentRun(ctx, parallel.ID); latest.Status.Active() {
+		if err := Stop(ctx, f.db, latest); err != nil {
+			t.Fatalf("Stop(parallel) error = %v", err)
+		}
+	}
+	waitFor(t, func() bool { return !alive(parallel.PID) })
 
 	current, _ := f.db.AgentRun(ctx, run.ID)
 	if err := Stop(ctx, f.db, current); err != nil {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/fadyelgendy/tickbox/internal/agent"
+	"github.com/fadyelgendy/tickbox/internal/alert"
 	"github.com/fadyelgendy/tickbox/internal/dateparse"
 	"github.com/fadyelgendy/tickbox/internal/model"
 	"github.com/fadyelgendy/tickbox/internal/store"
@@ -44,6 +45,10 @@ type Service struct {
 	undo []undoStep
 	// notify tells the frontend another process changed the database.
 	notify func()
+	// done spots finished work; notifyDone, when sound is on, tells the
+	// frontend to play the alert.
+	done       alert.Watcher
+	notifyDone func()
 }
 
 type undoStep struct {
@@ -53,6 +58,14 @@ type undoStep struct {
 
 func NewService(db *store.Store, dbPath, version string) *Service {
 	return &Service{db: db, dbPath: dbPath, version: version}
+}
+
+// checkDone tells the frontend to play the alert if a task was done or an
+// agent finished since the last check.
+func (s *Service) checkDone(c context.Context) {
+	if s.done.Check(c, s.db) && s.notifyDone != nil {
+		s.notifyDone()
+	}
 }
 
 func ctx() (context.Context, context.CancelFunc) {
@@ -78,7 +91,7 @@ type Stats struct {
 	Upcoming int `json:"upcoming"`
 }
 
-// Running is the timer that is running, if any.
+// Running is a timer that is running. Several tasks can be timed at once.
 type Running struct {
 	TaskID    int64     `json:"taskId"`
 	Title     string    `json:"title"`
@@ -98,7 +111,7 @@ type Snapshot struct {
 	Tasks     []model.Task    `json:"tasks"`
 	ProjectID int64           `json:"projectId"` // the project listed, 0 with a tag filter
 	Stats     Stats           `json:"stats"`
-	Running   *Running        `json:"running"`
+	Running   []Running       `json:"running"` // oldest first
 	Agents    []AgentKind     `json:"agents"`
 	Version   string          `json:"version"`
 	DBPath    string          `json:"dbPath"`
@@ -152,16 +165,20 @@ func (s *Service) Snapshot(q Query) (Snapshot, error) {
 	return snap, nil
 }
 
-func (s *Service) running(c context.Context) (*Running, error) {
-	entry, err := s.db.RunningEntry(c)
-	if err != nil || entry == nil {
-		return nil, err
-	}
-	task, err := s.db.Task(c, entry.TaskID)
+func (s *Service) running(c context.Context) ([]Running, error) {
+	entries, err := s.db.RunningEntries(c)
 	if err != nil {
 		return nil, err
 	}
-	return &Running{TaskID: task.ID, Title: task.Title, StartedAt: entry.StartedAt}, nil
+	out := []Running{}
+	for _, entry := range entries {
+		task, err := s.db.Task(c, entry.TaskID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Running{TaskID: task.ID, Title: task.Title, StartedAt: entry.StartedAt})
+	}
+	return out, nil
 }
 
 func hasProject(projects []model.Project, id int64) bool {
@@ -466,7 +483,7 @@ func (s *Service) SetSubtaskDone(taskID, subtaskID int64, done bool) (string, er
 }
 
 // ToggleTimer starts timing a task, or stops its timer if it is running.
-// Starting stops any other running timer.
+// Other tasks' timers keep running, so tasks can be worked on in parallel.
 func (s *Service) ToggleTimer(id int64) (string, error) {
 	c, cancel := ctx()
 	defer cancel()
@@ -476,7 +493,7 @@ func (s *Service) ToggleTimer(id int64) (string, error) {
 	}
 	if run := task.Running(); run != nil {
 		elapsed := run.Duration(time.Now())
-		if _, err := s.db.StopTimer(c); err != nil {
+		if _, err := s.db.StopTimer(c, id); err != nil {
 			return "", err
 		}
 		return "■ Stopped " + quote(task.Title) + " after " + FormatDuration(elapsed), nil
@@ -484,7 +501,7 @@ func (s *Service) ToggleTimer(id int64) (string, error) {
 	if task.Status == model.StatusDone {
 		return "", errors.New("Reopen the task to track time on it")
 	}
-	if _, err := s.db.StartTimer(c, id); err != nil {
+	if err := s.db.StartTimer(c, id); err != nil {
 		return "", err
 	}
 	msg := "▶ Timing " + quote(task.Title)
@@ -499,11 +516,16 @@ func (s *Service) ToggleTimer(id int64) (string, error) {
 	return msg, nil
 }
 
+// StopTimer stops every running timer.
 func (s *Service) StopTimer() (string, error) {
 	c, cancel := ctx()
 	defer cancel()
-	if _, err := s.db.StopTimer(c); err != nil {
+	n, err := s.db.StopAllTimers(c)
+	if err != nil {
 		return "", err
+	}
+	if n > 1 {
+		return fmt.Sprintf("■ Stopped %d timers", n), nil
 	}
 	return "■ Timer stopped", nil
 }

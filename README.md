@@ -19,6 +19,9 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 - Fuzzy search over titles, notes, and tags
 - Toggle, delete confirmation, priority cycling, project movement, and in-memory undo
 - Toast notifications, help overlay, and responsive panes
+- Work on several tasks in parallel: timers run side by side, and agents can
+  work on different tasks of the same project at once
+- A sound alert when a task is done or an agent finishes
 - AI agents: assign Claude Code or Codex to a task and, once you start the
   task, it works on it in the project's folder, following your rules; plus an MCP server (`tickbox mcp`)
 - Embedded SQLite migrations with WAL and foreign keys enabled
@@ -74,6 +77,7 @@ tickbox                 # use the platform default data location
 tickbox --seed          # seed an empty database with sample tasks
 tickbox --db ~/tasks.db # use a custom SQLite database
 tickbox --theme light   # tickbox's own light colours (or dark)
+tickbox --sound=false   # no sound when a task is done (or TICKBOX_SOUND=off)
 tickbox --version
 ```
 
@@ -89,6 +93,16 @@ If a terminal doesn't report its colours, tickbox uses its own light or dark
 palette, picking light when `COLORFGBG` says the background is light. You can
 choose either explicitly with `--theme light`, `--theme dark`, or
 `TICKBOX_THEME=light|dark`.
+
+### Sound alerts
+
+tickbox plays a short sound when a task is marked done or an agent finishes
+its run (ready for review or failed), whether you, the desktop app or an agent
+did it. The terminal app uses your system's "complete" sound (`pw-play`,
+`paplay` or `canberra-gtk-play` on Linux, `afplay` on macOS, the system sound
+on Windows) and rings the terminal bell if none is available. Turn it off with
+`--sound=false` or `TICKBOX_SOUND=off`. In the desktop app, the bell button in
+the top bar turns it on and off.
 
 ## Keyboard shortcuts
 
@@ -176,10 +190,12 @@ of use is hidden but keeps its colour if you use it again.
 | `s` | Start the timer on the selected task, or stop it if it is already running there |
 | `t` | Open the time report |
 
-Only one timer runs at a time: starting a task stops whichever one was running.
-Starting a to-do task moves it to in progress, and marking a task done stops its
-timer. The detail pane shows the running session and the total time logged on
-the task; the status line shows the running timer from any view.
+Several tasks can be started and timed in parallel: starting one leaves the
+others running, and `s` on a running task stops just that one. Starting a
+to-do task moves it to in progress, and marking a task done stops its timer.
+The detail pane shows the running session and the total time logged on the
+task; the status line shows the most recently started timer from any view,
+with a count of the others (`+2 running`).
 
 The time report lists every task with time logged, longest first, with its
 project, session count and total, plus a grand total. Use `←`/`→` to switch
@@ -254,8 +270,11 @@ it right away if the task is already in progress; choosing **None** drops a
 queued agent. While an agent is working on the task the field shows it
 instead; stop it with `A` first.
 
-Only one agent works in a project at a time, since agents share its folder.
-The project needs a source location first (press `e` on it in the sidebar).
+Agents work on tasks in parallel, one agent per task: start several tasks of
+the same project and each gets its own agent. They share the project's folder,
+so each agent is told to leave the others' changes alone and to commit only its
+own files. The project needs a source location first (press `e` on it in the
+sidebar).
 
 ### Agent access
 

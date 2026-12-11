@@ -261,7 +261,7 @@ export class ReportRow {
 }
 
 /**
- * Running is the timer that is running, if any.
+ * Running is a timer that is running. Several tasks can be timed at once.
  */
 export class Running {
     "taskId": number;
@@ -338,7 +338,11 @@ export class Snapshot {
      */
     "projectId": number;
     "stats": Stats;
-    "running": Running | null;
+
+    /**
+     * oldest first
+     */
+    "running": Running[];
     "agents": AgentKind[];
     "version": string;
     "dbPath": string;
@@ -361,7 +365,7 @@ export class Snapshot {
             this["stats"] = (new Stats());
         }
         if (!("running" in $$source)) {
-            this["running"] = null;
+            this["running"] = [];
         }
         if (!("agents" in $$source)) {
             this["agents"] = [];
@@ -520,6 +524,6 @@ const $$createType6 = model$0.Task.createFrom;
 const $$createType7 = $Create.Array($$createType6);
 const $$createType8 = Stats.createFrom;
 const $$createType9 = Running.createFrom;
-const $$createType10 = $Create.Nullable($$createType9);
+const $$createType10 = $Create.Array($$createType9);
 const $$createType11 = AgentKind.createFrom;
 const $$createType12 = $Create.Array($$createType11);

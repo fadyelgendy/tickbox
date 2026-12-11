@@ -298,7 +298,7 @@ func (a App) taskRowView(task model.Task, width int, now time.Time, selected boo
 	showTag := width >= 50 && rowTagWidth > 0
 
 	cursor := "   "
-	timing := a.running != nil && a.running.entry.TaskID == task.ID
+	timing := a.runningTimerFor(task.ID) != nil
 	switch {
 	case selected && timing:
 		cursor = cursorStyle.Render("›") + timerStyle().Render("▶") + " "
@@ -651,10 +651,16 @@ func (a App) statusView() string {
 	}
 	available := max(innerWidth-lipgloss.Width(mode)-lipgloss.Width(pathText)-3, 8)
 	message := textStyle.Render(truncate(stats, available))
-	if a.running != nil {
-		clock := "▶ " + formatClock(a.running.entry.Duration(time.Now())) + " "
-		title := truncate(titleLine(a.running.title, 60), max(available-lipgloss.Width(clock), 4))
-		message = timerStyle().Render(clock) + textStyle.Render(title)
+	if n := len(a.running); n > 0 {
+		// The most recently started timer leads; the rest are counted.
+		latest := a.running[n-1]
+		clock := "▶ " + formatClock(latest.entry.Duration(time.Now())) + " "
+		more := ""
+		if n > 1 {
+			more = fmt.Sprintf(" +%d running", n-1)
+		}
+		title := truncate(titleLine(latest.title, 60), max(available-lipgloss.Width(clock)-lipgloss.Width(more), 4))
+		message = timerStyle().Render(clock) + textStyle.Render(title) + mutedStyle.Render(more)
 	}
 	switch {
 	case a.confirmText != "" && !inlineConfirm:

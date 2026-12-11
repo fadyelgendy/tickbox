@@ -15,7 +15,7 @@ func TestTickingLastSubtaskCompletesTask(t *testing.T) {
 	if err := s.CreateTask(ctx, &task, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.StartTimer(ctx, task.ID); err != nil {
+	if err := s.StartTimer(ctx, task.ID); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.Task(ctx, task.ID)
@@ -35,7 +35,7 @@ func TestTickingLastSubtaskCompletesTask(t *testing.T) {
 	if got.Status != model.StatusDone || got.CompletedAt == nil {
 		t.Fatalf("task not done: %+v", got)
 	}
-	if running, _ := s.RunningEntry(ctx); running != nil {
+	if running, _ := s.RunningEntries(ctx); len(running) != 0 {
 		t.Fatal("timer still running after auto-complete")
 	}
 

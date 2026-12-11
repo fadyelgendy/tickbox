@@ -103,8 +103,8 @@ func TestNewTaskFormAssignsAgent(t *testing.T) {
 	}
 	app = applyUpdate(t, app, specialKey(tea.KeyEscape))
 
-	// A second task in the same project queues its agent, but starting it
-	// while the first one works fails with the reason and keeps it queued.
+	// A second task in the same project queues its agent; starting it runs
+	// that agent in parallel with the first.
 	app = openForm(app)
 	app = applyUpdate(t, app, specialKey(tea.KeyRight))
 	app, cmd = appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
@@ -117,10 +117,23 @@ func TestNewTaskFormAssignsAgent(t *testing.T) {
 			app.selected = i
 		}
 	}
+	second := app.selectedTask().ID
 	app, cmd = appUpdate(t, app, keyPress("s", 's'))
 	app = runCmds(t, app, cmd)
-	if !strings.Contains(app.errorText, "Claude Code didn't start") || app.selectedTask().PendingAgent != "claude" {
-		t.Fatalf("err=%q task=%+v", app.errorText, app.selectedTask())
+	if app.errorText != "" || !strings.Contains(app.toast, "working on it") {
+		t.Fatalf("err=%q toast=%q", app.errorText, app.toast)
+	}
+	working := 0
+	for _, task := range app.tasks {
+		if task.AgentRun != nil && task.AgentRun.Status.Active() {
+			working++
+		}
+		if task.ID == second && task.PendingAgent != "" {
+			t.Fatalf("second task still queued: %+v", task)
+		}
+	}
+	if working != 2 {
+		t.Fatalf("%d agents working, want 2 in parallel", working)
 	}
 	if len(*started) != 2 {
 		t.Fatalf("started = %v", *started)
@@ -197,7 +210,7 @@ func TestEditTaskFormAssignsAgent(t *testing.T) {
 		t.Fatal("choosing None kept the agent queued")
 	}
 	// On a started task, the agent starts as soon as the form is saved.
-	if _, err := db.StartTimer(ctx, task.ID); err != nil {
+	if err := db.StartTimer(ctx, task.ID); err != nil {
 		t.Fatal(err)
 	}
 	app = settle(t, app)

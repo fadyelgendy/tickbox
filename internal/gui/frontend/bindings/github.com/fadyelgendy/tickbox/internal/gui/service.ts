@@ -185,6 +185,9 @@ export function StopAgent(taskID: number): $CancellablePromise<string> {
     return $Call.ByID(123175603, taskID);
 }
 
+/**
+ * StopTimer stops every running timer.
+ */
 export function StopTimer(): $CancellablePromise<string> {
     return $Call.ByID(2482896503);
 }
@@ -205,7 +208,7 @@ export function ToggleDone(id: number): $CancellablePromise<string> {
 
 /**
  * ToggleTimer starts timing a task, or stops its timer if it is running.
- * Starting stops any other running timer.
+ * Other tasks' timers keep running, so tasks can be worked on in parallel.
  */
 export function ToggleTimer(id: number): $CancellablePromise<string> {
     return $Call.ByID(1811973895, id);

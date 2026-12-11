@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/fadyelgendy/tickbox/internal/alert"
 	"github.com/fadyelgendy/tickbox/internal/cli"
 	"github.com/fadyelgendy/tickbox/internal/store"
 	"github.com/fadyelgendy/tickbox/internal/termcolors"
@@ -32,6 +33,7 @@ func run() error {
 		shouldSeed bool
 		showVer    bool
 		theme      string
+		sound      bool
 	)
 	defaultTheme := os.Getenv("TICKBOX_THEME")
 	if defaultTheme == "" {
@@ -41,6 +43,7 @@ func run() error {
 	flag.BoolVar(&shouldSeed, "seed", false, "insert sample tasks on first run")
 	flag.BoolVar(&showVer, "version", false, "print version")
 	flag.StringVar(&theme, "theme", defaultTheme, `colour theme: "terminal" follows the terminal's colours; "light" or "dark" use tickbox's own (env TICKBOX_THEME)`)
+	flag.BoolVar(&sound, "sound", alert.Enabled(), "play a sound when a task is done or an agent finishes (env TICKBOX_SOUND=off turns it off)")
 	flag.Parse()
 
 	if showVer {
@@ -48,6 +51,7 @@ func run() error {
 		return nil
 	}
 	ui.Version = version
+	ui.SoundAlerts = sound
 	switch theme {
 	case "terminal":
 		// Falls back to a built-in theme if the terminal doesn't answer.

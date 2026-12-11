@@ -2,6 +2,7 @@
 // service, shows its message as a toast, and reloads the snapshot.
 import { Events } from '@wailsio/runtime'
 import { api, Query, TaskInput, type Attachment, type Project, type Snapshot, type Tag, type Task } from './api'
+import { playChime } from './sound.svelte'
 
 export type Modal =
   | { kind: 'form'; input: TaskInput; agentLocked: string }
@@ -99,6 +100,8 @@ export function startWatching() {
   Events.On('tickbox:changed', () => {
     if (!app.modal || app.modal.kind === 'log' || app.modal.kind === 'report' || app.modal.kind === 'help') reload()
   })
+  // A task was done or an agent finished, here or in another process.
+  Events.On('tickbox:done', () => playChime())
   setInterval(() => (app.now = Date.now()), 1000)
 }
 

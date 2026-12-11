@@ -26,7 +26,7 @@ func TestPendingAgentWaitsForTheTaskToStart(t *testing.T) {
 	if agent, err := s.TakePendingAgent(ctx, task.ID); err != nil || agent != "" {
 		t.Fatalf("TakePendingAgent on a todo task = %q, %v", agent, err)
 	}
-	if _, err := s.StartTimer(ctx, task.ID); err != nil {
+	if err := s.StartTimer(ctx, task.ID); err != nil {
 		t.Fatal(err)
 	}
 	if agent, err := s.TakePendingAgent(ctx, task.ID); err != nil || agent != "claude" {

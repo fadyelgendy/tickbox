@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 
 	"github.com/fadyelgendy/tickbox/internal/model"
@@ -43,33 +42,40 @@ func scanTimeEntry(r rowScanner) (model.TimeEntry, error) {
 	return e, err
 }
 
-// RunningEntry returns the session that is currently running, or nil.
-func (s *Store) RunningEntry(ctx context.Context) (*model.TimeEntry, error) {
-	row := s.DB.QueryRowContext(ctx, `SELECT id, task_id, started_at, ended_at FROM time_entries WHERE ended_at IS NULL LIMIT 1`)
-	e, err := scanTimeEntry(row)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
+// RunningEntries returns the sessions that are currently running, oldest
+// first. Several tasks can be timed at once.
+func (s *Store) RunningEntries(ctx context.Context) ([]model.TimeEntry, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, task_id, started_at, ended_at FROM time_entries WHERE ended_at IS NULL ORDER BY started_at, id`)
 	if err != nil {
 		return nil, err
 	}
-	return &e, nil
+	defer func() { _ = rows.Close() }()
+	var out []model.TimeEntry
+	for rows.Next() {
+		e, err := scanTimeEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }
 
-// StartTimer starts a work session on a task, stopping any other running
-// session first. A to-do task is moved to in progress. It returns the ID of
-// the task whose session was stopped, or 0.
-func (s *Store) StartTimer(ctx context.Context, taskID int64) (stopped int64, err error) {
+// StartTimer starts a work session on a task. Other running sessions keep
+// running, so several tasks can be worked on in parallel. A to-do task is
+// moved to in progress. Starting a task that is already running does
+// nothing.
+func (s *Store) StartTimer(ctx context.Context, taskID int64) (err error) {
 	var status string
 	if err := s.DB.QueryRowContext(ctx, `SELECT status FROM tasks WHERE id=?`, taskID).Scan(&status); err != nil {
-		return 0, err
+		return err
 	}
 	if model.Status(status) == model.StatusDone {
-		return 0, ErrTaskDone
+		return ErrTaskDone
 	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	defer func() {
 		if err != nil {
@@ -77,38 +83,46 @@ func (s *Store) StartTimer(ctx context.Context, taskID int64) (stopped int64, er
 		}
 	}()
 	ts := timeString(now())
-	if err = tx.QueryRowContext(ctx, `SELECT task_id FROM time_entries WHERE ended_at IS NULL`).Scan(&stopped); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return 0, err
+	var running bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM time_entries WHERE task_id=? AND ended_at IS NULL)`, taskID).Scan(&running); err != nil {
+		return err
 	}
-	if stopped == taskID {
-		// Already running on this task.
-		return 0, tx.Commit()
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE time_entries SET ended_at=? WHERE ended_at IS NULL`, ts); err != nil {
-		return 0, err
+	if running {
+		return tx.Commit()
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO time_entries(task_id, started_at) VALUES (?, ?)`, taskID, ts); err != nil {
-		return 0, err
+		return err
 	}
 	if model.Status(status) == model.StatusTodo {
 		if _, err = tx.ExecContext(ctx, `UPDATE tasks SET status=?, updated_at=? WHERE id=?`, string(model.StatusInProgress), ts, taskID); err != nil {
-			return 0, err
+			return err
 		}
 	}
-	return stopped, tx.Commit()
+	return tx.Commit()
 }
 
-// StopTimer ends the running session, if any, and returns its task ID or 0.
-func (s *Store) StopTimer(ctx context.Context) (int64, error) {
-	running, err := s.RunningEntry(ctx)
-	if err != nil || running == nil {
+// StopTimer ends a task's running session, if any. It reports whether one
+// was running.
+func (s *Store) StopTimer(ctx context.Context, taskID int64) (bool, error) {
+	res, err := s.DB.ExecContext(ctx, `UPDATE time_entries SET ended_at=? WHERE task_id=? AND ended_at IS NULL`, timeString(now()), taskID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// StopAllTimers ends every running session and returns how many there were.
+func (s *Store) StopAllTimers(ctx context.Context) (int, error) {
+	res, err := s.DB.ExecContext(ctx, `UPDATE time_entries SET ended_at=? WHERE ended_at IS NULL`, timeString(now()))
+	if err != nil {
 		return 0, err
 	}
-	_, err = s.DB.ExecContext(ctx, `UPDATE time_entries SET ended_at=? WHERE id=?`, timeString(now()), running.ID)
-	return running.TaskID, err
+	n, err := res.RowsAffected()
+	return int(n), err
 }
 
 func (s *Store) stopTaskTimer(ctx context.Context, taskID int64) error {
-	_, err := s.DB.ExecContext(ctx, `UPDATE time_entries SET ended_at=? WHERE task_id=? AND ended_at IS NULL`, timeString(now()), taskID)
+	_, err := s.StopTimer(ctx, taskID)
 	return err
 }

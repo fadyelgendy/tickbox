@@ -12,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/fadyelgendy/tickbox/internal/alert"
 	"github.com/fadyelgendy/tickbox/internal/dateparse"
 	"github.com/fadyelgendy/tickbox/internal/model"
 	"github.com/fadyelgendy/tickbox/internal/store"
@@ -899,12 +900,12 @@ func TestTimerStartStopAndDisplay(t *testing.T) {
 	for _, msg := range runCommand(t, cmd) {
 		app = applyUpdate(t, app, msg)
 	}
-	running, err := db.RunningEntry(ctx)
-	if err != nil || running == nil || running.TaskID != task.ID {
-		t.Fatalf("RunningEntry() = %+v, %v", running, err)
+	running, err := db.RunningEntries(ctx)
+	if err != nil || len(running) != 1 || running[0].TaskID != task.ID {
+		t.Fatalf("RunningEntries() = %+v, %v", running, err)
 	}
 	app = waitForTasks(t, app, 1)
-	if app.running == nil || !app.timerTicking {
+	if len(app.running) != 1 || !app.timerTicking {
 		t.Fatalf("app did not pick up the running timer: running=%v ticking=%v", app.running, app.timerTicking)
 	}
 	if got := app.tasks[0]; got.Status != model.StatusInProgress {
@@ -921,11 +922,11 @@ func TestTimerStartStopAndDisplay(t *testing.T) {
 	for _, msg := range runCommand(t, cmd) {
 		app = applyUpdate(t, app, msg)
 	}
-	if running, _ := db.RunningEntry(ctx); running != nil {
+	if running, _ := db.RunningEntries(ctx); len(running) != 0 {
 		t.Fatalf("timer still running after second s: %+v", running)
 	}
 	app = waitForTasks(t, app, 1)
-	if app.running != nil {
+	if len(app.running) != 0 {
 		t.Fatal("app still shows a running timer")
 	}
 	// The tick loop winds down once nothing is running.
@@ -1033,5 +1034,84 @@ func TestReportPeriodSince(t *testing.T) {
 	}
 	if !periodAll.since(now).IsZero() {
 		t.Fatal("all time should have zero since")
+	}
+}
+
+func TestTimersRunInParallel(t *testing.T) {
+	app, db := newTestApp(t)
+	ctx := context.Background()
+	for _, title := range []string{"First task", "Second task"} {
+		task := model.Task{ProjectID: 1, Title: title, Status: model.StatusTodo}
+		if err := db.CreateTask(ctx, &task, nil); err != nil {
+			t.Fatalf("CreateTask() error = %v", err)
+		}
+	}
+	app = waitForTasks(t, app, 2)
+	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 140, Height: 40})
+
+	start := func(app App) App {
+		app, cmd := appUpdate(t, app, keyPress("s", 's'))
+		for _, msg := range runCommand(t, cmd) {
+			app = applyUpdate(t, app, msg)
+		}
+		return waitForTasks(t, app, 2)
+	}
+	app = start(app)
+	app = applyUpdate(t, app, keyPress("j", 'j'))
+	app = start(app)
+
+	running, err := db.RunningEntries(ctx)
+	if err != nil || len(running) != 2 {
+		t.Fatalf("RunningEntries() = %+v, %v; want both tasks running", running, err)
+	}
+	if len(app.running) != 2 {
+		t.Fatalf("app shows %d running timers, want 2", len(app.running))
+	}
+	app.toast = "" // the status line shows timers once the toast expires
+	if view := ansi.Strip(app.View().Content); !strings.Contains(view, "+1 running") {
+		t.Fatalf("status bar doesn't mention the other timer:\n%s", view)
+	}
+}
+
+func TestSoundWhenTaskIsDone(t *testing.T) {
+	plays := 0
+	SoundAlerts, playSound = true, func() bool { plays++; return true }
+	t.Cleanup(func() { SoundAlerts, playSound = false, alert.Play })
+
+	app, db := newTestApp(t)
+	ctx := context.Background()
+	task := model.Task{ProjectID: 1, Title: "Ring me", Status: model.StatusTodo}
+	if err := db.CreateTask(ctx, &task, nil); err != nil {
+		t.Fatal(err)
+	}
+	reload := func(app App) App {
+		for _, msg := range runCommand(t, loadSnapshot(app.currentFilter())) {
+			var cmd tea.Cmd
+			app, cmd = appUpdate(t, app, msg)
+			runCommand(t, cmd)
+		}
+		return app
+	}
+	app = reload(app)
+	if plays != 0 {
+		t.Fatalf("rang %d times on start", plays)
+	}
+	// Done by another process, such as an agent through the MCP server.
+	if err := db.SetStatus(ctx, task.ID, model.StatusDone); err != nil {
+		t.Fatal(err)
+	}
+	app = reload(app)
+	if plays != 1 {
+		t.Fatalf("rang %d times after the task was done, want 1", plays)
+	}
+	reload(app)
+	if plays != 1 {
+		t.Fatalf("rang again with nothing new: %d", plays)
+	}
+
+	// Without a sound player, the terminal bell rings instead.
+	playSound = func() bool { return false }
+	if msg, ok := playAlert().(tea.RawMsg); !ok || msg.Msg != "\a" {
+		t.Fatalf("playAlert() without a player = %#v, want the bell", msg)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/fadyelgendy/tickbox/internal/agent"
+	"github.com/fadyelgendy/tickbox/internal/alert"
 	"github.com/fadyelgendy/tickbox/internal/model"
 	"github.com/fadyelgendy/tickbox/internal/store"
 )
@@ -52,12 +53,14 @@ type snapshotMsg struct {
 	projects []model.Project
 	tags     []model.Tag
 	stats    store.Stats
-	running  *runningTimer
-	err      error
+	running  []runningTimer
+	// completions summarises finished work, to ring when it changes.
+	completions store.Completions
+	err         error
 }
 
-// runningTimer is the work session currently being timed, which may belong
-// to a task outside the current view.
+// runningTimer is a work session currently being timed, which may belong
+// to a task outside the current view. Several tasks can be timed at once.
 type runningTimer struct {
 	entry model.TimeEntry
 	title string
@@ -181,9 +184,12 @@ type App struct {
 	logView     logViewer
 	files       filesScreen
 
-	running      *runningTimer
+	running      []runningTimer
 	timerTicking bool
-	report       reportState
+	// alerts spots finished work across reloads; a pointer, so copies of
+	// the model share it.
+	alerts *alert.Watcher
+	report reportState
 
 	// dataVersion is the database's last seen PRAGMA data_version, used to
 	// spot changes made by other processes such as AI agents.
@@ -228,6 +234,7 @@ func New(db *store.Store, dbPath string) App {
 		sidebarTag:   -1,
 		focus:        paneList,
 		sort:         store.SortDue,
+		alerts:       &alert.Watcher{},
 	}
 	return app
 }
@@ -288,11 +295,15 @@ func loadSnapshot(filter store.TaskFilter) tea.Cmd {
 		if err != nil {
 			return errorMsg{err}
 		}
-		running, err := loadRunningTimer(ctx)
+		running, err := loadRunningTimers(ctx)
 		if err != nil {
 			return errorMsg{err}
 		}
-		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats, running: running}
+		completions, err := currentStore.Completions(ctx)
+		if err != nil {
+			return errorMsg{err}
+		}
+		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats, running: running, completions: completions}
 	}
 }
 
@@ -307,16 +318,30 @@ func aTags(ctx context.Context) ([]model.Tag, error) { return currentStore.Tags(
 
 func storeSnapshot(ctx context.Context) *store.Store { return currentStore }
 
-func loadRunningTimer(ctx context.Context) (*runningTimer, error) {
-	entry, err := currentStore.RunningEntry(ctx)
-	if err != nil || entry == nil {
-		return nil, err
-	}
-	task, err := currentStore.Task(ctx, entry.TaskID)
+func loadRunningTimers(ctx context.Context) ([]runningTimer, error) {
+	entries, err := currentStore.RunningEntries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &runningTimer{entry: *entry, title: task.Title}, nil
+	var out []runningTimer
+	for _, entry := range entries {
+		task, err := currentStore.Task(ctx, entry.TaskID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, runningTimer{entry: entry, title: task.Title})
+	}
+	return out, nil
+}
+
+// runningTimerFor returns the timer running on a task, or nil.
+func (a App) runningTimerFor(taskID int64) *runningTimer {
+	for i := range a.running {
+		if a.running[i].entry.TaskID == taskID {
+			return &a.running[i]
+		}
+	}
+	return nil
 }
 
 func timerTick() tea.Cmd {
@@ -326,7 +351,7 @@ func timerTick() tea.Cmd {
 // startTimerTicks begins the redraw loop if a timer runs and no loop is
 // already going, so there is never more than one tick chain.
 func (a *App) startTimerTicks() tea.Cmd {
-	if a.running == nil || a.timerTicking {
+	if len(a.running) == 0 || a.timerTicking {
 		return nil
 	}
 	a.timerTicking = true
@@ -401,6 +426,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.tasks, a.projects, a.tags, a.stats = msg.tasks, msg.projects, msg.tags, msg.stats
 		a.running = msg.running
 		tick := a.startTimerTicks()
+		if a.alerts.Observe(msg.completions) && SoundAlerts {
+			tick = tea.Batch(tick, playAlert)
+		}
 		if a.follow != nil {
 			a.restoreSelection(*a.follow)
 			a.follow = nil
@@ -435,7 +463,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.updateDataVersion(msg)
 
 	case timerTickMsg:
-		if a.running == nil {
+		if len(a.running) == 0 {
 			a.timerTicking = false
 			return a, nil
 		}
@@ -830,7 +858,8 @@ func (a App) toggleSelected() (tea.Model, tea.Cmd) {
 }
 
 // toggleTimer starts timing the selected task, or stops the timer if it is
-// already running on that task. Starting stops any other running timer.
+// already running on that task. Other tasks' timers keep running, so
+// several tasks can be worked on in parallel.
 func (a App) toggleTimer() (tea.Model, tea.Cmd) {
 	task := a.selectedTask()
 	if task == nil {
@@ -840,12 +869,12 @@ func (a App) toggleTimer() (tea.Model, tea.Cmd) {
 		return a, a.showToast("Reopen the task to track time on it")
 	}
 	id, title := task.ID, titleLine(task.Title, 40)
-	if a.running != nil && a.running.entry.TaskID == id {
-		elapsed := a.running.entry.Duration(time.Now())
+	if run := a.runningTimerFor(id); run != nil {
+		elapsed := run.entry.Duration(time.Now())
 		return a, func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
-			if _, err := currentStore.StopTimer(ctx); err != nil {
+			if _, err := currentStore.StopTimer(ctx, id); err != nil {
 				return errorMsg{err}
 			}
 			return actionDoneMsg{message: "■ Stopped “" + title + "” after " + formatDuration(elapsed)}
@@ -855,7 +884,7 @@ func (a App) toggleTimer() (tea.Model, tea.Cmd) {
 	return a, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if _, err := currentStore.StartTimer(ctx, id); err != nil {
+		if err := currentStore.StartTimer(ctx, id); err != nil {
 			return errorMsg{err}
 		}
 		message := "▶ Started “" + title + "”"

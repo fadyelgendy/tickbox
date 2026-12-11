@@ -190,20 +190,23 @@ func TestSaveTaskStartsAgent(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 
-	// A second task in the same project queues its agent, but it can't
-	// start while the first works, and stays queued.
+	// A second task in the same project gets its own agent, working in
+	// parallel with the first.
 	res2, err := s.SaveTask(TaskInput{ProjectID: project, Title: "Second", Agent: "claude"})
 	if err != nil || res2.AgentError != "" {
 		t.Fatalf("res = %+v, err = %v", res2, err)
 	}
-	if _, err := s.ToggleTimer(res2.TaskID); err == nil || !strings.Contains(err.Error(), "didn't start") {
-		t.Fatalf("err = %v", err)
+	if msg, err := s.ToggleTimer(res2.TaskID); err != nil || !strings.Contains(msg, "working on it") {
+		t.Fatalf("ToggleTimer(second) = %q, %v", msg, err)
 	}
-	if task, _ := db.Task(context.Background(), res2.TaskID); task.PendingAgent != "claude" || len(*started) != 2 {
-		t.Fatalf("pending = %q, started = %v", task.PendingAgent, *started)
+	if task, _ := db.Task(context.Background(), res2.TaskID); task.PendingAgent != "" || len(*started) != 2 || task.AgentRun == nil || !task.AgentRun.Status.Active() {
+		t.Fatalf("pending = %q, started = %v, run = %+v", task.PendingAgent, *started, task.AgentRun)
 	}
-	if msg, err := s.UnassignAgent(res2.TaskID); err != nil || !strings.Contains(msg, "Unassigned") {
-		t.Fatalf("UnassignAgent = %q, %v", msg, err)
+	if first, _ := db.Task(context.Background(), res.TaskID); first.AgentRun == nil || !first.AgentRun.Status.Active() {
+		t.Fatalf("the first agent stopped when the second started: %+v", first.AgentRun)
+	}
+	if msg, err := s.StopAgent(res2.TaskID); err != nil || !strings.Contains(msg, "Stopped") {
+		t.Fatalf("StopAgent(second) = %q, %v", msg, err)
 	}
 	// StartAgent on an unstarted task queues too.
 	res3, err := s.SaveTask(TaskInput{ProjectID: project, Title: "Third"})
@@ -212,6 +215,9 @@ func TestSaveTaskStartsAgent(t *testing.T) {
 	}
 	if msg, err := s.StartAgent(res3.TaskID, "claude"); err != nil || !strings.Contains(msg, "when you start it") {
 		t.Fatalf("StartAgent = %q, %v", msg, err)
+	}
+	if msg, err := s.UnassignAgent(res3.TaskID); err != nil || !strings.Contains(msg, "Unassigned") {
+		t.Fatalf("UnassignAgent = %q, %v", msg, err)
 	}
 
 	if msg, err := s.StopAgent(res.TaskID); err != nil || !strings.Contains(msg, "Stopped") {
@@ -291,7 +297,7 @@ func TestTimerAndReport(t *testing.T) {
 		t.Fatalf("start = %q, %v", msg, err)
 	}
 	snap, _ := s.Snapshot(Query{})
-	if snap.Running == nil || snap.Running.TaskID != res.TaskID {
+	if len(snap.Running) != 1 || snap.Running[0].TaskID != res.TaskID {
 		t.Fatalf("running = %+v", snap.Running)
 	}
 	rows, err := s.TimeReport("today")
@@ -354,5 +360,52 @@ func TestFormatDuration(t *testing.T) {
 		if got := FormatDuration(d); got != want {
 			t.Errorf("FormatDuration(%v) = %q, want %q", d, got, want)
 		}
+	}
+}
+
+func TestParallelTimers(t *testing.T) {
+	s, _ := newTestService(t)
+	stubAgents(t)
+	project := inbox(t, s)
+	a, _ := s.SaveTask(TaskInput{ProjectID: project, Title: "A"})
+	b, _ := s.SaveTask(TaskInput{ProjectID: project, Title: "B"})
+	for _, id := range []int64{a.TaskID, b.TaskID} {
+		if _, err := s.ToggleTimer(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snap, _ := s.Snapshot(Query{})
+	if len(snap.Running) != 2 || snap.Running[0].TaskID != a.TaskID || snap.Running[1].TaskID != b.TaskID {
+		t.Fatalf("running = %+v, want A and B", snap.Running)
+	}
+	if msg, err := s.StopTimer(); err != nil || msg != "■ Stopped 2 timers" {
+		t.Fatalf("StopTimer = %q, %v", msg, err)
+	}
+	if snap, _ := s.Snapshot(Query{}); len(snap.Running) != 0 {
+		t.Fatalf("running after stop = %+v", snap.Running)
+	}
+}
+
+func TestDoneEventWhenTaskIsDone(t *testing.T) {
+	s, _ := newTestService(t)
+	stubAgents(t)
+	project := inbox(t, s)
+	res, _ := s.SaveTask(TaskInput{ProjectID: project, Title: "Ring"})
+
+	rang := 0
+	s.notifyDone = func() { rang++ }
+	ctx := context.Background()
+	s.checkDone(ctx)
+	s.checkDone(ctx)
+	if rang != 0 {
+		t.Fatalf("rang %d times before anything was done", rang)
+	}
+	if _, err := s.ToggleDone(res.TaskID); err != nil {
+		t.Fatal(err)
+	}
+	s.checkDone(ctx)
+	s.checkDone(ctx)
+	if rang != 1 {
+		t.Fatalf("rang %d times after the task was done, want 1", rang)
 	}
 }

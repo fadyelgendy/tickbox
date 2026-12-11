@@ -18,6 +18,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/fadyelgendy/tickbox/internal/alert"
 	"github.com/fadyelgendy/tickbox/internal/store"
 )
 
@@ -30,6 +31,11 @@ var icon []byte
 // ChangedEvent tells the frontend another process (an agent, the TUI)
 // changed the database, so it should reload.
 const ChangedEvent = "tickbox:changed"
+
+// DoneEvent tells the frontend a task was just marked done or an agent
+// finished its run, from this window or another process, so it can play
+// the alert sound.
+const DoneEvent = "tickbox:done"
 
 // refreshInterval is how often the database is checked for outside changes.
 var refreshInterval = time.Second
@@ -55,6 +61,9 @@ func Run(db *store.Store, dbPath, version string) error {
 		Linux:       application.LinuxOptions{ProgramName: "tickbox"},
 	})
 	service.notify = func() { app.Event.Emit(ChangedEvent) }
+	if alert.Enabled() {
+		service.notifyDone = func() { app.Event.Emit(DoneEvent) }
+	}
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "tickbox",
 		URL:              "/",
@@ -89,6 +98,9 @@ func (s *Service) watch(ctx context.Context) {
 		}
 		c, cancel := context.WithTimeout(ctx, time.Second)
 		version, err := s.db.DataVersion(c)
+		// Completions are checked every tick, not only on outside changes,
+		// so tasks done in this window ring too.
+		s.checkDone(c)
 		cancel()
 		if err != nil {
 			continue

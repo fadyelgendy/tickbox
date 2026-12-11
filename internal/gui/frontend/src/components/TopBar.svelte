@@ -2,6 +2,7 @@
   import { app, reload, setView, toggleTimer, undo } from '../lib/state.svelte'
   import { views, stopwatch } from '../lib/format'
   import { theme, cycleTheme } from '../lib/theme.svelte'
+  import { sound, toggleSound } from '../lib/sound.svelte'
   import { api } from '../lib/api'
   import { act } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
@@ -20,8 +21,18 @@
     return { all: s.total, today: s.dueToday + s.overdue, upcoming: s.upcoming, done: s.done }[view] ?? 0
   }
 
-  const running = $derived(app.snap?.running ?? null)
+  // Several tasks can be timed at once; the most recently started leads.
+  const timers = $derived(app.snap?.running ?? [])
+  const running = $derived(timers.length ? timers[timers.length - 1] : null)
+  const others = $derived(timers.length - 1)
   const elapsed = $derived(running ? (app.now - new Date(running.startedAt).getTime()) / 1000 : 0)
+  const timerTitle = $derived(
+    timers.length > 1
+      ? 'Timers running on ' + timers.map((t) => '“' + t.title + '”').join(', ')
+      : running
+        ? 'Timer running on “' + running.title + '”'
+        : '',
+  )
 </script>
 
 <header class="topbar">
@@ -56,11 +67,16 @@
   <div class="spacer"></div>
 
   {#if running}
-    <div class="timer" title="Timer running on “{running.title}”">
+    <div class="timer" title={timerTitle}>
       <span class="pulse"></span>
       <span class="timer-title">{running.title}</span>
       <span class="mono">{stopwatch(elapsed)}</span>
-      <button class="icon-btn" title="Stop the timer" onclick={() => act(() => api.StopTimer())}>
+      {#if others > 0}<span class="more">+{others}</span>{/if}
+      <button
+        class="icon-btn"
+        title={others > 0 ? 'Stop all ' + timers.length + ' timers' : 'Stop the timer'}
+        onclick={() => act(() => api.StopTimer())}
+      >
         <Icon name="stop" size={13} />
       </button>
     </div>
@@ -68,6 +84,14 @@
 
   <button class="icon-btn" title="Undo (u)" disabled={!app.canUndo} onclick={undo}><Icon name="undo" /></button>
   <button class="icon-btn" title="Time report (t)" onclick={() => (app.modal = { kind: 'report' })}><Icon name="chart" /></button>
+  <button
+    class="icon-btn"
+    title={sound.on ? 'Sound on when a task is done or an agent finishes' : 'Sound off'}
+    aria-pressed={sound.on}
+    onclick={toggleSound}
+  >
+    <Icon name={sound.on ? 'bell' : 'bell-off'} />
+  </button>
   <button class="icon-btn" title="Theme: {theme.mode}" onclick={cycleTheme}>
     <Icon name={theme.mode === 'light' ? 'sun' : theme.mode === 'dark' ? 'moon' : 'settings'} />
   </button>
@@ -181,6 +205,15 @@
     white-space: nowrap;
     color: var(--text);
     font-weight: 500;
+  }
+  .more {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
   }
   .timer .mono,
   .timer .icon-btn {

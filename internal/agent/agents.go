@@ -176,6 +176,7 @@ func Prompt(task model.Task, project model.Project) string {
 	fmt.Fprintf(&b, `
 How to work:
 - Your working folder is %s. Work only inside it.
+- Other agents may be working in the same folder on other tasks at the same time. Leave changes you didn't make alone: don't revert, reformat or stash them, and stage only your own files when committing (no "git add -A" or "git commit -a").
 - Nobody is watching this run, so don't ask questions; make reasonable choices and note them in your summary.
 - The tickbox MCP server is connected. As you finish checklist items, tick them with set_subtask_done (task_id %d). Use add_subtask for extra steps you discover.
 - Don't change the task's status or append notes yourself; tickbox marks the task for review when you finish.
