@@ -25,6 +25,7 @@
         ['d', 'Delete'],
         ['p', 'Cycle priority'],
         ['m', 'Move to project'],
+        ['f', 'Attach files (or drop them on the task)'],
         ['u', 'Undo'],
         ['ctrl+s', 'Save the form'],
       ],

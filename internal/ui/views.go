@@ -471,7 +471,7 @@ func detailContent(task model.Task, width int, now time.Time) string {
 	if len(task.Subtasks) == 0 {
 		subs = append(subs, mutedStyle.Render("None"))
 	}
-	content := append(rows, "", divider, "", agentSection(task, width), "", timeSection(task, width, now), "", headingStyle.Render("NOTES"), noteBody, "", strings.Join(subs, "\n"))
+	content := append(rows, "", divider, "", agentSection(task, width), "", timeSection(task, width, now), "", headingStyle.Render("NOTES"), noteBody, "", strings.Join(subs, "\n"), "", attachmentSection(task, width))
 	return lipgloss.JoinVertical(lipgloss.Left, content...)
 }
 
@@ -638,6 +638,10 @@ func (a App) statusView() string {
 		mode = modeHelp.Render("REPORT")
 	} else if a.logView.open {
 		mode = modeHelp.Render("LOG")
+	} else if a.files.open && a.files.adding {
+		mode = modeInsert.Render("INSERT")
+	} else if a.files.open {
+		mode = modeHelp.Render("FILES")
 	}
 	inlineConfirm := a.confirmText != "" && a.screen != screenForm
 	priorityMessage := a.errorText != "" || (a.confirmText != "" && !inlineConfirm)

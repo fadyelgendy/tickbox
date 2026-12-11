@@ -13,6 +13,8 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 - Projects, tasks, colored tags, priorities, notes, and subtasks (ticking the last open subtask marks the task done)
 - All / Today / Upcoming / Done views with live counts
 - Sidebar project filtering and tag filtering
+- File attachments: attach one or many files to a task, preview text and
+  pictures in the app, open them with their app; agents get them too
 - Natural-language due dates (`today 9am`, `fri 15:00`, `in 3d`, `dec 20`)
 - Fuzzy search over titles, notes, and tags
 - Toggle, delete confirmation, priority cycling, project movement, and in-memory undo
@@ -116,6 +118,7 @@ choose either explicitly with `--theme light`, `--theme dark`, or
 | `m` | Move to project: type to filter, `↑`/`↓` to choose, `enter` to move |
 | `A` | Assign an AI agent to the task, or stop the one working on it |
 | `L` | Show the agent's log |
+| `f` | Attachments: attach, preview, open and remove the task's files |
 | `u` | Undo last toggle, delete, priority, or move |
 | `ctrl+s` | Save form |
 | `esc` | Cancel form / confirmation |
@@ -123,6 +126,19 @@ choose either explicitly with `--theme light`, `--theme dark`, or
 | `←` / `→` | Cycle project or priority |
 | `enter` on Due | Open the calendar (type dates like `fri 3pm` directly, too) |
 | `↑` / `↓`, `enter` on Tags | Pick one of your existing tags shown after the cursor and add it (`→` at the end adds it too); new tags can still be typed |
+
+#### Attachments
+
+Press `f` on a task to open its attachments: the files on the left, a preview
+of the selected one on the right (text files are shown as text, pictures are
+drawn in the terminal). `a` attaches files: type or paste one or more paths,
+or drop files from your file manager onto the terminal. Paths can be quoted,
+use `~`, or be patterns like `~/shots/*.png`. `o` opens the selected file with
+its app, `d` removes it, `y` shows where it's stored and `esc` closes.
+
+tickbox keeps its own copy of each file, in an `attachments` folder next to
+the database, so moving or deleting the original doesn't break the task.
+Deleting a task keeps its files for a day so `u` can bring them back.
 
 In the calendar: arrow keys (or `h`/`j`/`k`/`l`) move by day and week, `[` / `]`
 change month, `tab` moves to the hour and minute (`↑`/`↓` adjust, minutes in
@@ -220,7 +236,9 @@ agent.
 
 Once started, the agent works in the background, in the project's source
 folder, with the task's title, notes, checklist and the project's rules as its
-instructions. It keeps working if you quit tickbox.
+instructions. The task's attachments are listed in the instructions with
+where to read them, so you can hand an agent a spec, a screenshot or a log
+file. It keeps working if you quit tickbox.
 
 - The list marks the task `◇` while the agent is queued, `⟳` while it works,
   `◆` when it's ready for review, and `✗` if it failed.
@@ -290,6 +308,7 @@ the Work project?". The server provides these tools:
 | `set_task_status` | Set `todo`, `in_progress` or `done` |
 | `append_task_note` | Add text to the end of a task's notes, e.g. a summary of the work |
 | `add_subtask` / `set_subtask_done` | Add or tick checklist items (the last tick marks the task done) |
+| `read_attachment` | Read a file attached to a task: text as text, pictures as images |
 
 The server tells agents to read the task first, work inside the source
 folder, follow the agent rules, mark the task in progress, tick subtasks as
@@ -309,7 +328,8 @@ second.
 
 It does everything the terminal app does: the views and sidebar, search, tag
 filter and sorting, adding and editing tasks (with a calendar for due dates),
-subtasks, priorities, moving and undo, the timer and time report, project
+subtasks, priorities, moving and undo, attachments (drop files on a task, or
+press `f` / **Attach** to choose them; click one to preview it), the timer and time report, project
 agent settings (with a folder picker), and assigning agents and following
 their logs. Right-click a task, project or tag for its actions. The keyboard
 shortcuts are the terminal app's (press `?` for the list), and it follows your

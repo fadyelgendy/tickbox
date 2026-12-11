@@ -369,3 +369,20 @@ func waitFor(t *testing.T, cond func() bool) {
 	}
 	t.Fatal("timed out waiting")
 }
+
+func TestPromptListsAttachments(t *testing.T) {
+	task := model.Task{ID: 2, Title: "Read the spec", Attachments: []model.Attachment{
+		{ID: 5, Name: "spec.pdf", Path: "/data/attachments/2/spec.pdf", Size: 2048, Mime: "application/pdf"},
+	}}
+	prompt := Prompt(task, model.Project{SourcePath: "/w"})
+	for _, want := range []string{"Attached files", "5: spec.pdf", "/data/attachments/2/spec.pdf", "2.0 KB", "read_attachment"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt is missing %q", want)
+		}
+	}
+	claude, _ := Lookup("claude")
+	args := strings.Join(claude.args(invocation{prompt: "p", extraDirs: []string{"/data/attachments/2"}}), " ")
+	if !strings.Contains(args, "--add-dir /data/attachments/2") {
+		t.Errorf("claude args don't allow the attachments folder: %s", args)
+	}
+}

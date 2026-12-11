@@ -9,6 +9,7 @@
   import LogViewer from './LogViewer.svelte'
   import TimeReport from './TimeReport.svelte'
   import Help from './Help.svelte'
+  import AttachmentPreview from './AttachmentPreview.svelte'
   import Icon from './Icon.svelte'
 
   const close = () => (app.modal = null)
@@ -30,6 +31,8 @@
     <TimeReport />
   {:else if m.kind === 'help'}
     <Help />
+  {:else if m.kind === 'preview'}
+    <AttachmentPreview taskId={m.taskId} attachmentId={m.attachmentId} />
   {:else if m.kind === 'move'}
     <Picker
       title="Move to project"

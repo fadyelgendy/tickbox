@@ -179,6 +179,7 @@ type App struct {
 	settings    projectSettings
 	agentDialog agentDialog
 	logView     logViewer
+	files       filesScreen
 
 	running      *runningTimer
 	timerTicking bool
@@ -348,6 +349,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.logView.open {
 			a.sizeLogViewer()
 		}
+		if a.files.open {
+			a.sizeFiles()
+			return a, a.loadPreview()
+		}
 		return a, nil
 
 	case agentStartedMsg:
@@ -364,6 +369,15 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case logLoadedMsg:
 		return a.updateLogLoaded(msg)
+
+	case filesTaskMsg:
+		return a.updateFilesTask(msg)
+
+	case filesChangedMsg:
+		return a.updateFilesChanged(msg)
+
+	case previewMsg:
+		return a.updatePreview(msg)
 
 	case projectSettingsSavedMsg:
 		if msg.err != nil {
@@ -488,6 +502,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if a.settings.open {
 		return a.updateProjectSettings(msg)
 	}
+	if a.files.open {
+		return a.updateFiles(msg)
+	}
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
 		return a.updateNormal(keyMsg)
 	}
@@ -569,6 +586,8 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.openAgentDialog()
 	case key.Matches(msg, a.keys.AgentLog):
 		return a.openLogViewer()
+	case key.Matches(msg, a.keys.Files):
+		return a.openFiles()
 	case key.Matches(msg, a.keys.HideDone):
 		a.hideDone = !a.hideDone
 		return a, loadSnapshot(a.currentFilter())
@@ -747,7 +766,7 @@ func (a App) isTaskKey(msg tea.KeyPressMsg) bool {
 		return false
 	}
 	return key.Matches(msg, a.keys.Edit, a.keys.Toggle, a.keys.Space, a.keys.Delete, a.keys.Priority,
-		a.keys.Move, a.keys.Timer, a.keys.Agent, a.keys.AgentLog)
+		a.keys.Move, a.keys.Timer, a.keys.Agent, a.keys.AgentLog, a.keys.Files)
 }
 
 func (a App) selectedTask() *model.Task {
@@ -1056,6 +1075,8 @@ func (a App) View() tea.View {
 		view = a.reportScreen()
 	} else if a.logView.open {
 		view = a.logScreen()
+	} else if a.files.open {
+		view = a.filesView()
 	}
 	if !terminalBackground {
 		view = paint(view, colorPalette.Background)

@@ -60,6 +60,9 @@ type invocation struct {
 	dbPath      string
 	summaryPath string // where Codex writes its final message
 	access      model.AgentAccess
+	// extraDirs are folders outside workdir the agent may read, such as
+	// the task's attachments.
+	extraDirs []string
 }
 
 // args returns the command-line arguments for the agent. Both run without
@@ -82,13 +85,17 @@ func (k Kind) args(inv invocation) []string {
 		if inv.access == model.AccessGuarded {
 			mode = "auto"
 		}
-		return []string{
+		args := []string{
 			"-p", inv.prompt,
 			"--output-format", "stream-json", "--verbose",
 			"--permission-mode", mode,
 			"--mcp-config", string(mcpConfig),
 			"--allowedTools", "mcp__tickbox",
 		}
+		for _, dir := range inv.extraDirs {
+			args = append(args, "--add-dir", dir)
+		}
+		return args
 	case "codex":
 		command, _ := json.Marshal(inv.exe)
 		mcpArgs, _ := json.Marshal([]string{"mcp", "--db", inv.dbPath})
@@ -156,6 +163,13 @@ func Prompt(task model.Task, project model.Project) string {
 			fmt.Fprintf(&b, "- [%s] %d: %s\n", mark, sub.ID, sub.Title)
 		}
 	}
+	if len(task.Attachments) > 0 {
+		fmt.Fprintf(&b, "\nAttached files (attachment id: name, path). Read them; they are part of the task:\n")
+		for _, a := range task.Attachments {
+			fmt.Fprintf(&b, "- %d: %s (%s, %s) at %s\n", a.ID, a.Name, a.Mime, humanSize(a.Size), a.Path)
+		}
+		fmt.Fprintf(&b, "You can also read them with the tickbox read_attachment tool. Don't edit or move them.\n")
+	}
 	if rules := strings.TrimSpace(project.AgentRules); rules != "" {
 		fmt.Fprintf(&b, "\nProject rules. Follow them strictly; they override your defaults:\n%s\n", rules)
 	}
@@ -168,4 +182,14 @@ How to work:
 - End with a short summary of what you changed and anything the user should check. tickbox saves your final message as the run summary.
 `, project.SourcePath, task.ID)
 	return b.String()
+}
+
+func humanSize(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d B", n)
 }

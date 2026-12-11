@@ -128,6 +128,26 @@ func (s *Service) ChooseFolder(start string) (string, error) {
 	return path, nil
 }
 
+// ChooseFiles opens the system file picker to choose files to attach.
+// It returns nothing if the user cancels.
+func (s *Service) ChooseFiles() ([]string, error) {
+	app := application.Get()
+	if app == nil {
+		return nil, nil
+	}
+	home, _ := os.UserHomeDir()
+	dialog := app.Dialog.OpenFile().
+		CanChooseFiles(true).
+		CanChooseDirectories(false).
+		SetTitle("Attach files").
+		SetButtonText("Attach").
+		SetDirectory(home)
+	if window := app.Window.Current(); window != nil {
+		dialog = dialog.AttachToWindow(window)
+	}
+	return dialog.PromptForMultipleSelection()
+}
+
 func expandHome(path string) string {
 	if path == "~" || strings.HasPrefix(path, "~/") {
 		if home, err := os.UserHomeDir(); err == nil {

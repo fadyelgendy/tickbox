@@ -108,6 +108,50 @@ export class Due {
 }
 
 /**
+ * Preview is what the window shows for an attachment: a picture as a data
+ * URL, the start of a text file, or neither.
+ */
+export class Preview {
+    "attachment": model$0.Attachment;
+
+    /**
+     * image, text or other
+     */
+    "kind": string;
+    "dataUrl"?: string;
+    "text"?: string;
+    "truncated": boolean;
+    "note"?: string;
+
+    /** Creates a new Preview instance. */
+    constructor($$source: Partial<Preview> = {}) {
+        if (!("attachment" in $$source)) {
+            this["attachment"] = (new model$0.Attachment());
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("truncated" in $$source)) {
+            this["truncated"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Preview instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Preview {
+        const $$createField0_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("attachment" in $$parsedSource) {
+            $$parsedSource["attachment"] = $$createField0_0($$parsedSource["attachment"]);
+        }
+        return new Preview($$parsedSource as Partial<Preview>);
+    }
+}
+
+/**
  * Query selects the tasks to list, like the TUI's sidebar and views.
  */
 export class Query {
@@ -336,12 +380,12 @@ export class Snapshot {
      * Creates a new Snapshot instance from a string or object.
      */
     static createFrom($$source: any = {}): Snapshot {
-        const $$createField0_0 = $$createType2;
-        const $$createField1_0 = $$createType4;
-        const $$createField2_0 = $$createType6;
-        const $$createField4_0 = $$createType7;
-        const $$createField5_0 = $$createType9;
-        const $$createField6_0 = $$createType11;
+        const $$createField0_0 = $$createType3;
+        const $$createField1_0 = $$createType5;
+        const $$createField2_0 = $$createType7;
+        const $$createField4_0 = $$createType8;
+        const $$createField5_0 = $$createType10;
+        const $$createField6_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("projects" in $$parsedSource) {
             $$parsedSource["projects"] = $$createField0_0($$parsedSource["projects"]);
@@ -467,14 +511,15 @@ export class TaskInput {
 
 // Private type creation functions
 const $$createType0 = model$0.AgentRun.createFrom;
-const $$createType1 = model$0.Project.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = model$0.Tag.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = model$0.Task.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = Stats.createFrom;
-const $$createType8 = Running.createFrom;
-const $$createType9 = $Create.Nullable($$createType8);
-const $$createType10 = AgentKind.createFrom;
-const $$createType11 = $Create.Array($$createType10);
+const $$createType1 = model$0.Attachment.createFrom;
+const $$createType2 = model$0.Project.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = model$0.Tag.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = model$0.Task.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = Stats.createFrom;
+const $$createType9 = Running.createFrom;
+const $$createType10 = $Create.Nullable($$createType9);
+const $$createType11 = AgentKind.createFrom;
+const $$createType12 = $Create.Array($$createType11);

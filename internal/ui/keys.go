@@ -44,6 +44,7 @@ type keymap struct {
 
 	Agent    key.Binding
 	AgentLog key.Binding
+	Files    key.Binding
 }
 
 func newKeymap() keymap {
@@ -89,6 +90,7 @@ func newKeymap() keymap {
 
 		Agent:    key.NewBinding(key.WithKeys("A"), key.WithHelp("A", "agent")),
 		AgentLog: key.NewBinding(key.WithKeys("L"), key.WithHelp("L", "agent log")),
+		Files:    key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "attachments")),
 	}
 }
 

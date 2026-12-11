@@ -10,6 +10,7 @@ export {
     AgentKind,
     AgentLog,
     Due,
+    Preview,
     Query,
     ReportRow,
     Running,

@@ -48,6 +48,7 @@ func (a App) helpContent(width, height int) string {
 		keyHelp("e", "edit task"),
 		keyHelp("A", "assign / stop agent"),
 		keyHelp("L", "agent log"),
+		keyHelp("f", "attach / preview files"),
 		keyHelp("x / space", "toggle done"),
 		keyHelp("d", "delete (confirm)"),
 		keyHelp("p", "cycle priority"),

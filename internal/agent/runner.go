@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -68,6 +69,10 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 		return fail("couldn't find the tickbox binary: "+err.Error(), nil)
 	}
 
+	var extraDirs []string
+	if len(task.Attachments) > 0 {
+		extraDirs = append(extraDirs, filepath.Dir(task.Attachments[0].Path))
+	}
 	summaryPath := run.LogPath + ".summary"
 	_ = os.Remove(summaryPath)
 	defer func() { _ = os.Remove(summaryPath) }()
@@ -78,6 +83,7 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 		dbPath:      dbPath,
 		summaryPath: summaryPath,
 		access:      model.ParseAgentAccess(string(project.AgentAccess)),
+		extraDirs:   extraDirs,
 	})...)
 	cmd.Dir = run.Workdir
 	cmd.Stderr = log

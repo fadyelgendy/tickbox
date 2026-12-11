@@ -263,3 +263,34 @@ func TestListTasksFilters(t *testing.T) {
 		t.Error("unknown status accepted")
 	}
 }
+
+func TestReadAttachment(t *testing.T) {
+	s := newSession(t)
+	ctx := context.Background()
+	task := model.Task{ProjectName: "Inbox", Title: "spec", Status: model.StatusTodo}
+	if err := s.db.CreateTask(ctx, &task, nil); err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.db.AddAttachmentData(ctx, task.ID, "spec.txt", strings.NewReader("build the thing"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s.mustCall("get_task", map[string]any{"id": task.ID})
+	atts := got["task"].(map[string]any)["attachments"].([]any)
+	if len(atts) != 1 || atts[0].(map[string]any)["path"] != a.Path {
+		t.Fatalf("get_task attachments = %v", atts)
+	}
+	// The text comes back as a second content block, after the metadata.
+	data, _ := json.Marshal(map[string]any{
+		"jsonrpc": "2.0", "id": 99, "method": "tools/call",
+		"params": map[string]any{"name": "read_attachment", "arguments": map[string]any{"attachment_id": a.ID}},
+	})
+	resp := s.exchange(string(data))[0]
+	content := resp["result"].(map[string]any)["content"].([]any)
+	if len(content) != 2 || content[1].(map[string]any)["text"] != "build the thing" {
+		t.Fatalf("read_attachment content = %v", content)
+	}
+	if _, isError := s.call("read_attachment", map[string]any{"attachment_id": 12345}); !isError {
+		t.Fatal("missing attachment didn't fail")
+	}
+}

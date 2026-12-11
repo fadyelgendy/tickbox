@@ -3,9 +3,12 @@ package mcp
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -127,6 +130,14 @@ func (s *Server) toolList() []tool {
 			}),
 			Run: s.setSubtaskDone,
 		},
+		{
+			Name:        "read_attachment",
+			Description: "Read a file attached to a task: text files come back as text, images as images. Attachment IDs and paths are listed by get_task.",
+			Schema: object([]string{"attachment_id"}, map[string]any{
+				"attachment_id": integer("Attachment ID, from get_task."),
+			}),
+			Run: s.readAttachment,
+		},
 	}
 }
 
@@ -164,17 +175,28 @@ type subtaskOut struct {
 	Done  bool   `json:"done"`
 }
 
+type attachmentOut struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Path string `json:"path"`
+	Size int64  `json:"size"`
+	Mime string `json:"mime"`
+}
+
 type taskOut struct {
-	ID        int64        `json:"id"`
-	Title     string       `json:"title"`
-	Project   string       `json:"project"`
-	Status    string       `json:"status"`
-	Priority  string       `json:"priority"`
-	Due       string       `json:"due,omitempty"`
-	Tags      []string     `json:"tags,omitempty"`
-	Notes     string       `json:"notes,omitempty"`
-	Subtasks  []subtaskOut `json:"subtasks,omitempty"`
-	Completed string       `json:"completed_at,omitempty"`
+	ID       int64        `json:"id"`
+	Title    string       `json:"title"`
+	Project  string       `json:"project"`
+	Status   string       `json:"status"`
+	Priority string       `json:"priority"`
+	Due      string       `json:"due,omitempty"`
+	Tags     []string     `json:"tags,omitempty"`
+	Notes    string       `json:"notes,omitempty"`
+	Subtasks []subtaskOut `json:"subtasks,omitempty"`
+	// Attachments are files attached to the task; read them at path or
+	// with read_attachment.
+	Attachments []attachmentOut `json:"attachments,omitempty"`
+	Completed   string          `json:"completed_at,omitempty"`
 }
 
 var priorityNames = []string{"none", "low", "medium", "high"}
@@ -194,6 +216,9 @@ func toTaskOut(t model.Task, full bool) taskOut {
 		out.Notes = t.Notes
 		for _, sub := range t.Subtasks {
 			out.Subtasks = append(out.Subtasks, subtaskOut{ID: sub.ID, Title: sub.Title, Done: sub.Done})
+		}
+		for _, a := range t.Attachments {
+			out.Attachments = append(out.Attachments, attachmentOut{ID: a.ID, Name: a.Name, Path: a.Path, Size: a.Size, Mime: a.Mime})
 		}
 	}
 	return out
@@ -479,4 +504,59 @@ func (s *Server) setSubtaskDone(ctx context.Context, args json.RawMessage) (any,
 		return nil, err
 	}
 	return map[string]any{"task_id": in.TaskID, "subtask_id": in.SubtaskID, "done": in.Done, "task_done": completed}, nil
+}
+
+// Limits on what read_attachment returns in one result.
+const (
+	maxAttachmentText  = 256 << 10
+	maxAttachmentImage = 5 << 20
+)
+
+func (s *Server) readAttachment(ctx context.Context, args json.RawMessage) (any, error) {
+	var in struct {
+		AttachmentID int64 `json:"attachment_id"`
+	}
+	if err := decode(args, &in); err != nil {
+		return nil, err
+	}
+	a, err := s.store.Attachment(ctx, in.AttachmentID)
+	if err != nil {
+		return nil, err
+	}
+	meta := attachmentOut{ID: a.ID, Name: a.Name, Path: a.Path, Size: a.Size, Mime: a.Mime}
+	header, _ := json.Marshal(meta)
+	switch {
+	case a.IsText():
+		data, err := readPrefix(a.Path, maxAttachmentText)
+		if err != nil {
+			return nil, err
+		}
+		text := string(data)
+		if a.Size > int64(len(data)) {
+			text += fmt.Sprintf("\n\n[truncated: showing the first %d of %d bytes; read the rest at %s]", len(data), a.Size, a.Path)
+		}
+		return rawContent{{"type": "text", "text": string(header)}, {"type": "text", "text": text}}, nil
+	case a.IsImage() && a.Mime != "image/svg+xml" && a.Size <= maxAttachmentImage:
+		data, err := os.ReadFile(a.Path)
+		if err != nil {
+			return nil, err
+		}
+		return rawContent{
+			{"type": "text", "text": string(header)},
+			{"type": "image", "data": base64.StdEncoding.EncodeToString(data), "mimeType": a.Mime},
+		}, nil
+	}
+	return map[string]any{
+		"attachment": meta,
+		"note":       "This file can't be shown inline; open it at path with a suitable tool.",
+	}, nil
+}
+
+func readPrefix(path string, limit int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(io.LimitReader(f, limit))
 }

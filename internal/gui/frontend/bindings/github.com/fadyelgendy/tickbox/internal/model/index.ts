@@ -5,6 +5,7 @@ export {
     AgentAccess,
     AgentRun,
     AgentStatus,
+    Attachment,
     Priority,
     Project,
     Status,

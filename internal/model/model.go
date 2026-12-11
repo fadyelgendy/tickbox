@@ -90,11 +90,40 @@ type Task struct {
 	Subtasks    []Subtask  `json:"subtasks,omitempty"`
 	// TimeEntries holds every work session on the task, oldest first.
 	TimeEntries []TimeEntry `json:"time_entries,omitempty"`
+	// Attachments are the files attached to the task, oldest first.
+	Attachments []Attachment `json:"attachments,omitempty"`
 	// PendingAgent is the agent queued to start once the task is started,
 	// giving the user a chance to edit the task first. Empty when none.
 	PendingAgent string `json:"pending_agent,omitempty"`
 	// AgentRun is the task's most recent AI agent run, if any.
 	AgentRun *AgentRun `json:"agent_run,omitempty"`
+}
+
+// Attachment is a file attached to a task. tickbox keeps its own copy of
+// the file, at Path, so the original can be moved or deleted.
+type Attachment struct {
+	ID        int64     `json:"id"`
+	TaskID    int64     `json:"task_id"`
+	Name      string    `json:"name"`
+	Path      string    `json:"path"`
+	Size      int64     `json:"size"`
+	Mime      string    `json:"mime"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// IsImage reports whether the attachment is a picture that can be shown.
+func (a Attachment) IsImage() bool { return strings.HasPrefix(a.Mime, "image/") }
+
+// IsText reports whether the attachment is plain text that can be read.
+func (a Attachment) IsText() bool {
+	if strings.HasPrefix(a.Mime, "text/") {
+		return true
+	}
+	switch a.Mime {
+	case "application/json", "application/xml", "application/javascript", "application/x-yaml", "application/toml", "application/x-sh":
+		return true
+	}
+	return false
 }
 
 // AgentStatus is where an AI agent run is in its life.
@@ -178,6 +207,7 @@ func (t Task) Clone() Task {
 	}
 	out.Tags = append([]Tag(nil), t.Tags...)
 	out.Subtasks = append([]Subtask(nil), t.Subtasks...)
+	out.Attachments = append([]Attachment(nil), t.Attachments...)
 	out.TimeEntries = make([]TimeEntry, len(t.TimeEntries))
 	for i, e := range t.TimeEntries {
 		out.TimeEntries[i] = e

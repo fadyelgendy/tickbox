@@ -192,7 +192,14 @@ func (s *Server) dispatch(ctx context.Context, req request) (any, error) {
 	return nil, &rpcError{codeMethodNotFound, "method not found: " + req.Method}
 }
 
+// rawContent is a tool result given as MCP content blocks (text, image)
+// rather than a value to encode as JSON.
+type rawContent []map[string]any
+
 func toolResult(value any, isError bool) map[string]any {
+	if blocks, ok := value.(rawContent); ok {
+		return map[string]any{"content": []map[string]any(blocks), "isError": isError}
+	}
 	text, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		text, isError = []byte(err.Error()), true

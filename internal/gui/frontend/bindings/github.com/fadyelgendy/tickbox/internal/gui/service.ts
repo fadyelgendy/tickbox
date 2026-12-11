@@ -26,10 +26,43 @@ export function AgentLog(runID: number): $CancellablePromise<$models.AgentLog> {
 }
 
 /**
+ * AttachData attaches a file dropped on the window, sent as base64.
+ */
+export function AttachData(taskID: number, name: string, data: string): $CancellablePromise<string> {
+    return $Call.ByID(2314090719, taskID, name, data);
+}
+
+/**
+ * AttachFiles copies files into tickbox and attaches them to the task.
+ */
+export function AttachFiles(taskID: number, paths: string[]): $CancellablePromise<string> {
+    return $Call.ByID(3652930894, taskID, paths);
+}
+
+/**
+ * AttachmentPreview loads an attachment for previewing in the window.
+ */
+export function AttachmentPreview(id: number): $CancellablePromise<$models.Preview> {
+    return $Call.ByID(3467881613, id).then(($result: any) => {
+        return $$createType1($result);
+    });
+}
+
+/**
  * CanUndo reports whether Undo has anything to revert.
  */
 export function CanUndo(): $CancellablePromise<boolean> {
     return $Call.ByID(835208530);
+}
+
+/**
+ * ChooseFiles opens the system file picker to choose files to attach.
+ * It returns nothing if the user cancels.
+ */
+export function ChooseFiles(): $CancellablePromise<string[]> {
+    return $Call.ByID(453114094).then(($result: any) => {
+        return $$createType2($result);
+    });
 }
 
 /**
@@ -42,7 +75,7 @@ export function ChooseFolder(start: string): $CancellablePromise<string> {
 
 export function CreateProject(name: string): $CancellablePromise<model$0.Project> {
     return $Call.ByID(3107685179, name).then(($result: any) => {
-        return $$createType1($result);
+        return $$createType3($result);
     });
 }
 
@@ -63,7 +96,7 @@ export function DeleteTask(id: number): $CancellablePromise<string> {
  */
 export function EditInput(id: number): $CancellablePromise<$models.TaskInput> {
     return $Call.ByID(813192470, id).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
@@ -79,10 +112,24 @@ export function MoveTask(id: number, projectID: number): $CancellablePromise<str
     return $Call.ByID(179892682, id, projectID);
 }
 
+/**
+ * OpenAttachment opens a file with the system's default app.
+ */
+export function OpenAttachment(id: number): $CancellablePromise<string> {
+    return $Call.ByID(1745792827, id);
+}
+
 export function ParseDue(text: string): $CancellablePromise<$models.Due> {
     return $Call.ByID(2752464753, text).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
     });
+}
+
+/**
+ * RemoveAttachment detaches a file from its task and deletes tickbox's copy.
+ */
+export function RemoveAttachment(id: number): $CancellablePromise<string> {
+    return $Call.ByID(1142894263, id);
 }
 
 export function RenameProject(id: number, name: string): $CancellablePromise<string> {
@@ -103,7 +150,7 @@ export function SaveProjectSettings(id: number, sourcePath: string, rules: strin
 
 export function SaveTask($in: $models.TaskInput): $CancellablePromise<$models.SaveResult> {
     return $Call.ByID(3360414138, $in).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -121,7 +168,7 @@ export function SetSubtaskDone(taskID: number, subtaskID: number, done: boolean)
 
 export function Snapshot(q: $models.Query): $CancellablePromise<$models.Snapshot> {
     return $Call.ByID(2115976274, q).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -148,7 +195,7 @@ export function StopTimer(): $CancellablePromise<string> {
  */
 export function TimeReport(period: string): $CancellablePromise<$models.ReportRow[]> {
     return $Call.ByID(4254353625, period).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
@@ -180,10 +227,12 @@ export function Undo(): $CancellablePromise<string> {
 
 // Private type creation functions
 const $$createType0 = $models.AgentLog.createFrom;
-const $$createType1 = model$0.Project.createFrom;
-const $$createType2 = $models.TaskInput.createFrom;
-const $$createType3 = $models.Due.createFrom;
-const $$createType4 = $models.SaveResult.createFrom;
-const $$createType5 = $models.Snapshot.createFrom;
-const $$createType6 = $models.ReportRow.createFrom;
-const $$createType7 = $Create.Array($$createType6);
+const $$createType1 = $models.Preview.createFrom;
+const $$createType2 = $Create.Array($Create.Any);
+const $$createType3 = model$0.Project.createFrom;
+const $$createType4 = $models.TaskInput.createFrom;
+const $$createType5 = $models.Due.createFrom;
+const $$createType6 = $models.SaveResult.createFrom;
+const $$createType7 = $models.Snapshot.createFrom;
+const $$createType8 = $models.ReportRow.createFrom;
+const $$createType9 = $Create.Array($$createType8);

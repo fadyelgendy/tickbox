@@ -4,9 +4,10 @@ export * as api from '../../bindings/github.com/fadyelgendy/tickbox/internal/gui
 export {
   AgentKind,
   AgentLog,
+  Preview,
   Query,
   ReportRow,
   Snapshot,
   TaskInput,
 } from '../../bindings/github.com/fadyelgendy/tickbox/internal/gui/models'
-export type { Project, Tag, Task, Subtask, AgentRun } from '../../bindings/github.com/fadyelgendy/tickbox/internal/model/models'
+export type { Project, Tag, Task, Subtask, AgentRun, Attachment } from '../../bindings/github.com/fadyelgendy/tickbox/internal/model/models'

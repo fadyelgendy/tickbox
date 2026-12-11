@@ -14,6 +14,7 @@
     toggleTimer,
     agentAction,
     showLog,
+    attachFiles,
     setView,
     moveSelection,
     selectEdge,
@@ -60,7 +61,7 @@
     else if (e.key === 'Escape') (document.activeElement as HTMLElement).blur()
     // Other keys belong to the row (enter, r, d, e); task shortcuts don't
     // apply while the sidebar has focus.
-    return ['ArrowDown', 'ArrowUp', 'Escape', 'Enter', 'Delete', 'Home', 'End'].includes(e.key) || 'exdpmsALugGr '.includes(e.key)
+    return ['ArrowDown', 'ArrowUp', 'Escape', 'Enter', 'Delete', 'Home', 'End'].includes(e.key) || 'exdpmsALugGrf '.includes(e.key)
   }
 
   // The same keys as the terminal app. Dialogs handle their own keys.
@@ -168,6 +169,9 @@
           return true
         case 'L':
           showLog(task)
+          return true
+        case 'f':
+          attachFiles(task)
           return true
       }
       return false

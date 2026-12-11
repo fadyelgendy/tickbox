@@ -1,7 +1,7 @@
 // App state and the actions that change it. Every action calls the Go
 // service, shows its message as a toast, and reloads the snapshot.
 import { Events } from '@wailsio/runtime'
-import { api, Query, TaskInput, type Project, type Snapshot, type Tag, type Task } from './api'
+import { api, Query, TaskInput, type Attachment, type Project, type Snapshot, type Tag, type Task } from './api'
 
 export type Modal =
   | { kind: 'form'; input: TaskInput; agentLocked: string }
@@ -14,6 +14,7 @@ export type Modal =
   | { kind: 'help' }
   | { kind: 'name'; target: 'new-project' | 'project' | 'tag'; id: number; value: string }
   | { kind: 'tag-filter' }
+  | { kind: 'preview'; taskId: number; attachmentId: number }
 
 export type Toast = { id: number; text: string; undo: boolean; error: boolean }
 
@@ -240,6 +241,74 @@ export function showLog(task: Task | null = selectedTask()) {
   if (!task) return
   if (!task.agent_run) return toast('No agent has worked on this task yet')
   app.modal = { kind: 'log', runId: task.agent_run.id, title: task.title }
+}
+
+// ---- attachments ---------------------------------------------------------
+
+/** Asks for files with the system picker and attaches them. */
+export async function attachFiles(task: Task | null = selectedTask()) {
+  if (!task) return
+  try {
+    const paths = await api.ChooseFiles()
+    if (!paths?.length) return
+    await act(() => api.AttachFiles(task.id, paths))
+  } catch (err) {
+    showError(err)
+  }
+}
+
+function readBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const url = String(reader.result)
+      resolve(url.slice(url.indexOf(',') + 1))
+    }
+    reader.onerror = () => reject(reader.error ?? new Error(`Couldn't read ${file.name}`))
+    reader.readAsDataURL(file)
+  })
+}
+
+/** Attaches files dropped on the window. */
+export async function dropFiles(task: Task, files: FileList | File[]) {
+  const list = [...files]
+  if (!list.length) return
+  let attached = 0
+  const errors: string[] = []
+  for (const file of list) {
+    try {
+      if (file.size > 100 * 1024 * 1024) throw new Error(`${file.name} is larger than 100 MB`)
+      await api.AttachData(task.id, file.name, await readBase64(file))
+      attached++
+    } catch (err) {
+      errors.push(errorText(err))
+    }
+  }
+  if (errors.length) showError(errors.join('; '))
+  else toast(attached === 1 ? `✓ Attached ${list[0].name}` : `✓ Attached ${attached} files`)
+  await reload()
+}
+
+export function previewAttachment(task: Task, att: Attachment) {
+  app.modal = { kind: 'preview', taskId: task.id, attachmentId: att.id }
+}
+
+export async function openAttachment(att: Attachment) {
+  try {
+    toast(await api.OpenAttachment(att.id))
+  } catch (err) {
+    showError(err)
+  }
+}
+
+export function confirmRemoveAttachment(att: Attachment) {
+  app.modal = {
+    kind: 'confirm',
+    title: 'Remove attachment?',
+    text: `“${att.name}” will be removed from the task and its copy deleted.`,
+    confirm: 'Remove',
+    run: () => act(() => api.RemoveAttachment(att.id)),
+  }
 }
 
 // ---- projects and tags ---------------------------------------------------

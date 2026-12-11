@@ -23,6 +23,8 @@ var migrations embed.FS
 
 type Store struct {
 	DB *sql.DB
+	// attachDir holds files attached to tasks, next to the database.
+	attachDir string
 }
 
 func Open(path string) (*Store, error) {
@@ -40,11 +42,12 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{DB: db}
+	s := &Store{DB: db, attachDir: filepath.Join(filepath.Dir(path), "attachments")}
 	if err := s.Migrate(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
+	s.pruneAttachments(context.Background())
 	return s, nil
 }
 
@@ -361,6 +364,9 @@ func (s *Store) loadTaskRelations(ctx context.Context, t *model.Task) error {
 		return err
 	}
 	t.AgentRun = run
+	if t.Attachments, err = s.Attachments(ctx, t.ID); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -612,9 +618,14 @@ func (s *Store) UpdateTask(ctx context.Context, t *model.Task, tagNames []string
 	return nil
 }
 
+// DeleteTask deletes a task. Its attached files are kept for a day so
+// RestoreTask can bring them back.
 func (s *Store) DeleteTask(ctx context.Context, id int64) error {
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM tasks WHERE id=?`, id)
-	return err
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM tasks WHERE id=?`, id); err != nil {
+		return err
+	}
+	s.markAttachmentsDeleted(id)
+	return nil
 }
 
 func (s *Store) SetStatus(ctx context.Context, id int64, status model.Status) error {
@@ -698,7 +709,10 @@ func (s *Store) RestoreTask(ctx context.Context, original model.Task) error {
 		_ = tx.Rollback()
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.restoreAttachments(ctx, original)
 }
 
 func tagNames(tags []model.Tag) []string {

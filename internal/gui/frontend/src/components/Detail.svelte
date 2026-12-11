@@ -12,7 +12,12 @@
     showLog,
     toggleSubtask,
     setPriority,
+    attachFiles,
+    dropFiles,
+    previewAttachment,
+    confirmRemoveAttachment,
   } from '../lib/state.svelte'
+  import { api, type Attachment } from '../lib/api'
   import {
     dueFull,
     isOverdue,
@@ -26,6 +31,7 @@
     agentStatusText,
     agentActive,
     agentQueued,
+    fileSize,
   } from '../lib/format'
   import Icon from './Icon.svelte'
 
@@ -33,9 +39,60 @@
   const project = $derived(task ? app.snap?.projects.find((p) => p.id === task.project_id) : undefined)
   const run = $derived(task ? runningEntry(task) : null)
   const subsDone = $derived((task?.subtasks ?? []).filter((s) => s.done).length)
+
+  // Small pictures get a thumbnail; the data URLs are kept per attachment.
+  const thumbLimit = 3 * 1024 * 1024
+  let thumbs = $state<Record<number, string>>({})
+  $effect(() => {
+    for (const att of task?.attachments ?? []) {
+      if (!isImage(att) || att.size > thumbLimit || att.id in thumbs) continue
+      thumbs[att.id] = ''
+      api
+        .AttachmentPreview(att.id)
+        .then((p) => (thumbs[att.id] = p.dataUrl ?? ''))
+        .catch(() => {})
+    }
+  })
+
+  function isImage(att: Attachment): boolean {
+    return att.mime.startsWith('image/')
+  }
+
+  // Files dragged from the desktop are attached to the selected task.
+  let dragging = $state(0)
+  const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
+  function onDragEnter(e: DragEvent) {
+    if (!task || !hasFiles(e)) return
+    e.preventDefault()
+    dragging++
+  }
+  function onDragOver(e: DragEvent) {
+    if (!task || !hasFiles(e)) return
+    e.preventDefault()
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+  }
+  function onDragLeave(e: DragEvent) {
+    if (hasFiles(e)) dragging = Math.max(0, dragging - 1)
+  }
+  function onDrop(e: DragEvent) {
+    dragging = 0
+    if (!task || !e.dataTransfer?.files.length) return
+    e.preventDefault()
+    dropFiles(task, e.dataTransfer.files)
+  }
 </script>
 
-<aside class="detail">
+<aside
+  class="detail"
+  class:dropping={dragging > 0}
+  ondragenter={onDragEnter}
+  ondragover={onDragOver}
+  ondragleave={onDragLeave}
+  ondrop={onDrop}
+>
+  {#if dragging > 0 && task}
+    <div class="drop-hint"><Icon name="paperclip" size={22} /> Drop to attach to “{task.title}”</div>
+  {/if}
   {#if task}
     <div class="scroll">
       <div class="top">
@@ -176,6 +233,33 @@
           <p class="muted small">Add a checklist in the notes: <span class="mono">- [ ] item</span></p>
         {/if}
       </section>
+
+      <section>
+        <div class="section-title">
+          <span class="label">Attachments</span>
+          <button class="btn small ghost" onclick={() => attachFiles(task)} title="Attach files (f)"><Icon name="paperclip" size={13} /> Attach</button>
+        </div>
+        {#if task.attachments?.length}
+          <ul class="files">
+            {#each task.attachments as att (att.id)}
+              <li>
+                <button class="file" onclick={() => previewAttachment(task, att)} title="Preview {att.name}">
+                  {#if thumbs[att.id]}
+                    <img class="thumb" src={thumbs[att.id]} alt="" />
+                  {:else}
+                    <span class="thumb icon"><Icon name={isImage(att) ? 'image' : 'file'} size={16} /></span>
+                  {/if}
+                  <span class="file-name">{att.name}</span>
+                  <span class="muted small">{fileSize(att.size)}</span>
+                </button>
+                <button class="icon-btn remove" title="Remove" onclick={() => confirmRemoveAttachment(att)}><Icon name="x" size={13} /></button>
+              </li>
+            {/each}
+          </ul>
+        {:else}
+          <p class="muted small">Drop files here or press <span class="mono">f</span> to attach them. Agents can read them.</p>
+        {/if}
+      </section>
     </div>
   {:else}
     <div class="none muted">
@@ -190,6 +274,7 @@
 
 <style>
   .detail {
+    position: relative;
     min-width: 0;
     min-height: 0;
     display: flex;
@@ -427,6 +512,79 @@
     accent-color: var(--accent);
     width: 15px;
     height: 15px;
+  }
+  .drop-hint {
+    position: absolute;
+    inset: 10px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 20px;
+    border: 2px dashed var(--accent);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--surface) 88%, var(--accent));
+    color: var(--accent);
+    font-weight: 600;
+    text-align: center;
+    pointer-events: none;
+  }
+  .files {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .files li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .file {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 8px 5px 5px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+  }
+  .file:hover {
+    border-color: var(--border-strong);
+    background: var(--bg);
+  }
+  .thumb {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    object-fit: cover;
+    background: var(--bg);
+  }
+  .thumb.icon {
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+  }
+  .file-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .remove {
+    opacity: 0.5;
+  }
+  .files li:hover .remove {
+    opacity: 1;
   }
   .none {
     margin: auto;

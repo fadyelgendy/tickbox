@@ -96,6 +96,55 @@ export enum AgentStatus {
     AgentCancelled = "cancelled",
 };
 
+/**
+ * Attachment is a file attached to a task. tickbox keeps its own copy of
+ * the file, at Path, so the original can be moved or deleted.
+ */
+export class Attachment {
+    "id": number;
+    "task_id": number;
+    "name": string;
+    "path": string;
+    "size": number;
+    "mime": string;
+    "created_at": string;
+
+    /** Creates a new Attachment instance. */
+    constructor($$source: Partial<Attachment> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("task_id" in $$source)) {
+            this["task_id"] = 0;
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("size" in $$source)) {
+            this["size"] = 0;
+        }
+        if (!("mime" in $$source)) {
+            this["mime"] = "";
+        }
+        if (!("created_at" in $$source)) {
+            this["created_at"] = "0001-01-01T00:00:00.000Z";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Attachment instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Attachment {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Attachment($$parsedSource as Partial<Attachment>);
+    }
+}
+
 export enum Priority {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -264,6 +313,11 @@ export class Task {
     "time_entries"?: TimeEntry[];
 
     /**
+     * Attachments are the files attached to the task, oldest first.
+     */
+    "attachments"?: Attachment[];
+
+    /**
      * PendingAgent is the agent queued to start once the task is started,
      * giving the user a chance to edit the task first. Empty when none.
      */
@@ -317,7 +371,8 @@ export class Task {
         const $$createField11_0 = $$createType1;
         const $$createField12_0 = $$createType3;
         const $$createField13_0 = $$createType5;
-        const $$createField15_0 = $$createType7;
+        const $$createField14_0 = $$createType7;
+        const $$createField16_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tags" in $$parsedSource) {
             $$parsedSource["tags"] = $$createField11_0($$parsedSource["tags"]);
@@ -328,8 +383,11 @@ export class Task {
         if ("time_entries" in $$parsedSource) {
             $$parsedSource["time_entries"] = $$createField13_0($$parsedSource["time_entries"]);
         }
+        if ("attachments" in $$parsedSource) {
+            $$parsedSource["attachments"] = $$createField14_0($$parsedSource["attachments"]);
+        }
         if ("agent_run" in $$parsedSource) {
-            $$parsedSource["agent_run"] = $$createField15_0($$parsedSource["agent_run"]);
+            $$parsedSource["agent_run"] = $$createField16_0($$parsedSource["agent_run"]);
         }
         return new Task($$parsedSource as Partial<Task>);
     }
@@ -378,5 +436,7 @@ const $$createType2 = Subtask.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = TimeEntry.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = AgentRun.createFrom;
-const $$createType7 = $Create.Nullable($$createType6);
+const $$createType6 = Attachment.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = AgentRun.createFrom;
+const $$createType9 = $Create.Nullable($$createType8);
