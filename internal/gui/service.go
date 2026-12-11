@@ -502,41 +502,60 @@ func (s *Service) ToggleTimer(id int64) (string, error) {
 	}
 	if run := task.Running(); run != nil {
 		elapsed := run.Duration(time.Now())
-		if _, err := s.db.StopTimer(c, id); err != nil {
+		// Stopping the task stops its agent too; starting it again
+		// resumes the agent.
+		name, err := agent.StopTask(c, s.db, id, stopAgentRun)
+		switch {
+		case err != nil && name != "":
+			return "", fmt.Errorf("Stopped, but %s didn't stop: %w", name, err)
+		case err != nil:
 			return "", err
 		}
-		return "■ Stopped " + quote(task.Title) + " after " + FormatDuration(elapsed), nil
+		msg := "■ Stopped " + quote(task.Title) + " after " + FormatDuration(elapsed)
+		if name != "" {
+			msg += " · ■ stopped " + name
+		}
+		return msg, nil
 	}
 	if task.Status == model.StatusDone {
 		return "", errors.New("Reopen the task to track time on it")
 	}
-	if err := s.db.StartTimer(c, id); err != nil {
-		return "", err
-	}
-	msg := "▶ Timing " + quote(task.Title)
-	// Starting the task hands it to the agent queued on it, if any.
-	name, err := agent.StartPending(c, s.db, s.dbPath, id, startAgentRun)
+	// Starting the task hands it to the agent queued on it, or resumes the
+	// agent that was stopped with it.
+	name, resumed, err := agent.StartTask(c, s.db, s.dbPath, id, startAgentRun, resumeAgentRun)
 	switch {
+	case err != nil && name == "":
+		return "", err
 	case err != nil:
 		return "", fmt.Errorf("Started, but %s didn't start: %w", name, err)
+	}
+	msg := "▶ Timing " + quote(task.Title)
+	switch {
+	case resumed:
+		msg += " · ▶ " + name + " is resuming where it left off"
 	case name != "":
 		msg += " · ▶ " + name + " is working on it"
 	}
 	return msg, nil
 }
 
-// StopTimer stops every running timer.
+// StopTimer stops every running timer, and the agents working on those
+// tasks.
 func (s *Service) StopTimer() (string, error) {
 	c, cancel := ctx()
 	defer cancel()
-	n, err := s.db.StopAllTimers(c)
+	n, names, err := agent.StopAllTasks(c, s.db, stopAgentRun)
 	if err != nil {
 		return "", err
 	}
+	msg := "■ Timer stopped"
 	if n > 1 {
-		return fmt.Sprintf("■ Stopped %d timers", n), nil
+		msg = fmt.Sprintf("■ Stopped %d timers", n)
 	}
-	return "■ Timer stopped", nil
+	if len(names) > 0 {
+		msg += " · ■ stopped " + strings.Join(names, ", ")
+	}
+	return msg, nil
 }
 
 // FormatDuration renders a duration the way the TUI does: 45s, 12m, 1h 05m.

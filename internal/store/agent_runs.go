@@ -172,8 +172,8 @@ func (s *Store) SetAgentRunPID(ctx context.Context, id int64, pid int) error {
 	return err
 }
 
-// MarkAgentRunRunning records that the agent process has started, and moves
-// a to-do task to in progress.
+// MarkAgentRunRunning records that the agent process has started, and starts
+// the task's timer, moving a to-do task to in progress.
 func (s *Store) MarkAgentRunRunning(ctx context.Context, id int64, pid int) error {
 	res, err := s.DB.ExecContext(ctx, `UPDATE agent_runs SET status='running', pid=? WHERE id=? AND status IN ('starting', 'running')`, pid, id)
 	if err != nil {
@@ -182,10 +182,16 @@ func (s *Store) MarkAgentRunRunning(ctx context.Context, id int64, pid int) erro
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrRunFinished
 	}
-	_, err = s.DB.ExecContext(ctx, `
-UPDATE tasks SET status='in_progress', updated_at=?
-WHERE status='todo' AND id=(SELECT task_id FROM agent_runs WHERE id=?)`, timeString(now()), id)
-	return err
+	// The task runs while its agent does: start its timer, which also moves
+	// a to-do task to in progress.
+	var taskID int64
+	if err := s.DB.QueryRowContext(ctx, `SELECT task_id FROM agent_runs WHERE id=?`, id).Scan(&taskID); err != nil {
+		return err
+	}
+	if err := s.StartTimer(ctx, taskID); err != nil && !errors.Is(err, ErrTaskDone) {
+		return err
+	}
+	return nil
 }
 
 // FinishAgentRun records how a run ended. A run that already finished is
@@ -207,6 +213,24 @@ WHERE id=? AND status IN ('starting', 'running')`,
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrRunFinished
+	}
+	return s.settleTaskAfterRun(ctx, id, status)
+}
+
+// settleTaskAfterRun keeps a task in step with its agent: once the agent
+// stops, for whatever reason, the task's timer stops too, and a run that
+// finished its work with every subtask ticked completes the task.
+func (s *Store) settleTaskAfterRun(ctx context.Context, runID int64, status model.AgentStatus) error {
+	var taskID int64
+	if err := s.DB.QueryRowContext(ctx, `SELECT task_id FROM agent_runs WHERE id=?`, runID).Scan(&taskID); err != nil {
+		return err
+	}
+	if _, err := s.StopTimer(ctx, taskID); err != nil {
+		return err
+	}
+	if status == model.AgentNeedsReview {
+		_, err := s.completeIfSubtasksDone(ctx, taskID)
+		return err
 	}
 	return nil
 }

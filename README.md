@@ -280,6 +280,11 @@ file. It keeps working if you quit tickbox.
   instead of starting over. The desktop app has a **Resume** button in the
   task's agent section. Choosing the agent itself starts over from scratch.
 - Agents tick checklist items as they go, through the MCP server below.
+- A task and its agent run together. The task's timer runs while its agent
+  works, and stops when the agent stops for any reason. Stopping the task
+  (`s`) stops its agent; starting it again resumes the agent where it left
+  off. An agent that finishes with every checklist item ticked marks the task
+  done.
 
 You can also pick an agent in the task form, when adding or editing a task:
 the **Agent** field lists the installed agents (`←`/`→` to choose, **None** by

@@ -921,25 +921,37 @@ func (a App) toggleTimer() (tea.Model, tea.Cmd) {
 		return a, func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
-			if _, err := currentStore.StopTimer(ctx, id); err != nil {
+			// Stopping the task stops its agent too; starting it again
+			// resumes the agent.
+			name, err := agent.StopTask(ctx, currentStore, id, stopAgentRun)
+			message := "■ Stopped “" + title + "” after " + formatDuration(elapsed)
+			switch {
+			case err != nil && name != "":
+				return actionDoneMsg{message: message, err: "Stopped, but " + name + " didn't stop: " + err.Error()}
+			case err != nil:
 				return errorMsg{err}
+			case name != "":
+				message += " · stopped " + name
 			}
-			return actionDoneMsg{message: "■ Stopped “" + title + "” after " + formatDuration(elapsed)}
+			return actionDoneMsg{message: message}
 		}
 	}
 	dbPath := a.dbPath
 	return a, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := currentStore.StartTimer(ctx, id); err != nil {
+		// Starting the task hands it to the agent queued on it, or resumes
+		// the agent that was stopped with it.
+		name, resumed, err := agent.StartTask(ctx, currentStore, dbPath, id, startAgentRun, resumeAgentRun)
+		if err != nil && name == "" {
 			return errorMsg{err}
 		}
 		message := "▶ Started “" + title + "”"
-		// Starting the task hands it to the agent queued on it, if any.
-		name, err := agent.StartPending(ctx, currentStore, dbPath, id, startAgentRun)
 		switch {
 		case err != nil:
 			return actionDoneMsg{message: message, err: "Started, but " + name + " didn't start: " + err.Error()}
+		case resumed:
+			message += " · " + name + " is resuming where it left off"
 		case name != "":
 			message += " · " + name + " is working on it"
 		}
