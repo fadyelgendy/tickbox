@@ -40,6 +40,7 @@ type Service struct {
 	db      *store.Store
 	dbPath  string
 	version string
+	updates updates
 
 	mu   sync.Mutex
 	undo []undoStep
@@ -598,6 +599,26 @@ func (s *Service) CreateProject(name string) (model.Project, error) {
 	c, cancel := ctx()
 	defer cancel()
 	return s.db.CreateProject(c, name)
+}
+
+// CreateProjectWithSettings makes a project and stores its agent settings
+// in one step, as the new project dialog asks for both. If the settings
+// can't be saved the project isn't kept.
+func (s *Service) CreateProjectWithSettings(name, sourcePath, rules, access string) (model.Project, error) {
+	c, cancel := ctx()
+	defer cancel()
+	if _, err := store.CleanSourcePath(sourcePath); err != nil {
+		return model.Project{}, err
+	}
+	project, err := s.db.CreateProject(c, name)
+	if err != nil {
+		return model.Project{}, err
+	}
+	if _, err := s.db.UpdateProjectSettings(c, project.ID, sourcePath, rules, model.ParseAgentAccess(access)); err != nil {
+		_, _ = s.db.DeleteProject(c, project.ID)
+		return model.Project{}, err
+	}
+	return s.db.ProjectByID(c, project.ID)
 }
 
 func (s *Service) RenameProject(id int64, name string) (string, error) {

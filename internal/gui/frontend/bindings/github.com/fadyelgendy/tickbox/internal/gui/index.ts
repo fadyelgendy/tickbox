@@ -17,5 +17,6 @@ export {
     SaveResult,
     Snapshot,
     Stats,
-    TaskInput
+    TaskInput,
+    UpdateInfo
 } from "./models.js";

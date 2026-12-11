@@ -17,11 +17,14 @@ import (
 
 // projectSettings is the dialog for a project's agent settings: where its
 // source code lives, how much agents may do unasked, and the rules they
-// must follow on its tasks.
+// must follow on its tasks. Creating a project uses it too, with a name
+// field on top, so a new project gets its settings in one step.
 type projectSettings struct {
 	open       bool
+	creating   bool // a new project: projectID is 0 and nameInput is shown
 	projectID  int64
 	name       string
+	nameInput  textinput.Model
 	source     textinput.Model
 	access     model.AgentAccess
 	rules      textarea.Model
@@ -38,7 +41,8 @@ type projectSettings struct {
 type settingsField int
 
 const (
-	settingsSource settingsField = iota
+	settingsName settingsField = iota // only while creating a project
+	settingsSource
 	settingsAccess
 	settingsRules
 	settingsFields
@@ -48,19 +52,46 @@ func newProjectSettings() projectSettings {
 	source := newFormInput("~/code/my-project")
 	rules := newFormTextarea("e.g. Run go test ./... before finishing. Never push to main.")
 	rules.CharLimit = store.MaxAgentRules
-	return projectSettings{source: source, rules: rules}
+	name := newFormInput("Project name")
+	name.CharLimit = store.MaxProjectName
+	return projectSettings{source: source, rules: rules, nameInput: name}
 }
 
 func (p projectSettings) dirty() bool {
 	return strings.TrimSpace(p.source.Value()) != p.origSource || p.access != p.origAccess ||
-		strings.TrimSpace(p.rules.Value()) != p.origRules
+		strings.TrimSpace(p.rules.Value()) != p.origRules || strings.TrimSpace(p.nameInput.Value()) != ""
+}
+
+// firstField is the top field: the name while creating, else the source.
+func (p projectSettings) firstField() settingsField {
+	if p.creating {
+		return settingsName
+	}
+	return settingsSource
+}
+
+func (p projectSettings) nextField() settingsField {
+	if p.field+1 >= settingsFields {
+		return p.firstField()
+	}
+	return p.field + 1
+}
+
+func (p projectSettings) prevField() settingsField {
+	if p.field <= p.firstField() {
+		return settingsFields - 1
+	}
+	return p.field - 1
 }
 
 func (p *projectSettings) focus(field settingsField) {
 	p.field = field
+	p.nameInput.Blur()
 	p.source.Blur()
 	p.rules.Blur()
 	switch field {
+	case settingsName:
+		p.nameInput.Focus()
 	case settingsSource:
 		p.source.Focus()
 	case settingsRules:
@@ -72,8 +103,24 @@ func (p *projectSettings) focus(field settingsField) {
 // error so nothing typed is lost.
 type projectSettingsSavedMsg struct {
 	id      int64
+	created bool // a new project was made, even if err is set
 	message string
 	err     error
+}
+
+// openNewProject opens the settings dialog for a project that doesn't exist
+// yet: its name, then the same agent settings as an existing project.
+func (a App) openNewProject() (tea.Model, tea.Cmd) {
+	s := newProjectSettings()
+	s.open = true
+	s.creating = true
+	s.access = model.ParseAgentAccess("")
+	s.origAccess = s.access
+	a.settings = s
+	a.sizeProjectSettings()
+	a.settings.focus(settingsName)
+	a.errorText = ""
+	return a, textinput.Blink
 }
 
 func (a App) openProjectSettings() (tea.Model, tea.Cmd) {
@@ -101,6 +148,7 @@ func (a App) openProjectSettings() (tea.Model, tea.Cmd) {
 func (a *App) sizeProjectSettings() {
 	inner := a.settingsInnerWidth()
 	a.settings.source.SetWidth(max(inner-5, 8))
+	a.settings.nameInput.SetWidth(max(inner-5, 8))
 	a.settings.rules.SetWidth(max(inner-4, 8))
 	a.settings.rules.SetHeight(a.settingsRulesHeight())
 }
@@ -116,8 +164,34 @@ const settingsChrome = 21
 // below, between 3 and 10 lines.
 func (a App) settingsRulesHeight() int {
 	backdrop := a.height - 2 - 2*a.verticalMargin()
-	return clamp(backdrop-settingsChrome-2, 3, 10)
+	chrome := a.settingsChromeRows()
+	return clamp(backdrop-chrome-2, 3, 10)
 }
+
+// settingsTight reports whether the dialog drops its subject line and
+// spacing to fit a short terminal; only the longer new project dialog does.
+func (a App) settingsTight() bool {
+	backdrop := a.height - 2 - 2*a.verticalMargin()
+	return a.settings.creating && backdrop < settingsChrome+settingsNameRows+3+2
+}
+
+func (a App) settingsChromeRows() int {
+	chrome := settingsChrome
+	if a.settings.creating {
+		chrome += settingsNameRows
+	}
+	if a.settingsTight() {
+		chrome -= settingsTightRows
+	}
+	return chrome
+}
+
+// settingsTightRows is what the tight layout saves: the subject line and
+// the blank line after each section above the rules.
+const settingsTightRows = 5
+
+// settingsNameRows is what the name field adds while creating a project.
+const settingsNameRows = 6
 
 func (a App) updateProjectSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if a.settings.browser.open {
@@ -134,6 +208,8 @@ func (a App) updateProjectSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch s.field {
 		case settingsRules:
 			s.rules, cmd = s.rules.Update(msg)
+		case settingsName:
+			s.nameInput, cmd = s.nameInput.Update(msg)
 		case settingsSource:
 			s.source, cmd = s.source.Update(msg)
 		}
@@ -162,10 +238,10 @@ func (a App) updateProjectSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.settings = projectSettings{}
 		return a, nil
 	case key.Matches(keyMsg, a.keys.NextField):
-		s.focus((s.field + 1) % settingsFields)
+		s.focus(s.nextField())
 		return a, nil
 	case key.Matches(keyMsg, a.keys.PrevField):
-		s.focus((s.field + settingsFields - 1) % settingsFields)
+		s.focus(s.prevField())
 		return a, nil
 	case s.field != settingsRules && keyMsg.String() == "enter":
 		s.focus(s.field + 1)
@@ -185,9 +261,12 @@ func (a App) updateProjectSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 	var cmd tea.Cmd
-	if s.field == settingsRules {
+	switch s.field {
+	case settingsRules:
 		s.rules, cmd = s.rules.Update(msg)
-	} else {
+	case settingsName:
+		s.nameInput, cmd = s.nameInput.Update(msg)
+	default:
 		s.source, cmd = s.source.Update(msg)
 	}
 	s.errorText = ""
@@ -196,12 +275,45 @@ func (a App) updateProjectSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a App) saveProjectSettings() (tea.Model, tea.Cmd) {
 	s := a.settings
+	var name string
+	if s.creating {
+		name = strings.Join(strings.Fields(s.nameInput.Value()), " ")
+		problem := ""
+		if name == "" {
+			problem = "Project name can't be empty"
+		}
+		for _, project := range a.projects {
+			if strings.EqualFold(project.Name, name) {
+				problem = "A project named \"" + project.Name + "\" already exists"
+			}
+		}
+		if problem != "" {
+			a.settings.errorText = problem
+			a.settings.focus(settingsName)
+			return a, nil
+		}
+	}
 	if _, err := store.CleanSourcePath(s.source.Value()); err != nil {
 		a.settings.errorText = err.Error()
 		a.settings.focus(settingsSource)
 		return a, nil
 	}
-	id, name, source, rules, access := s.projectID, s.name, s.source.Value(), s.rules.Value(), s.access
+	source, rules, access := s.source.Value(), s.rules.Value(), s.access
+	if s.creating {
+		return a, func() tea.Msg {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			project, err := currentStore.CreateProject(ctx, name)
+			if err != nil {
+				return projectSettingsSavedMsg{err: err}
+			}
+			if _, err := currentStore.UpdateProjectSettings(ctx, project.ID, source, rules, access); err != nil {
+				return projectSettingsSavedMsg{id: project.ID, created: true, err: err}
+			}
+			return projectSettingsSavedMsg{id: project.ID, created: true, message: "✓ Created project " + project.Name}
+		}
+	}
+	id, name := s.projectID, s.name
 	return a, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
@@ -221,10 +333,14 @@ func (a App) projectSettingsView() string {
 	width := a.settingsWidth()
 	inner := a.settingsInnerWidth()
 
-	heading := brightStyle.Render("Agent settings")
+	title, subjectText := "Agent settings", s.name
+	if s.creating {
+		title, subjectText = "New project", "Name it; agent settings are optional"
+	}
+	heading := brightStyle.Render(title)
 	cancel := mutedStyle.Render("esc to cancel")
 	header := heading + strings.Repeat(" ", max(inner-lipgloss.Width(heading)-lipgloss.Width(cancel), 1)) + cancel
-	subject := mutedStyle.Render(truncate(s.name, inner))
+	subject := mutedStyle.Render(truncate(subjectText, inner))
 
 	label := func(name string, focused bool) string {
 		name = strings.ToUpper(name)
@@ -241,27 +357,52 @@ func (a App) projectSettingsView() string {
 	}
 
 	sourceHelp := faintStyle.Render(truncate("Folder the agent works in. ", inner)) + keyStyle.Render("ctrl+o") + faintStyle.Render(" to browse")
+	nameHelp := faintStyle.Render(truncate("Shown in the sidebar.", inner))
 	if s.errorText != "" {
-		sourceHelp = errorStyle.Render(truncate(s.errorText, inner))
+		if s.creating && s.field == settingsName {
+			nameHelp = errorStyle.Render(truncate(s.errorText, inner))
+		} else {
+			sourceHelp = errorStyle.Render(truncate(s.errorText, inner))
+		}
 	}
 	rulesHelp := faintStyle.Render(truncate("Instructions the agent must follow on this project's tasks.", inner))
 
-	content := []string{
-		header,
-		subject,
-		"",
+	tight := a.settingsTight()
+	gap := func() []string {
+		if tight {
+			return nil
+		}
+		return []string{""}
+	}
+	content := []string{header}
+	if !tight {
+		content = append(content, subject, "")
+	}
+	if s.creating {
+		content = append(content,
+			label("Name", s.field == settingsName),
+			box(s.field == settingsName).Render(s.nameInput.View()),
+			nameHelp,
+		)
+		content = append(content, gap()...)
+	}
+	content = append(content,
 		label("Source location", s.field == settingsSource),
 		box(s.field == settingsSource).Render(s.source.View()),
 		sourceHelp,
-		"",
+	)
+	content = append(content, gap()...)
+	content = append(content,
 		label("Agent access", s.field == settingsAccess),
 		box(s.field == settingsAccess).Render(a.accessChoice(s.access, s.field == settingsAccess, inner-5)),
 		accessHelp(s.access, inner),
-		"",
+	)
+	content = append(content, gap()...)
+	content = append(content,
 		label("Agent rules", s.field == settingsRules),
 		box(s.field == settingsRules).Render(s.rules.View()),
 		rulesHelp,
-	}
+	)
 	if s.confirming {
 		content = append(content, confirmBox("Discard unsaved changes?  y yes  n no", inner))
 	}

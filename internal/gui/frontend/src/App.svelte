@@ -20,6 +20,7 @@
     selectEdge,
     newProject,
     selectedTask,
+    checkForUpdate,
   } from './lib/state.svelte'
   import { theme, applyTheme } from './lib/theme.svelte'
   import { sorts } from './lib/format'
@@ -34,6 +35,10 @@
     applyTheme()
     startWatching()
     reload()
+    // Look for a new release now and twice a day while the window is open.
+    checkForUpdate()
+    const updates = setInterval(checkForUpdate, 12 * 60 * 60 * 1000)
+    return () => clearInterval(updates)
   })
 
   function typing(target: EventTarget | null): boolean {
@@ -66,7 +71,7 @@
 
   // The same keys as the terminal app. Dialogs handle their own keys.
   function onKey(e: KeyboardEvent) {
-    if (app.modal) return
+    if (app.modal || app.updateShown) return
     if (!typing(e.target) && sidebarKey(e)) {
       e.preventDefault()
       return

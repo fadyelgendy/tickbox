@@ -409,3 +409,25 @@ func TestDoneEventWhenTaskIsDone(t *testing.T) {
 		t.Fatalf("rang %d times after the task was done, want 1", rang)
 	}
 }
+
+func TestCreateProjectWithSettings(t *testing.T) {
+	s, db := newTestService(t)
+	dir := t.TempDir()
+	project, err := s.CreateProjectWithSettings("Website", dir, "Run the tests", "guarded")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if project.Name != "Website" || project.SourcePath != dir || project.AgentRules != "Run the tests" || project.AgentAccess != model.AccessGuarded {
+		t.Fatalf("project = %+v", project)
+	}
+	// A bad folder is refused before anything is made.
+	if _, err := s.CreateProjectWithSettings("Other", filepath.Join(dir, "missing"), "", "full"); err == nil {
+		t.Fatal("missing folder accepted")
+	}
+	projects, _ := db.Projects(context.Background())
+	for _, p := range projects {
+		if p.Name == "Other" {
+			t.Fatal("project kept after its settings were refused")
+		}
+	}
+}

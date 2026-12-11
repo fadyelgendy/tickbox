@@ -104,6 +104,18 @@ on Windows) and rings the terminal bell if none is available. Turn it off with
 `--sound=false` or `TICKBOX_SOUND=off`. In the desktop app, the bell button in
 the top bar turns it on and off.
 
+### Updates
+
+When a new release is published, tickbox offers it when it starts (the
+desktop app also checks twice a day while open). Choose **Update now** (`u`
+in the terminal) to download it, check it against the release's checksums
+and replace the program in place, then restart into it. **Later** (`esc`)
+keeps the offer: press `U` in the terminal or the **Update** button in the
+desktop app's top bar. **Skip this version** stops asking until the next
+release. If a package manager installed tickbox (Homebrew, the AUR), update
+it there instead. Turn the check off with `TICKBOX_UPDATES=off`; builds from
+source never check.
+
 ## Keyboard shortcuts
 
 ### Navigation and views
@@ -165,7 +177,7 @@ Focus the sidebar with `tab`, then:
 
 | Key | Action |
 | --- | --- |
-| `n` | New project (type a name, `enter` to save, `esc` to cancel) |
+| `n` | New project: its name and, optionally, its agent settings in one dialog (`ctrl+s` to save, `esc` to cancel) |
 | `r` | Rename selected project |
 | `e` | Agent settings: the project's source location and agent rules |
 | `d` | Delete selected project; its tasks move to Inbox |
@@ -227,7 +239,8 @@ tickbox can hand tasks to AI coding agents such as Claude Code and Codex.
 
 ### Project agent settings
 
-Select a project in the sidebar and press `e` to set:
+Set these when you create a project (`n`), or later: select a project in the
+sidebar and press `e` to set:
 
 - **Source location**: the folder holding the project's code, where the
   agent works. Type a path (`~` means your home folder) or press `ctrl+o` to

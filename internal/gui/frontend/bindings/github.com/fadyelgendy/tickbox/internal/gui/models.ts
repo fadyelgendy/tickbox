@@ -397,7 +397,8 @@ export class Snapshot {
         const $$createField2_0 = $$createType7;
         const $$createField4_0 = $$createType8;
         const $$createField5_0 = $$createType10;
-        const $$createField6_0 = $$createType12;
+        const $$createField6_0 = $$createType7;
+        const $$createField7_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("projects" in $$parsedSource) {
             $$parsedSource["projects"] = $$createField0_0($$parsedSource["projects"]);
@@ -415,10 +416,10 @@ export class Snapshot {
             $$parsedSource["running"] = $$createField5_0($$parsedSource["running"]);
         }
         if ("active" in $$parsedSource) {
-            $$parsedSource["active"] = $$createField2_0($$parsedSource["active"]);
+            $$parsedSource["active"] = $$createField6_0($$parsedSource["active"]);
         }
         if ("agents" in $$parsedSource) {
-            $$parsedSource["agents"] = $$createField6_0($$parsedSource["agents"]);
+            $$parsedSource["agents"] = $$createField7_0($$parsedSource["agents"]);
         }
         return new Snapshot($$parsedSource as Partial<Snapshot>);
     }
@@ -521,6 +522,42 @@ export class TaskInput {
     static createFrom($$source: any = {}): TaskInput {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new TaskInput($$parsedSource as Partial<TaskInput>);
+    }
+}
+
+/**
+ * UpdateInfo describes a newer release the window can install.
+ */
+export class UpdateInfo {
+    "current": string;
+    "version": string;
+    "url": string;
+    "notes": string;
+
+    /** Creates a new UpdateInfo instance. */
+    constructor($$source: Partial<UpdateInfo> = {}) {
+        if (!("current" in $$source)) {
+            this["current"] = "";
+        }
+        if (!("version" in $$source)) {
+            this["version"] = "";
+        }
+        if (!("url" in $$source)) {
+            this["url"] = "";
+        }
+        if (!("notes" in $$source)) {
+            this["notes"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UpdateInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UpdateInfo {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new UpdateInfo($$parsedSource as Partial<UpdateInfo>);
     }
 }
 

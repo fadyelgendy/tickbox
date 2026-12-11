@@ -19,7 +19,8 @@ import (
 	"github.com/fadyelgendy/tickbox/internal/store"
 )
 
-var version = "0.1.0"
+// version is set by release builds; "dev" builds never offer updates.
+var version = "dev"
 
 func run() error {
 	// Agents are launched through the program that assigned them, so the

@@ -56,12 +56,22 @@ export function CanUndo(): $CancellablePromise<boolean> {
 }
 
 /**
+ * CheckForUpdate looks for a release newer than this one. It returns nil
+ * when there is none, when the user skipped it, or for development builds.
+ */
+export function CheckForUpdate(): $CancellablePromise<$models.UpdateInfo | null> {
+    return $Call.ByID(3845825476).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
+/**
  * ChooseFiles opens the system file picker to choose files to attach.
  * It returns nothing if the user cancels.
  */
 export function ChooseFiles(): $CancellablePromise<string[]> {
     return $Call.ByID(453114094).then(($result: any) => {
-        return $$createType2($result);
+        return $$createType4($result);
     });
 }
 
@@ -75,7 +85,18 @@ export function ChooseFolder(start: string): $CancellablePromise<string> {
 
 export function CreateProject(name: string): $CancellablePromise<model$0.Project> {
     return $Call.ByID(3107685179, name).then(($result: any) => {
-        return $$createType3($result);
+        return $$createType5($result);
+    });
+}
+
+/**
+ * CreateProjectWithSettings makes a project and stores its agent settings
+ * in one step, as the new project dialog asks for both. If the settings
+ * can't be saved the project isn't kept.
+ */
+export function CreateProjectWithSettings(name: string, sourcePath: string, rules: string, access: string): $CancellablePromise<model$0.Project> {
+    return $Call.ByID(1842748494, name, sourcePath, rules, access).then(($result: any) => {
+        return $$createType5($result);
     });
 }
 
@@ -96,7 +117,7 @@ export function DeleteTask(id: number): $CancellablePromise<string> {
  */
 export function EditInput(id: number): $CancellablePromise<$models.TaskInput> {
     return $Call.ByID(813192470, id).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
@@ -106,6 +127,14 @@ export function EditInput(id: number): $CancellablePromise<$models.TaskInput> {
  */
 export function FormatDue(at: string): $CancellablePromise<string> {
     return $Call.ByID(3243396925, at);
+}
+
+/**
+ * InstallUpdate downloads the release found by CheckForUpdate and puts it
+ * in place of this program. RestartApp then starts the new version.
+ */
+export function InstallUpdate(): $CancellablePromise<string> {
+    return $Call.ByID(373585476);
 }
 
 export function MoveTask(id: number, projectID: number): $CancellablePromise<string> {
@@ -121,7 +150,7 @@ export function OpenAttachment(id: number): $CancellablePromise<string> {
 
 export function ParseDue(text: string): $CancellablePromise<$models.Due> {
     return $Call.ByID(2752464753, text).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -141,6 +170,14 @@ export function RenameTag(id: number, name: string): $CancellablePromise<string>
 }
 
 /**
+ * RestartApp starts the program again, which after InstallUpdate is the
+ * new version, and closes this window.
+ */
+export function RestartApp(): $CancellablePromise<void> {
+    return $Call.ByID(1924330096);
+}
+
+/**
  * SaveProjectSettings stores the folder agents work in, the rules they
  * follow, and their access level ("full" or "guarded").
  */
@@ -150,7 +187,7 @@ export function SaveProjectSettings(id: number, sourcePath: string, rules: strin
 
 export function SaveTask($in: $models.TaskInput): $CancellablePromise<$models.SaveResult> {
     return $Call.ByID(3360414138, $in).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
     });
 }
 
@@ -166,9 +203,16 @@ export function SetSubtaskDone(taskID: number, subtaskID: number, done: boolean)
     return $Call.ByID(2871627517, taskID, subtaskID, done);
 }
 
+/**
+ * SkipUpdate stops the update prompt for version until a later release.
+ */
+export function SkipUpdate(version: string): $CancellablePromise<void> {
+    return $Call.ByID(1611556212, version);
+}
+
 export function Snapshot(q: $models.Query): $CancellablePromise<$models.Snapshot> {
     return $Call.ByID(2115976274, q).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType9($result);
     });
 }
 
@@ -198,7 +242,7 @@ export function StopTimer(): $CancellablePromise<string> {
  */
 export function TimeReport(period: string): $CancellablePromise<$models.ReportRow[]> {
     return $Call.ByID(4254353625, period).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType11($result);
     });
 }
 
@@ -231,11 +275,13 @@ export function Undo(): $CancellablePromise<string> {
 // Private type creation functions
 const $$createType0 = $models.AgentLog.createFrom;
 const $$createType1 = $models.Preview.createFrom;
-const $$createType2 = $Create.Array($Create.Any);
-const $$createType3 = model$0.Project.createFrom;
-const $$createType4 = $models.TaskInput.createFrom;
-const $$createType5 = $models.Due.createFrom;
-const $$createType6 = $models.SaveResult.createFrom;
-const $$createType7 = $models.Snapshot.createFrom;
-const $$createType8 = $models.ReportRow.createFrom;
-const $$createType9 = $Create.Array($$createType8);
+const $$createType2 = $models.UpdateInfo.createFrom;
+const $$createType3 = $Create.Nullable($$createType2);
+const $$createType4 = $Create.Array($Create.Any);
+const $$createType5 = model$0.Project.createFrom;
+const $$createType6 = $models.TaskInput.createFrom;
+const $$createType7 = $models.Due.createFrom;
+const $$createType8 = $models.SaveResult.createFrom;
+const $$createType9 = $models.Snapshot.createFrom;
+const $$createType10 = $models.ReportRow.createFrom;
+const $$createType11 = $Create.Array($$createType10);

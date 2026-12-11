@@ -11,6 +11,7 @@ import (
 	"embed"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/fadyelgendy/tickbox/internal/alert"
 	"github.com/fadyelgendy/tickbox/internal/store"
+	"github.com/fadyelgendy/tickbox/internal/update"
 )
 
 //go:embed all:frontend/dist
@@ -50,6 +52,7 @@ func Run(db *store.Store, dbPath, version string) error {
 	if err != nil {
 		return err
 	}
+	update.Cleanup()
 	service := NewService(db, dbPath, version)
 	app := application.New(application.Options{
 		Name:        "tickbox",
@@ -167,4 +170,28 @@ func expandHome(path string) string {
 		}
 	}
 	return path
+}
+
+// RestartApp starts the program again, which after InstallUpdate is the
+// new version, and closes this window.
+func (s *Service) RestartApp() error {
+	exe, err := update.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(exe, os.Args[1:]...)
+	if runtime.GOOS == "darwin" {
+		// Relaunch the bundle so macOS treats it as the same app.
+		if bundle := strings.TrimSuffix(exe, "/Contents/MacOS/tickbox-gui"); bundle != exe {
+			cmd = exec.Command("open", "-n", bundle)
+		}
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	_ = cmd.Process.Release()
+	if app := application.Get(); app != nil {
+		app.Quit()
+	}
+	return nil
 }

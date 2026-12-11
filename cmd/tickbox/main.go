@@ -15,9 +15,11 @@ import (
 	"github.com/fadyelgendy/tickbox/internal/store"
 	"github.com/fadyelgendy/tickbox/internal/termcolors"
 	"github.com/fadyelgendy/tickbox/internal/ui"
+	"github.com/fadyelgendy/tickbox/internal/update"
 )
 
-var version = "0.1.0"
+// version is set by release builds; "dev" builds never offer updates.
+var version = "dev"
 
 func run() error {
 	if len(os.Args) > 1 {
@@ -51,6 +53,7 @@ func run() error {
 		return nil
 	}
 	ui.Version = version
+	update.Cleanup()
 	ui.SoundAlerts = sound
 	switch theme {
 	case "terminal":
@@ -87,8 +90,14 @@ func run() error {
 
 	app := ui.New(db, dbPath)
 	program := tea.NewProgram(app)
-	_, err = program.Run()
-	return err
+	if _, err = program.Run(); err != nil {
+		return err
+	}
+	if ui.RestartRequested {
+		_ = db.Close()
+		return restart()
+	}
+	return nil
 }
 
 func main() {

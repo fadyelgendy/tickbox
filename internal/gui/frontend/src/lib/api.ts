@@ -9,5 +9,6 @@ export {
   ReportRow,
   Snapshot,
   TaskInput,
+  UpdateInfo,
 } from '../../bindings/github.com/fadyelgendy/tickbox/internal/gui/models'
 export type { Project, Tag, Task, Subtask, AgentRun, Attachment } from '../../bindings/github.com/fadyelgendy/tickbox/internal/model/models'

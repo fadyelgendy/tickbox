@@ -1,14 +1,14 @@
 // App state and the actions that change it. Every action calls the Go
 // service, shows its message as a toast, and reloads the snapshot.
 import { Events } from '@wailsio/runtime'
-import { api, Query, TaskInput, type Attachment, type Project, type Snapshot, type Tag, type Task } from './api'
+import { api, Query, TaskInput, type Attachment, type Project, type Snapshot, type Tag, type Task, type UpdateInfo } from './api'
 import { playChime } from './sound.svelte'
 
 export type Modal =
   | { kind: 'form'; input: TaskInput; agentLocked: string }
   | { kind: 'confirm'; title: string; text: string; confirm: string; run: () => Promise<void> }
   | { kind: 'move'; task: Task }
-  | { kind: 'settings'; project: Project }
+  | { kind: 'settings'; project: Project | null } // null: a new project
   | { kind: 'agent'; task: Task }
   | { kind: 'log'; runId: number; title: string }
   | { kind: 'report' }
@@ -28,6 +28,9 @@ export const app = $state({
   canUndo: false,
   now: Date.now(),
   loadError: '',
+  // A newer release, found by checkForUpdate; updateShown opens its dialog.
+  update: null as UpdateInfo | null,
+  updateShown: false,
 })
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined
@@ -317,7 +320,7 @@ export function confirmRemoveAttachment(att: Attachment) {
 // ---- projects and tags ---------------------------------------------------
 
 export function newProject() {
-  app.modal = { kind: 'name', target: 'new-project', id: 0, value: '' }
+  app.modal = { kind: 'settings', project: null }
 }
 
 export function renameProject(project: Project) {
@@ -355,4 +358,20 @@ export function confirmDeleteTag(tag: Tag) {
 
 export function isInbox(project: Project): boolean {
   return project.name.toLowerCase() === 'inbox'
+}
+
+// ---- updates ---------------------------------------------------------------
+
+// checkForUpdate asks GitHub for a newer release and, the first time one
+// is found, offers it. Failures (offline, rate limits) stay quiet.
+export async function checkForUpdate() {
+  try {
+    const info = await api.CheckForUpdate()
+    if (!info) return
+    const isNew = info.version !== app.update?.version
+    app.update = info
+    if (isNew) app.updateShown = true
+  } catch {
+    // Try again at the next check.
+  }
 }

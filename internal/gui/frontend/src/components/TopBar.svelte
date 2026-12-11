@@ -82,6 +82,11 @@
     </div>
   {/if}
 
+  {#if app.update}
+    <button class="update-btn" title="tickbox v{app.update.version} is available" onclick={() => (app.updateShown = true)}>
+      <Icon name="download" size={14} /> Update
+    </button>
+  {/if}
   <button class="icon-btn" title="Undo (u)" disabled={!app.canUndo} onclick={undo}><Icon name="undo" /></button>
   <button class="icon-btn" title="Time report (t)" onclick={() => (app.modal = { kind: 'report' })}><Icon name="chart" /></button>
   <button
@@ -99,6 +104,20 @@
 </header>
 
 <style>
+  .update-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
   .topbar {
     display: flex;
     align-items: center;

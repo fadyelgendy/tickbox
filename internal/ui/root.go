@@ -185,6 +185,7 @@ type App struct {
 	agentDialog agentDialog
 	logView     logViewer
 	files       filesScreen
+	upd         updateOffer
 
 	running      []runningTimer
 	active       []model.Task
@@ -243,7 +244,7 @@ func New(db *store.Store, dbPath string) App {
 }
 
 func (a App) Init() tea.Cmd {
-	return tea.Batch(loadSnapshot(a.currentFilter()), checkDataVersion())
+	return tea.Batch(loadSnapshot(a.currentFilter()), checkDataVersion(), checkForUpdate())
 }
 
 func (a App) currentFilter() store.TaskFilter {
@@ -412,8 +413,20 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.updatePreview(msg)
 
 	case projectSettingsSavedMsg:
+		if msg.created {
+			a.pendingProjectID = msg.id
+		}
 		if msg.err != nil {
 			a.settings.errorText = msg.err.Error()
+			if msg.created {
+				// The project exists now; the dialog edits its settings.
+				a.settings.creating = false
+				a.settings.projectID = msg.id
+				a.settings.name = strings.Join(strings.Fields(a.settings.nameInput.Value()), " ")
+				a.settings.focus(settingsSource)
+				a.sizeProjectSettings()
+				return a, loadSnapshot(a.currentFilter())
+			}
 			return a, nil
 		}
 		a.settings = projectSettings{}
@@ -422,6 +435,21 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case errorMsg:
 		a.errorText = msg.err.Error()
+		return a, nil
+
+	case updateFoundMsg:
+		a.upd = updateOffer{release: msg.release, open: true}
+		return a, nil
+
+	case updateInstalledMsg:
+		a.upd.installing = false
+		if msg.err != nil {
+			a.upd.errorText = msg.err.Error()
+			a.upd.open = true
+			return a, nil
+		}
+		a.upd.installed = true
+		a.upd.open = true
 		return a, nil
 
 	case snapshotMsg:
@@ -551,6 +579,8 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case msg.String() == "ctrl+c":
 		return a, tea.Quit
+	case a.updateVisible():
+		return a.updateUpdateDialog(msg)
 	case a.projectEdit != projectEditNone:
 		return a.updateProjectInput(msg)
 	case a.filtering:
@@ -584,6 +614,9 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a, nil
 	case key.Matches(msg, a.keys.Help):
 		a.helpOpen = true
+		return a, nil
+	case msg.String() == "U" && a.upd.release != nil:
+		a.upd.open = true
 		return a, nil
 	case key.Matches(msg, a.keys.NextPane):
 		a.focus = focusPane((int(a.focus) + 1) % 3)
@@ -641,7 +674,7 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 	case a.focus == paneSidebar && key.Matches(msg, a.keys.NewProject):
-		return a.startProjectEdit(projectEditNew)
+		return a.openNewProject()
 	case a.focus == paneSidebar && a.sidebarTag >= 0 && key.Matches(msg, a.keys.RenameProject):
 		return a.startTagRename()
 	case a.focus == paneSidebar && a.sidebarTag >= 0 && key.Matches(msg, a.keys.Delete):
@@ -1101,6 +1134,8 @@ func (a App) View() tea.View {
 		view = a.overlay(a.folderBrowserView())
 	} else if a.settings.open {
 		view = a.overlay(a.projectSettingsView())
+	} else if a.updateVisible() {
+		view = a.overlay(a.updateDialogView())
 	} else if a.agentDialog.open {
 		view = a.overlay(a.agentDialogView())
 	} else if a.picker.open {

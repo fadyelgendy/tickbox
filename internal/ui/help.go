@@ -10,6 +10,9 @@ import (
 func (a App) helpScreen() string {
 	width := a.contentWidth()
 	version := "v" + strings.TrimPrefix(Version, "v")
+	if Version == "dev" {
+		version = "dev"
+	}
 	title := brightStyle.Render("Keyboard shortcuts")
 	versionText := mutedStyle.Render(version)
 	gap := max(width-lipgloss.Width(badgeStyle.Render("TICKBOX"))-2-lipgloss.Width(title)-lipgloss.Width(versionText), 1)
@@ -67,6 +70,7 @@ func (a App) helpContent(width, height int) string {
 		"",
 		accentStyle.Render("APP"),
 		keyHelp("?", "toggle this help"),
+		keyHelp("U", "install an update"),
 		keyHelp("q / ctrl+c", "quit"),
 	}
 

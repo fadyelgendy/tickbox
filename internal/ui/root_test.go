@@ -532,23 +532,52 @@ func TestSidebarProjectManagement(t *testing.T) {
 		t.Fatalf("focus = %v, want sidebar", app.focus)
 	}
 
-	// Create: typing "q" must not quit while the input is open.
+	// Create: n opens the new project dialog, with the agent settings in
+	// it; typing "q" must not quit while it's open.
 	app = applyUpdate(t, app, keyPress("n", 'n'))
-	if app.projectEdit != projectEditNew {
-		t.Fatal("n did not open the new project input")
+	if !app.settings.open || !app.settings.creating || app.settings.field != settingsName {
+		t.Fatal("n did not open the new project dialog")
 	}
 	app = typeText(t, app, "Quarterly")
-	if got := app.projectInput.Value(); got != "Quarterly" {
-		t.Fatalf("input = %q, want Quarterly", got)
+	if got := app.settings.nameInput.Value(); got != "Quarterly" {
+		t.Fatalf("name = %q, want Quarterly", got)
 	}
-	if !strings.Contains(ansi.Strip(app.sidebarView(30, 20)), "Quarterly") {
-		t.Fatal("sidebar does not show the inline input")
+	view := ansi.Strip(app.View().Content)
+	if !strings.Contains(view, "New project") || !strings.Contains(view, "SOURCE LOCATION") || !strings.Contains(view, "AGENT RULES") {
+		t.Fatal("new project dialog doesn't show the agent settings")
 	}
-	app, cmd := appUpdate(t, app, specialKey(tea.KeyEnter))
+	dir := t.TempDir()
+	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // name -> source
+	app = typeText(t, app, dir)
+	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // source -> access
+	app = applyUpdate(t, app, specialKey(tea.KeyRight))
+	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // access -> rules
+	app = typeText(t, app, "Run tests")
+	app, cmd := appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	app, _ = appUpdate(t, app, cmd())
 	app = settle(t, app)
-	if project, _ := app.selectedProject(); project.Name != "Quarterly" {
+	if app.settings.open {
+		t.Fatalf("dialog still open: %q", app.settings.errorText)
+	}
+	project, _ := app.selectedProject()
+	if project.Name != "Quarterly" {
 		t.Fatalf("selected project = %q, want new project selected", project.Name)
+	}
+	if project.SourcePath != dir || project.AgentRules != "Run tests" || project.AgentAccess != model.AccessGuarded {
+		t.Fatalf("new project settings = %q %q %q", project.SourcePath, project.AgentRules, project.AgentAccess)
+	}
+
+	// A duplicate name is refused in the dialog.
+	app = applyUpdate(t, app, keyPress("n", 'n'))
+	app = typeText(t, app, "quarterly")
+	app, cmd = appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	if cmd != nil || !strings.Contains(app.settings.errorText, "already exists") {
+		t.Fatalf("duplicate name not refused: %q", app.settings.errorText)
+	}
+	app = applyUpdate(t, app, specialKey(tea.KeyEscape))
+	app = applyUpdate(t, app, keyPress("y", 'y'))
+	if app.settings.open {
+		t.Fatal("esc, y didn't close the dialog")
 	}
 
 	// Rename.
@@ -560,7 +589,7 @@ func TestSidebarProjectManagement(t *testing.T) {
 	app, cmd = appUpdate(t, app, specialKey(tea.KeyEnter))
 	app, _ = appUpdate(t, app, cmd())
 	app = settle(t, app)
-	project, _ := app.selectedProject()
+	project, _ = app.selectedProject()
 	if project.Name != "Q1 plans" {
 		t.Fatalf("renamed project = %q, want Q1 plans", project.Name)
 	}

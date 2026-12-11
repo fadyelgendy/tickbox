@@ -11,6 +11,7 @@
   import Help from './Help.svelte'
   import AttachmentPreview from './AttachmentPreview.svelte'
   import Icon from './Icon.svelte'
+  import UpdateDialog from './UpdateDialog.svelte'
 
   const close = () => (app.modal = null)
 </script>
@@ -108,6 +109,8 @@
       {/snippet}
     </Picker>
   {/if}
+{:else if app.update && app.updateShown}
+  <UpdateDialog info={app.update} />
 {/if}
 
 <style>
