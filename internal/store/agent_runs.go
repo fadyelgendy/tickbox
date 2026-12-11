@@ -16,16 +16,17 @@ var (
 	ErrAgentBusy     = errors.New("an agent is already working on this task")
 	ErrAgentTaskDone = errors.New("task is done; reopen it to assign an agent")
 	ErrRunFinished   = errors.New("the agent run has already finished")
+	ErrNotResumable  = errors.New("this agent run can't be resumed: it wasn't stopped part way, or its session wasn't recorded")
 )
 
-const agentRunColumns = `id, task_id, agent, status, pid, workdir, log_path, summary, error, exit_code, started_at, ended_at`
+const agentRunColumns = `id, task_id, agent, status, pid, workdir, log_path, summary, error, exit_code, started_at, ended_at, session_id, resumed_from`
 
 func scanAgentRun(row rowScanner) (model.AgentRun, error) {
 	var run model.AgentRun
 	var status string
 	var pid, exitCode sql.NullInt64
 	var started, ended any
-	if err := row.Scan(&run.ID, &run.TaskID, &run.Agent, &status, &pid, &run.Workdir, &run.LogPath, &run.Summary, &run.Error, &exitCode, &started, &ended); err != nil {
+	if err := row.Scan(&run.ID, &run.TaskID, &run.Agent, &status, &pid, &run.Workdir, &run.LogPath, &run.Summary, &run.Error, &exitCode, &started, &ended, &run.SessionID, &run.ResumedFrom); err != nil {
 		return run, err
 	}
 	run.Status = model.AgentStatus(status)
@@ -39,6 +40,7 @@ func scanAgentRun(row rowScanner) (model.AgentRun, error) {
 		return run, err
 	}
 	run.EndedAt, err = nullableScanTime(ended)
+	run.Resumable = run.CanResume()
 	return run, err
 }
 
@@ -90,6 +92,27 @@ func (s *Store) StartAgentRun(ctx context.Context, taskID int64, agent string, l
 	if strings.TrimSpace(agent) == "" {
 		return model.AgentRun{}, errors.New("agent is required")
 	}
+	return s.insertAgentRun(ctx, taskID, agent, "", 0, logPathFor)
+}
+
+// ResumeAgentRun records a new run that continues the agent session of an
+// earlier run that was stopped or interrupted, with the same agent. The
+// same checks as StartAgentRun apply.
+func (s *Store) ResumeAgentRun(ctx context.Context, prevID int64, logPathFor func(runID int64) string) (model.AgentRun, error) {
+	prev, err := s.AgentRun(ctx, prevID)
+	if err != nil {
+		return model.AgentRun{}, err
+	}
+	if prev.Status.Active() {
+		return model.AgentRun{}, ErrAgentBusy
+	}
+	if !prev.CanResume() {
+		return model.AgentRun{}, ErrNotResumable
+	}
+	return s.insertAgentRun(ctx, prev.TaskID, prev.Agent, prev.SessionID, prev.ID, logPathFor)
+}
+
+func (s *Store) insertAgentRun(ctx context.Context, taskID int64, agent, sessionID string, resumedFrom int64, logPathFor func(runID int64) string) (model.AgentRun, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return model.AgentRun{}, err
@@ -120,8 +143,8 @@ SELECT EXISTS(SELECT 1 FROM agent_runs WHERE task_id=? AND status IN ('starting'
 		return model.AgentRun{}, ErrAgentBusy
 	}
 	started := now()
-	res, err := tx.ExecContext(ctx, `INSERT INTO agent_runs(task_id, agent, status, workdir, log_path, started_at) VALUES (?, ?, 'starting', ?, '', ?)`,
-		taskID, agent, source, timeString(started))
+	res, err := tx.ExecContext(ctx, `INSERT INTO agent_runs(task_id, agent, status, workdir, log_path, started_at, session_id, resumed_from) VALUES (?, ?, 'starting', ?, '', ?, ?, ?)`,
+		taskID, agent, source, timeString(started), sessionID, resumedFrom)
 	if err != nil {
 		return model.AgentRun{}, err
 	}
@@ -133,7 +156,14 @@ SELECT EXISTS(SELECT 1 FROM agent_runs WHERE task_id=? AND status IN ('starting'
 	if err := tx.Commit(); err != nil {
 		return model.AgentRun{}, err
 	}
-	return model.AgentRun{ID: id, TaskID: taskID, Agent: agent, Status: model.AgentStarting, Workdir: source, LogPath: logPath, StartedAt: started}, nil
+	return model.AgentRun{ID: id, TaskID: taskID, Agent: agent, Status: model.AgentStarting, Workdir: source, LogPath: logPath, StartedAt: started, SessionID: sessionID, ResumedFrom: resumedFrom}, nil
+}
+
+// SetAgentRunSession records the agent's own session ID for a run, so the
+// run can be resumed if it is stopped or interrupted.
+func (s *Store) SetAgentRunSession(ctx context.Context, id int64, sessionID string) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE agent_runs SET session_id=? WHERE id=?`, sessionID, id)
+	return err
 }
 
 // SetAgentRunPID records the runner process supervising a run.

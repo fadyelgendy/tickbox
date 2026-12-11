@@ -56,6 +56,41 @@ func Start(ctx context.Context, db *store.Store, dbPath string, taskID int64, ki
 	return run, db.SetAgentRunPID(ctx, run.ID, pid)
 }
 
+// Resume starts a new run that continues the agent session of prev, a run
+// that was stopped or interrupted, so the agent picks up where it left off
+// instead of starting over.
+func Resume(ctx context.Context, db *store.Store, dbPath string, prev model.AgentRun) (model.AgentRun, error) {
+	kind, ok := Lookup(prev.Agent)
+	if !ok {
+		return model.AgentRun{}, fmt.Errorf("unknown agent %q", prev.Agent)
+	}
+	if !kind.Installed() {
+		return model.AgentRun{}, fmt.Errorf("%s isn't installed: %q was not found on PATH", kind.Name, kind.Binary)
+	}
+	exe, err := executable()
+	if err != nil {
+		return model.AgentRun{}, fmt.Errorf("find tickbox binary: %w", err)
+	}
+	absDB, err := filepath.Abs(dbPath)
+	if err != nil {
+		return model.AgentRun{}, err
+	}
+	if err := db.SetPendingAgent(ctx, prev.TaskID, ""); err != nil {
+		return model.AgentRun{}, err
+	}
+	run, err := db.ResumeAgentRun(ctx, prev.ID, func(id int64) string { return logPath(absDB, id) })
+	if err != nil {
+		return model.AgentRun{}, err
+	}
+	pid, err := launch(exe, absDB, run.ID, run.LogPath)
+	if err != nil {
+		_ = db.FinishAgentRun(ctx, run.ID, model.AgentFailed, "", "couldn't start the runner: "+err.Error(), nil)
+		return model.AgentRun{}, err
+	}
+	run.PID = pid
+	return run, db.SetAgentRunPID(ctx, run.ID, pid)
+}
+
 // launch starts `tickbox agent-run` detached from this process. Anything
 // the runner prints goes to the run's log.
 func launch(exe, dbPath string, runID int64, logFile string) (int, error) {

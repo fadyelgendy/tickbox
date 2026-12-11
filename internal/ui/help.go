@@ -49,7 +49,7 @@ func (a App) helpContent(width, height int) string {
 		accentStyle.Render("TICKBOX"),
 		keyHelp("a", "add task"),
 		keyHelp("e", "edit task"),
-		keyHelp("A", "assign / stop agent"),
+		keyHelp("A", "assign / stop / resume agent"),
 		keyHelp("L", "agent log"),
 		keyHelp("f", "attach / preview files"),
 		keyHelp("x / space", "toggle done"),

@@ -63,6 +63,11 @@ type invocation struct {
 	// extraDirs are folders outside workdir the agent may read, such as
 	// the task's attachments.
 	extraDirs []string
+	// sessionID is the agent session to use. With resume set it is an
+	// earlier session to continue; otherwise, for Claude, the ID the new
+	// session gets.
+	sessionID string
+	resume    bool
 }
 
 // args returns the command-line arguments for the agent. Both run without
@@ -95,6 +100,12 @@ func (k Kind) args(inv invocation) []string {
 		for _, dir := range inv.extraDirs {
 			args = append(args, "--add-dir", dir)
 		}
+		switch {
+		case inv.sessionID != "" && inv.resume:
+			args = append(args, "--resume", inv.sessionID)
+		case inv.sessionID != "":
+			args = append(args, "--session-id", inv.sessionID)
+		}
 		return args
 	case "codex":
 		command, _ := json.Marshal(inv.exe)
@@ -105,7 +116,7 @@ func (k Kind) args(inv invocation) []string {
 			// together with a --sandbox flag.
 			permissions = "--approve-for-me"
 		}
-		return []string{
+		args := []string{
 			"exec",
 			permissions,
 			"--skip-git-repo-check",
@@ -115,8 +126,12 @@ func (k Kind) args(inv invocation) []string {
 			// JSON strings and arrays are valid TOML values.
 			"-c", "mcp_servers.tickbox.command=" + string(command),
 			"-c", "mcp_servers.tickbox.args=" + string(mcpArgs),
-			inv.prompt,
 		}
+		if inv.resume && inv.sessionID != "" {
+			// exec's options carry over to its resume subcommand.
+			args = append(args, "resume", inv.sessionID)
+		}
+		return append(args, inv.prompt)
 	}
 	return nil
 }
@@ -182,6 +197,28 @@ How to work:
 - Don't change the task's status or append notes yourself; tickbox marks the task for review when you finish.
 - End with a short summary of what you changed and anything the user should check. tickbox saves your final message as the run summary.
 `, project.SourcePath, task.ID)
+	return b.String()
+}
+
+// ResumePrompt is the instruction given to an agent continuing a session
+// that was stopped or interrupted. The session already holds the original
+// task; this restates it as it stands now, since it may have changed.
+func ResumePrompt(task model.Task, project model.Project, prev model.AgentRun) string {
+	why := "was interrupted before it finished (the agent process ended unexpectedly)"
+	if prev.Status == model.AgentCancelled {
+		why = "was stopped by the user before it finished"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Your previous run on this task %s. Resume it: continue from where you left off, NOT from the beginning.\n\n", why)
+	fmt.Fprintf(&b, `Before going on:
+- Look at what you already did: your earlier messages in this conversation, the current state of the files (for example git status and git diff), and which checklist items are ticked.
+- Don't redo work that is already done, and don't undo it. If a step was cut off half way, check it and finish it.
+- An action you were running when you were stopped may not have completed; check before assuming it did.
+
+The task as it stands now (the user may have edited it since):
+
+`)
+	b.WriteString(Prompt(task, project))
 	return b.String()
 }
 

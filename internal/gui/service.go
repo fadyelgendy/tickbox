@@ -30,6 +30,7 @@ const (
 var (
 	startAgentRun  = agent.Start
 	stopAgentRun   = agent.Stop
+	resumeAgentRun = agent.Resume
 	reapAgentRuns  = agent.ReapStale
 	agentInstalled = func(k agent.Kind) bool { return k.Installed() }
 )
@@ -744,6 +745,28 @@ func (s *Service) StopAgent(taskID int64) (string, error) {
 		return "", err
 	}
 	return "■ Stopped " + agent.Name(run.Agent), nil
+}
+
+// ResumeAgent continues the task's last agent run, which was stopped or
+// interrupted, from where it left off instead of starting over.
+func (s *Service) ResumeAgent(taskID int64) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	task, err := s.db.Task(c, taskID)
+	if err != nil {
+		return "", err
+	}
+	if task.Status == model.StatusDone {
+		return "", errors.New("Task is done; reopen it to resume the agent")
+	}
+	run := task.AgentRun
+	if run == nil || !run.CanResume() {
+		return "", errors.New("There is no stopped agent run to resume on this task")
+	}
+	if _, err := resumeAgentRun(c, s.db, s.dbPath, *run); err != nil {
+		return "", err
+	}
+	return "▶ " + agent.Name(run.Agent) + " is resuming " + quote(task.Title) + " where it left off", nil
 }
 
 // AgentLog is the end of an agent run's log, with the run's current state.

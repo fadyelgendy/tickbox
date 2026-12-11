@@ -9,6 +9,7 @@
     toggleTimer,
     unassignAgent,
     agentAction,
+    resumeAgent,
     showLog,
     toggleSubtask,
     setPriority,
@@ -181,6 +182,11 @@
           {#if r.error}<p class="agent-text danger-text">{r.error}</p>{/if}
           <div class="agent-actions">
             <button class="btn small" onclick={() => showLog(task)} title="Agent log (L)"><Icon name="log" size={13} /> Log</button>
+            {#if r.resumable && task.status !== 'done'}
+              <button class="btn small" onclick={() => resumeAgent(task)} title="Continue where the agent left off">
+                <Icon name="play" size={13} /> Resume
+              </button>
+            {/if}
             <button class="btn small" onclick={() => agentAction(task)} disabled={task.status === 'done' && !agentActive(task)} title="A">
               <Icon name={agentActive(task) ? 'stop' : 'bot'} size={13} />
               {agentActive(task) ? 'Stop agent' : 'Assign again'}

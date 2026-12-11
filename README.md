@@ -142,7 +142,7 @@ source never check.
 | `d` | Delete with confirmation |
 | `p` | Cycle priority |
 | `m` | Move to project: type to filter, `↑`/`↓` to choose, `enter` to move |
-| `A` | Assign an AI agent to the task, or stop the one working on it |
+| `A` | Assign an AI agent to the task, stop the one working on it, or resume one that was stopped or interrupted |
 | `L` | Show the agent's log |
 | `f` | Attachments: attach, preview, open and remove the task's files |
 | `u` | Undo last toggle, delete, priority, or move |
@@ -274,6 +274,11 @@ file. It keeps working if you quit tickbox.
 - The detail pane shows the agent's status and, once it finishes, its summary
   of what it changed. Review the work yourself, then mark the task done.
 - `L` shows the agent's log live. `A` on a working task stops the agent.
+- If an agent is stopped, or interrupted (it crashed, or the computer
+  restarted), `A` offers **Resume**: the agent continues its earlier session,
+  with everything it had already read and done, and picks up where it left off
+  instead of starting over. The desktop app has a **Resume** button in the
+  task's agent section. Choosing the agent itself starts over from scratch.
 - Agents tick checklist items as they go, through the MCP server below.
 
 You can also pick an agent in the task form, when adding or editing a task:

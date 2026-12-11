@@ -178,6 +178,14 @@ export function RestartApp(): $CancellablePromise<void> {
 }
 
 /**
+ * ResumeAgent continues the task's last agent run, which was stopped or
+ * interrupted, from where it left off instead of starting over.
+ */
+export function ResumeAgent(taskID: number): $CancellablePromise<string> {
+    return $Call.ByID(2429488578, taskID);
+}
+
+/**
  * SaveProjectSettings stores the folder agents work in, the rules they
  * follow, and their access level ("full" or "guarded").
  */

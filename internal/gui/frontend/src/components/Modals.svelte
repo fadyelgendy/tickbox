@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app, act, filterTag, isInbox } from '../lib/state.svelte'
-  import { api, type AgentKind, type Project, type Tag } from '../lib/api'
+  import { api, type AgentKind, type Project, type Tag, type Task } from '../lib/api'
   import TaskForm from './TaskForm.svelte'
   import Confirm from './Confirm.svelte'
   import NameDialog from './NameDialog.svelte'
@@ -14,6 +14,17 @@
   import UpdateDialog from './UpdateDialog.svelte'
 
   const close = () => (app.modal = null)
+
+  // The agents to offer, led by resuming the last run when it was stopped
+  // or interrupted part way.
+  type AgentChoice = AgentKind & { resume?: boolean }
+  function agentChoices(task: Task): AgentChoice[] {
+    const agents = app.snap?.agents ?? []
+    const run = task.agent_run
+    if (!run?.resumable) return agents
+    const kind = agents.find((a) => a.id === run.agent)
+    return [{ ...(kind ?? { id: run.agent, name: run.agent, installed: false }), name: `Resume ${kind?.name ?? run.agent}`, resume: true } as AgentChoice, ...agents]
+  }
 </script>
 
 {#if app.modal}
@@ -58,21 +69,21 @@
     <Picker
       title="Assign an agent"
       subtitle={`“${m.task.title}”`}
-      items={app.snap?.agents ?? []}
-      label={(a: AgentKind) => a.name}
-      disabled={(a: AgentKind) => !a.installed}
+      items={agentChoices(m.task)}
+      label={(a: AgentChoice) => a.name}
+      disabled={(a: AgentChoice) => !a.installed}
       placeholder="Choose an agent…"
-      pick={(a: AgentKind) => {
+      pick={(a: AgentChoice) => {
         const id = m.task.id // read before closing clears the dialog state
         close()
-        act(() => api.StartAgent(id, a.id))
+        act(() => (a.resume ? api.ResumeAgent(id) : api.StartAgent(id, a.id)))
       }}
       {close}
     >
-      {#snippet row(a: AgentKind)}
-        <Icon name="bot" size={15} />
+      {#snippet row(a: AgentChoice)}
+        <Icon name={a.resume ? 'play' : 'bot'} size={15} />
         <span class="grow">{a.name}</span>
-        {#if !a.installed}<span class="muted small">not installed</span>{:else if a.id === m.task.pending_agent}<span class="muted small">queued</span>{/if}
+        {#if !a.installed}<span class="muted small">not installed</span>{:else if a.resume}<span class="muted small">where it left off</span>{:else if a.id === m.task.pending_agent}<span class="muted small">queued</span>{:else if m.task.agent_run?.resumable}<span class="muted small">start over</span>{/if}
       {/snippet}
       {#snippet note()}
         {@const project = app.snap?.projects.find((p) => p.id === m.task.project_id)}

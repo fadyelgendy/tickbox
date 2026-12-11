@@ -154,6 +154,19 @@ type AgentRun struct {
 	ExitCode  *int        `json:"exit_code,omitempty"`
 	StartedAt time.Time   `json:"started_at"`
 	EndedAt   *time.Time  `json:"ended_at,omitempty"`
+	// SessionID is the agent's own conversation ID, used to resume it.
+	SessionID string `json:"session_id,omitempty"`
+	// ResumedFrom is the run this one continues, or 0 for a fresh start.
+	ResumedFrom int64 `json:"resumed_from,omitempty"`
+	// Resumable is set when the run was stopped or failed part way and
+	// its agent session can be continued where it left off.
+	Resumable bool `json:"resumable,omitempty"`
+}
+
+// CanResume reports whether the run ended early (stopped or interrupted)
+// and its agent's session can be continued.
+func (r AgentRun) CanResume() bool {
+	return r.SessionID != "" && (r.Status == AgentCancelled || r.Status == AgentFailed)
 }
 
 // TimeEntry is one work session on a task. EndedAt is nil while it runs.

@@ -44,6 +44,22 @@ export class AgentRun {
     "started_at": string;
     "ended_at"?: string | null;
 
+    /**
+     * SessionID is the agent's own conversation ID, used to resume it.
+     */
+    "session_id"?: string;
+
+    /**
+     * ResumedFrom is the run this one continues, or 0 for a fresh start.
+     */
+    "resumed_from"?: number;
+
+    /**
+     * Resumable is set when the run was stopped or failed part way and
+     * its agent session can be continued where it left off.
+     */
+    "resumable"?: boolean;
+
     /** Creates a new AgentRun instance. */
     constructor($$source: Partial<AgentRun> = {}) {
         if (!("id" in $$source)) {

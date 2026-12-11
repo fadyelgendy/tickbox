@@ -2,7 +2,9 @@ package agent
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,30 +75,60 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 	if len(task.Attachments) > 0 {
 		extraDirs = append(extraDirs, filepath.Dir(task.Attachments[0].Path))
 	}
+	// Resuming continues the agent's earlier session with a prompt that
+	// tells it to pick up where it stopped. A fresh Claude run gets its
+	// session ID up front, so even a run killed early can be resumed.
+	resume := run.ResumedFrom > 0 && run.SessionID != ""
+	prompt := Prompt(task, project)
+	if resume {
+		prev, err := db.AgentRun(ctx, run.ResumedFrom)
+		if err != nil {
+			return fail("couldn't load the run to resume: "+err.Error(), nil)
+		}
+		prompt = ResumePrompt(task, project, prev)
+	} else if kind.ID == "claude" {
+		run.SessionID = newSessionID()
+		if err := db.SetAgentRunSession(ctx, runID, run.SessionID); err != nil {
+			return fail("couldn't record the session: "+err.Error(), nil)
+		}
+	}
+	session := &sessionRecorder{id: run.SessionID, save: func(id string) { _ = db.SetAgentRunSession(ctx, runID, id) }}
+
 	summaryPath := run.LogPath + ".summary"
 	_ = os.Remove(summaryPath)
 	defer func() { _ = os.Remove(summaryPath) }()
 	cmd := exec.Command(binary, kind.args(invocation{
-		prompt:      Prompt(task, project),
+		prompt:      prompt,
 		workdir:     run.Workdir,
 		exe:         exe,
 		dbPath:      dbPath,
 		summaryPath: summaryPath,
 		access:      model.ParseAgentAccess(string(project.AgentAccess)),
 		extraDirs:   extraDirs,
+		sessionID:   run.SessionID,
+		resume:      resume,
 	})...)
 	cmd.Dir = run.Workdir
-	cmd.Stderr = log
+	// Codex prints its session ID in the header it writes; watch for it.
+	output := io.Writer(log)
+	if kind.ID == "codex" {
+		output = &codexSessionSniffer{w: log, found: session.set}
+	}
+	cmd.Stderr = output
 	var stream io.ReadCloser
 	if kind.ID == "claude" {
 		if stream, err = cmd.StdoutPipe(); err != nil {
 			return fail(err.Error(), nil)
 		}
 	} else {
-		cmd.Stdout = log
+		cmd.Stdout = output
 	}
 
-	logf(log, "tickbox: starting %s on task #%d %q", kind.Name, task.ID, task.Title)
+	if resume {
+		logf(log, "tickbox: resuming %s on task #%d %q where run #%d left off", kind.Name, task.ID, task.Title, run.ResumedFrom)
+	} else {
+		logf(log, "tickbox: starting %s on task #%d %q", kind.Name, task.ID, task.Title)
+	}
 	logf(log, "tickbox: working in %s", run.Workdir)
 	logf(log, "tickbox: permissions: %s", AccessDescription(model.ParseAgentAccess(string(project.AgentAccess))))
 	if err := cmd.Start(); err != nil {
@@ -125,7 +157,7 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 	// The output must be read to the end before Wait.
 	result := claudeResult{}
 	if stream != nil {
-		result = renderClaudeStream(stream, log)
+		result = renderClaudeStream(stream, log, session.set)
 	}
 	waitErr := cmd.Wait()
 
@@ -161,6 +193,72 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 	return nil
 }
 
+// sessionRecorder saves the agent's session ID whenever it changes.
+type sessionRecorder struct {
+	mu   sync.Mutex
+	id   string
+	save func(string)
+}
+
+func (r *sessionRecorder) set(id string) {
+	id = strings.TrimSpace(id)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if id == "" || id == r.id {
+		return
+	}
+	r.id = id
+	r.save(id)
+}
+
+// codexSessionSniffer passes Codex's output through to w and reports the
+// "session id: …" line from the header Codex prints when it starts.
+type codexSessionSniffer struct {
+	mu    sync.Mutex
+	w     io.Writer
+	found func(string)
+	buf   []byte
+	done  bool
+}
+
+func (s *codexSessionSniffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	if !s.done {
+		s.buf = append(s.buf, p...)
+		for {
+			i := bytes.IndexByte(s.buf, '\n')
+			if i < 0 {
+				break
+			}
+			line := strings.TrimSpace(string(s.buf[:i]))
+			s.buf = s.buf[i+1:]
+			if id, ok := strings.CutPrefix(line, "session id:"); ok {
+				s.found(strings.TrimSpace(id))
+				s.done = true
+				break
+			}
+		}
+		// The header is short; stop looking once well past it.
+		if len(s.buf) > 64*1024 {
+			s.buf = nil
+		}
+		if s.done {
+			s.buf = nil
+		}
+	}
+	s.mu.Unlock()
+	return s.w.Write(p)
+}
+
+// newSessionID returns a random UUID (version 4) for a new agent session.
+func newSessionID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
 type syncWriter struct {
 	mu sync.Mutex
 	w  io.Writer
@@ -183,7 +281,8 @@ type claudeResult struct {
 
 // renderClaudeStream turns Claude Code's stream-json output into readable
 // log lines and returns the final result.
-func renderClaudeStream(r io.Reader, log io.Writer) claudeResult {
+// onSession, if set, gets the session ID Claude reports.
+func renderClaudeStream(r io.Reader, log io.Writer, onSession func(string)) claudeResult {
 	var result claudeResult
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
@@ -193,6 +292,7 @@ func renderClaudeStream(r io.Reader, log io.Writer) claudeResult {
 			Type    string `json:"type"`
 			Subtype string `json:"subtype"`
 			Model   string `json:"model"`
+			Session string `json:"session_id"`
 			Message struct {
 				Content []struct {
 					Type    string          `json:"type"`
@@ -212,6 +312,9 @@ func renderClaudeStream(r io.Reader, log io.Writer) claudeResult {
 		if err := json.Unmarshal(line, &event); err != nil || event.Type == "" {
 			logf(log, "%s", line)
 			continue
+		}
+		if event.Session != "" && onSession != nil {
+			onSession(event.Session)
 		}
 		switch event.Type {
 		case "system":

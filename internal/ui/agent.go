@@ -16,6 +16,7 @@ import (
 // Hooks into the agent package, replaced in tests so no real agent runs.
 var (
 	startAgentRun  = agent.Start
+	resumeAgentRun = agent.Resume
 	stopAgentRun   = agent.Stop
 	reapAgentRuns  = agent.ReapStale
 	agentInstalled = func(k agent.Kind) bool { return k.Installed() }
@@ -35,14 +36,16 @@ type agentOption struct {
 	kindID   string // empty for the stop and unassign options
 	disabled bool
 	unassign bool // drops the agent queued on the task
+	resume   bool // continues the stopped or interrupted run
 }
 
 // agentStartedMsg reports an agent handed a task. queued is set when the
 // task isn't started yet, so the agent waits for it.
 type agentStartedMsg struct {
-	name   string
-	title  string
-	queued bool
+	name    string
+	title   string
+	queued  bool
+	resumed bool
 }
 
 type agentUnassignedMsg struct{ name string }
@@ -66,6 +69,13 @@ func (a App) openAgentDialog() (tea.Model, tea.Cmd) {
 		a.errorText = "Set the project's source location first: select it in the sidebar and press e"
 		return a, nil
 	default:
+		if run != nil && run.CanResume() {
+			option := agentOption{label: "Resume " + agent.Name(run.Agent), meta: "where it left off", resume: true}
+			if kind, ok := agent.Lookup(run.Agent); ok && !agentInstalled(kind) {
+				option.meta, option.disabled = "not installed", true
+			}
+			d.options = append(d.options, option)
+		}
 		for _, kind := range agent.Kinds {
 			option := agentOption{label: kind.Name, kindID: kind.ID}
 			if !agentInstalled(kind) {
@@ -73,6 +83,8 @@ func (a App) openAgentDialog() (tea.Model, tea.Cmd) {
 			}
 			if kind.ID == task.PendingAgent {
 				option.meta = "queued"
+			} else if !option.disabled && run != nil && run.CanResume() {
+				option.meta = "start over"
 			}
 			d.options = append(d.options, option)
 		}
@@ -134,6 +146,9 @@ func (a App) updateAgentDialog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if option.unassign {
 			return a, unassignAgentCmd(task)
 		}
+		if option.resume {
+			return a, resumeAgentCmd(a.dbPath, task, *task.AgentRun)
+		}
 		if option.kindID == "" {
 			return a, stopAgentCmd(*task.AgentRun)
 		}
@@ -151,6 +166,17 @@ func startAgentCmd(dbPath string, task model.Task, kindID string) tea.Cmd {
 			return errorMsg{err}
 		}
 		return agentStartedMsg{name: agent.Name(kindID), title: task.Title, queued: !started}
+	}
+}
+
+func resumeAgentCmd(dbPath string, task model.Task, prev model.AgentRun) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := resumeAgentRun(ctx, currentStore, dbPath, prev); err != nil {
+			return errorMsg{err}
+		}
+		return agentStartedMsg{name: agent.Name(prev.Agent), title: task.Title, resumed: true}
 	}
 }
 
@@ -271,7 +297,11 @@ func agentSection(task model.Task, width int) string {
 	case model.AgentStarting:
 		lines = append(lines, style(colorPalette.Info).Render("⟳ Starting")+mutedStyle.Render("  since "+since))
 	case model.AgentRunning:
-		lines = append(lines, style(colorPalette.Info).Render("⟳ Working")+mutedStyle.Render("  since "+since))
+		working := "⟳ Working"
+		if run.ResumedFrom > 0 {
+			working = "⟳ Resumed"
+		}
+		lines = append(lines, style(colorPalette.Info).Render(working)+mutedStyle.Render("  since "+since))
 	case model.AgentNeedsReview:
 		lines = append(lines, style(colorPalette.Medium).Render("◆ Ready for review")+mutedStyle.Render("  finished "+ended))
 	case model.AgentFailed:
@@ -289,6 +319,8 @@ func agentSection(task model.Task, width int) string {
 	switch {
 	case run.Status.Active():
 		keys = append(keys, keyStyle.Render("A")+mutedStyle.Render(" stop"))
+	case task.Status != model.StatusDone && run.CanResume():
+		keys = append(keys, keyStyle.Render("A")+mutedStyle.Render(" resume or run again"))
 	case task.Status != model.StatusDone:
 		keys = append(keys, keyStyle.Render("A")+mutedStyle.Render(" run again"))
 	}
@@ -300,6 +332,9 @@ func agentSection(task model.Task, width int) string {
 func agentToast(msg agentStartedMsg) string {
 	if msg.queued {
 		return fmt.Sprintf("◇ %s will start on “%s” when you start it (s)", msg.name, titleLine(msg.title, 32))
+	}
+	if msg.resumed {
+		return fmt.Sprintf("▶ %s is resuming “%s” where it left off", msg.name, titleLine(msg.title, 32))
 	}
 	return fmt.Sprintf("▶ %s is working on “%s”", msg.name, titleLine(msg.title, 40))
 }

@@ -239,6 +239,10 @@ export function agentAction(task: Task | null = selectedTask()) {
   app.modal = { kind: 'agent', task }
 }
 
+export async function resumeAgent(task: Task | null = selectedTask()) {
+  if (task) await act(() => api.ResumeAgent(task.id))
+}
+
 export async function unassignAgent(task: Task | null = selectedTask()) {
   if (task) await act(() => api.UnassignAgent(task.id))
 }
