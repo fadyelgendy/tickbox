@@ -66,6 +66,7 @@ func (a App) helpContent(width, height int) string {
 		keyHelp("#", "filter by tag"),
 		keyHelp("o", "cycle sort order"),
 		keyHelp("h", "hide / show done"),
+		keyHelp("+ / -", "resize running tasks"),
 		keyHelp("esc", "clear filter"),
 		"",
 		accentStyle.Render("APP"),

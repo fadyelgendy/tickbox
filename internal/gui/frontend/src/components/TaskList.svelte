@@ -23,6 +23,8 @@
   let listEl: HTMLDivElement | undefined = $state()
 
   const tasks = $derived(app.snap?.tasks ?? [])
+  // Tasks in the running table get a tinted row here too.
+  const runningIds = $derived(new Set((app.snap?.active ?? []).map((t) => t.id)))
   const project = $derived(currentProject())
   const heading = $derived(app.query.tag ? '#' + app.query.tag : (project?.name ?? ''))
   const viewLabel = $derived(views.find((v) => v.id === app.query.view)?.label ?? 'All')
@@ -121,6 +123,7 @@
       class="row task"
       class:selected={t.id === app.selectedId}
       class:done
+      class:running={runningIds.has(t.id)}
       data-id={t.id}
       role="option"
       aria-selected={t.id === app.selectedId}
@@ -301,7 +304,14 @@
   .task:hover {
     background: var(--hover);
   }
-  .task.selected {
+  .task.running {
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+  }
+  .task.running:hover {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .task.selected,
+  .task.running.selected {
     background: var(--selected);
     border-color: color-mix(in srgb, var(--accent) 35%, transparent);
   }

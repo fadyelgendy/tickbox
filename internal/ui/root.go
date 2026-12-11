@@ -190,6 +190,9 @@ type App struct {
 	running      []runningTimer
 	active       []model.Task
 	timerTicking bool
+	// runningRows is how many tasks the running pane shows, picked with +
+	// and -; 0 means the default.
+	runningRows int
 	// alerts spots finished work across reloads; a pointer, so copies of
 	// the model share it.
 	alerts *alert.Watcher
@@ -656,6 +659,10 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.openLogViewer()
 	case key.Matches(msg, a.keys.Files):
 		return a.openFiles()
+	case len(a.active) > 0 && (msg.String() == "+" || msg.String() == "="):
+		return a.resizeRunningPane(1), nil
+	case len(a.active) > 0 && msg.String() == "-":
+		return a.resizeRunningPane(-1), nil
 	case key.Matches(msg, a.keys.HideDone):
 		a.hideDone = !a.hideDone
 		return a, loadSnapshot(a.currentFilter())

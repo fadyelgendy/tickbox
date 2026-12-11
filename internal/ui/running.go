@@ -11,9 +11,13 @@ import (
 	"github.com/fadyelgendy/tickbox/internal/model"
 )
 
-// runningPaneMaxTasks caps the running pane so the task list keeps most of
-// the middle column; the heading counts any tasks left out.
-const runningPaneMaxTasks = 5
+// runningPaneDefaultRows is how many running tasks the pane shows until it
+// is resized with + and -; the heading counts any tasks left out.
+const runningPaneDefaultRows = 5
+
+// runningPaneMinListRows is how many lines the running pane always leaves
+// for the task list below it, however large it is made.
+const runningPaneMinListRows = 8
 
 // runningPaneChrome is the pane's lines besides its task rows: two border
 // lines, the heading and the column header.
@@ -30,13 +34,32 @@ func (a App) runningPaneHeight(paneHeight int) int {
 }
 
 // runningPaneTasks is how many running tasks fit in the pane: each takes one
-// line, and the pane takes at most about two fifths of the column.
+// line, up to the size picked with + and -, leaving room for the task list.
 func (a App) runningPaneTasks(paneHeight int) int {
 	if len(a.active) == 0 {
 		return 0
 	}
-	fit := paneHeight*2/5 - runningPaneChrome
-	return clamp(min(len(a.active), runningPaneMaxTasks), 0, max(fit, 0))
+	fit := paneHeight - runningPaneMinListRows - runningPaneChrome
+	return clamp(min(len(a.active), a.runningRowsLimit()), 0, max(fit, 0))
+}
+
+// runningRowsLimit is the most task rows the running pane shows.
+func (a App) runningRowsLimit() int {
+	if a.runningRows <= 0 {
+		return runningPaneDefaultRows
+	}
+	return a.runningRows
+}
+
+// resizeRunningPane grows or shrinks the running pane by delta rows, within
+// what the running tasks and the window allow.
+func (a App) resizeRunningPane(delta int) App {
+	most := max(len(a.active), 1)
+	if _, _, _, h := a.paneGeometry(); h > 0 {
+		most = min(most, max(h-runningPaneMinListRows-runningPaneChrome, 1))
+	}
+	a.runningRows = clamp(min(a.runningRowsLimit(), most)+delta, 1, most)
+	return a
 }
 
 // middleView stacks the running pane over the task list.
@@ -113,9 +136,7 @@ func (a App) runningRow(task model.Task, now time.Time) runningRow {
 		row.subtasks = progressStyle.Render(fmt.Sprintf("✓ %d/%d", done, total)) +
 			mutedStyle.Render(fmt.Sprintf(" %d left", total-done))
 	}
-	if a.tagFilter != "" || task.ProjectName != a.activeProjectName() {
-		row.project = task.ProjectName
-	}
+	row.project = task.ProjectName
 	return row
 }
 
@@ -222,3 +243,18 @@ func shortDescription(notes string) string {
 	}
 	return ""
 }
+
+// isRunning reports whether the task is in the running pane: started,
+// timed, or with an agent at work.
+func (a App) isRunning(id int64) bool {
+	for _, task := range a.active {
+		if task.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// runningRowColor is the background that marks running tasks in the task
+// list: a faint wash of the accent, lighter than the selection.
+func runningRowColor() string { return blend(colorPalette.Background, colorPalette.Accent, 0.1) }

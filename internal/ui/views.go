@@ -299,6 +299,7 @@ func (a App) taskRowView(task model.Task, width int, now time.Time, selected boo
 
 	cursor := "   "
 	timing := a.runningTimerFor(task.ID) != nil
+	active := a.isRunning(task.ID)
 	switch {
 	case selected && timing:
 		cursor = cursorStyle.Render("›") + timerStyle().Render("▶") + " "
@@ -393,6 +394,8 @@ func (a App) taskRowView(task model.Task, width int, now time.Time, selected boo
 		row = padRight(row, width)
 		if selected {
 			row = paint(row, colorPalette.Selected)
+		} else if active {
+			row = paint(row, runningRowColor())
 		}
 		out[i] = row
 	}
