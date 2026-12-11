@@ -53,7 +53,9 @@ type snapshotMsg struct {
 	projects []model.Project
 	tags     []model.Tag
 	stats    store.Stats
-	running  []runningTimer
+	// charts is what Home's charts show; it is only loaded on Home.
+	charts  store.Charts
+	running []runningTimer
 	// active is every task being worked on, across all projects.
 	active []model.Task
 	// completions summarises finished work, to ring when it changes.
@@ -152,6 +154,7 @@ type App struct {
 	projects []model.Project
 	tags     []model.Tag
 	stats    store.Stats
+	charts   store.Charts
 
 	view         viewTab
 	project      int
@@ -313,10 +316,14 @@ func loadSnapshot(filter store.TaskFilter) tea.Cmd {
 		if err != nil {
 			return errorMsg{err}
 		}
+		var charts store.Charts
 		if home {
 			tasks = active
+			if charts, err = currentStore.HomeCharts(ctx, time.Now()); err != nil {
+				return errorMsg{err}
+			}
 		}
-		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats, running: running, active: active, completions: completions}
+		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats, charts: charts, running: running, active: active, completions: completions}
 	}
 }
 
@@ -463,7 +470,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		a.errorText, a.errorAfterLoad = a.errorAfterLoad, ""
-		a.tasks, a.projects, a.tags, a.stats = msg.tasks, msg.projects, msg.tags, msg.stats
+		a.tasks, a.projects, a.tags, a.stats, a.charts = msg.tasks, msg.projects, msg.tags, msg.stats, msg.charts
 		a.running, a.active = msg.running, msg.active
 		tick := a.startTimerTicks()
 		if a.alerts.Observe(msg.completions) && SoundAlerts {
@@ -708,7 +715,8 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, a.keys.Undo):
 		return a.undo()
 	case key.Matches(msg, a.keys.Enter):
-		if a.width < 100 {
+		// Home has no detail pane unless asked for, at any width.
+		if a.width < 100 || a.isHome() {
 			a.detailPinned = !a.detailPinned
 		}
 		if a.detailPinned {
@@ -1052,6 +1060,13 @@ func (a App) paneGeometry() (sidebarWidth, listWidth, detailWidth, paneHeight in
 	paneHeight = max(a.height-3-2*a.verticalMargin(), 5)
 	showSidebar := a.width >= 70
 	showDetail := a.width >= 100 || a.detailPinned
+	if a.isHome() {
+		// Home takes the whole width; the sidebar and the detail pane only
+		// show while they have the focus (tab), or the detail is pinned
+		// (enter).
+		showSidebar = showSidebar && a.focus == paneSidebar
+		showDetail = a.detailPinned || (showDetail && a.focus == paneDetail)
+	}
 	contentWidth := a.contentWidth()
 	// Panes keep the mockup's proportions (about 19% / 49% / 32%) so the
 	// list doesn't stretch on wide terminals.

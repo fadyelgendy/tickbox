@@ -95,6 +95,21 @@ type Stats struct {
 	DoneToday int `json:"doneToday"`
 }
 
+// ChartDay is one day on Home's activity charts.
+type ChartDay struct {
+	Date    string `json:"date"` // local date, YYYY-MM-DD
+	Done    int    `json:"done"`
+	Created int    `json:"created"`
+	Tracked int64  `json:"tracked"` // seconds
+}
+
+// Charts is what Home's charts show: the last two weeks, oldest first,
+// and the open tasks by priority, none to high.
+type Charts struct {
+	Days           []ChartDay `json:"days"`
+	OpenByPriority []int      `json:"openByPriority"`
+}
+
 // Running is a timer that is running. Several tasks can be timed at once.
 type Running struct {
 	TaskID    int64     `json:"taskId"`
@@ -115,6 +130,7 @@ type Snapshot struct {
 	Tasks     []model.Task    `json:"tasks"`
 	ProjectID int64           `json:"projectId"` // the project listed, 0 on Home or with a tag filter
 	Stats     Stats           `json:"stats"`
+	Charts    Charts          `json:"charts"`  // only filled on Home
 	Running   []Running       `json:"running"` // oldest first
 	Active    []model.Task    `json:"active"`  // tasks being worked on, in any project
 	Agents    []AgentKind     `json:"agents"`
@@ -167,9 +183,18 @@ func (s *Service) Snapshot(q Query) (Snapshot, error) {
 	if snap.Active == nil {
 		snap.Active = []model.Task{}
 	}
+	snap.Charts = Charts{Days: []ChartDay{}, OpenByPriority: []int{}}
 	if home {
 		// Home lists the running tasks, so they can be selected and acted on.
 		snap.Tasks = snap.Active
+		charts, err := s.db.HomeCharts(c, time.Now())
+		if err != nil {
+			return snap, err
+		}
+		for _, d := range charts.Days {
+			snap.Charts.Days = append(snap.Charts.Days, ChartDay{Date: d.Date.Format("2006-01-02"), Done: d.Done, Created: d.Created, Tracked: d.Tracked})
+		}
+		snap.Charts.OpenByPriority = charts.OpenByPriority[:]
 	}
 	for _, kind := range agent.Kinds {
 		snap.Agents = append(snap.Agents, AgentKind{ID: kind.ID, Name: kind.Name, Installed: agentInstalled(kind)})

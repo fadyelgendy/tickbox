@@ -83,29 +83,55 @@ func (a App) statCardsView(width int) []string {
 	return out
 }
 
-// homeView is the screen the app opens on: today's numbers as stats cards
-// over the table of tasks being worked on in any project. The running
-// tasks are the list here, so they can be selected and acted on.
+// homeView is the screen the app opens on: today's numbers as stats cards,
+// charts of the last two weeks and the open tasks, and the table of tasks
+// being worked on in any project. The running tasks are the list here, so
+// they can be selected and acted on. Home takes the whole width; on wide
+// terminals its content stays centered, at most homeMaxWidth wide.
 func (a App) homeView(width, height int) string {
 	now := time.Now()
-	innerWidth, innerHeight := width-4, height-2
+	paneWidth, innerHeight := width-4, height-2
+	innerWidth := min(paneWidth, homeMaxWidth)
+	indent := strings.Repeat(" ", max((paneWidth-innerWidth)/2, 0))
 
 	date := mutedStyle.Render(now.Format("Mon 2 Jan"))
 	title := headingStyle.Render("HOME")
-	lines := []string{padRight(title, max(innerWidth-lipgloss.Width(date), 0)) + date, ""}
+	hint := ""
+	if a.focus != paneSidebar {
+		hint = mutedStyle.Render("  ·  ") + keyStyle.Render("tab") + mutedStyle.Render(" projects")
+	}
+	lines := []string{padRight(title+hint, max(innerWidth-lipgloss.Width(date), 0)) + date, ""}
 	lines = append(lines, a.statCardsView(innerWidth)...)
 	lines = append(lines, "")
+
+	// The charts show, a row at a time, while they leave the running table
+	// room for its heading and a few rows.
+	runningNeed := 4
+	if len(a.active) > 0 {
+		runningNeed = 2 + min(len(a.active), 3)
+	}
+	shown := false
+	for _, row := range a.chartsView(innerWidth) {
+		if len(lines)+len(row)+1+runningNeed > innerHeight {
+			break
+		}
+		lines = append(lines, row...)
+		shown = true
+	}
+	if shown {
+		lines = append(lines, "")
+	}
 
 	heading := headingStyle.Render(fmt.Sprintf("RUNNING · %d", len(a.active)))
 	if len(a.active) == 0 {
 		lines = append(lines, heading, "",
 			mutedStyle.Render("Nothing is running."),
 			mutedStyle.Render("Start a task with ")+keyStyle.Render("s")+mutedStyle.Render(" or hand it to an agent with ")+keyStyle.Render("A")+mutedStyle.Render("."))
-		return pane(width, height, a.focus == paneList).Render(strings.Join(fitLines(lines, innerWidth, innerHeight), "\n"))
+		return a.homePane(width, height, lines, innerWidth, innerHeight, indent)
 	}
 
-	// The table gets what the cards leave; it scrolls to keep the
-	// selected task in view.
+	// The table gets what the cards and charts leave; it scrolls to keep
+	// the selected task in view.
 	visible := max(innerHeight-len(lines)-2, 1)
 	offset := clamp(a.selected-visible+1, 0, max(len(a.active)-visible, 0))
 	end := min(offset+visible, len(a.active))
@@ -126,7 +152,18 @@ func (a App) homeView(width, height int) string {
 		}
 		lines = append(lines, line)
 	}
-	return pane(width, height, a.focus == paneList).Render(strings.Join(fitLines(lines, innerWidth, innerHeight), "\n"))
+	return a.homePane(width, height, lines, innerWidth, innerHeight, indent)
+}
+
+// homePane frames Home's lines in its pane, indented to center them.
+func (a App) homePane(width, height int, lines []string, innerWidth, innerHeight int, indent string) string {
+	lines = fitLines(lines, innerWidth, innerHeight)
+	if indent != "" {
+		for i, line := range lines {
+			lines[i] = indent + line
+		}
+	}
+	return pane(width, height, a.focus == paneList).Render(strings.Join(lines, "\n"))
 }
 
 // fitLines cuts or pads lines to exactly height lines of at most width.

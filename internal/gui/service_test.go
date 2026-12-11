@@ -91,6 +91,11 @@ func TestSnapshotOpensOnHome(t *testing.T) {
 			t.Fatal("Home lists a task that isn't running")
 		}
 	}
+	// Home has its charts: two weeks, ending today with the two new tasks.
+	if days := snap.Charts.Days; len(days) != store.ChartDays || days[len(days)-1].Created != 2 ||
+		days[len(days)-1].Date != time.Now().Format("2006-01-02") || len(snap.Charts.OpenByPriority) != 4 {
+		t.Fatalf("home charts = %+v", snap.Charts)
+	}
 	if snap, _ := s.Snapshot(Query{ProjectID: project}); snap.ProjectID != project || len(snap.Tasks) != 2 {
 		t.Fatalf("project: id = %d, tasks = %d; want %d with 2", snap.ProjectID, len(snap.Tasks), project)
 	}

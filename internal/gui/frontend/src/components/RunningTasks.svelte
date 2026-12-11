@@ -6,8 +6,8 @@
   import type { Task } from '../lib/api'
   import Icon from './Icon.svelte'
 
-  // It is Home's list: a click selects a task for the detail pane and the
-  // shortcuts; a double click opens it in its project.
+  // It is Home's list: a click selects a task for the shortcuts (enter
+  // edits it); a double click opens it in its project.
   const tasks = $derived(app.snap?.active ?? [])
   let tableEl: HTMLDivElement | undefined = $state()
 

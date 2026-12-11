@@ -184,12 +184,22 @@ Focus the sidebar with `tab`, then:
 
 ### Home
 
-TickBox opens on **Home**, at the top of the sidebar. It shows stats cards
-(open, due today, overdue, upcoming, running, and done today) over a table
-of the tasks being worked on in any project: started, timed, or with an
-agent at work. Select a running task with `↑`/`↓` to see it in the detail
-pane and use the task keys on it (`s` stops its timer, `L` opens its agent
-log, and so on). Projects list only their own tasks; running ones are tinted.
+TickBox opens on **Home**, at the top of the sidebar. Home takes the whole
+window, with its content centered on large screens, and shows:
+
+- stats cards: open, due today, overdue, upcoming, running, and done today;
+- charts: tasks done and time tracked per day over the last 14 days, open
+  tasks by project, and open tasks by priority;
+- a table of the tasks being worked on in any project: started, timed, or
+  with an agent at work.
+
+Home has no sidebar or detail pane. In the terminal app, `tab` brings the
+sidebar back to pick a project, and `enter` shows the selected running task's
+details. In the desktop app, click a project in the projects chart (or
+"Home" in the sidebar to come back). Use the task keys on a running task as
+usual (`s` stops its timer, `L` opens its agent log, and so on); on a short
+terminal the charts make room for the running table. Projects list only
+their own tasks; running ones are tinted.
 
 There is no built-in Inbox any more. A task saved without a project goes to
 the first project (or a new "General" project if there are none). An old

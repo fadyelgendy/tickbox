@@ -51,6 +51,8 @@
   // tab moves between the sidebar and the task list, like the terminal
   // app's panes; in the sidebar ↑/↓ (or j/k) move and enter selects.
   function sidebarKey(e: KeyboardEvent): boolean {
+    // Home has no sidebar; tab moves through its controls as usual.
+    if (isHome()) return false
     const rows = [...document.querySelectorAll<HTMLElement>('.sidebar .row')]
     const inSidebar = rows.includes(document.activeElement as HTMLElement)
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) {
@@ -195,17 +197,20 @@
 
 <div class="shell">
   <TopBar />
-  <div class="body">
-    <Sidebar />
-    <main class="list-pane">
-      {#if isHome()}
-        <Home />
-      {:else}
-        <TaskList />
-      {/if}
+  {#if isHome()}
+    <!-- Home takes the whole window, without the sidebar or detail pane. -->
+    <main class="home-pane">
+      <Home />
     </main>
-    <Detail />
-  </div>
+  {:else}
+    <div class="body">
+      <Sidebar />
+      <main class="list-pane">
+        <TaskList />
+      </main>
+      <Detail />
+    </div>
+  {/if}
 </div>
 
 <Modals />
@@ -230,6 +235,12 @@
     display: grid;
     grid-template-columns: clamp(200px, 19vw, 280px) minmax(0, 1fr) clamp(300px, 32vw, 460px);
     min-height: 0;
+  }
+  .home-pane {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
   .list-pane {
     min-width: 0;

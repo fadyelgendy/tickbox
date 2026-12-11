@@ -75,6 +75,86 @@ export class AgentLog {
 }
 
 /**
+ * ChartDay is one day on Home's activity charts.
+ */
+export class ChartDay {
+    /**
+     * local date, YYYY-MM-DD
+     */
+    "date": string;
+    "done": number;
+    "created": number;
+
+    /**
+     * seconds
+     */
+    "tracked": number;
+
+    /** Creates a new ChartDay instance. */
+    constructor($$source: Partial<ChartDay> = {}) {
+        if (!("date" in $$source)) {
+            this["date"] = "";
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("created" in $$source)) {
+            this["created"] = 0;
+        }
+        if (!("tracked" in $$source)) {
+            this["tracked"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChartDay instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ChartDay {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ChartDay($$parsedSource as Partial<ChartDay>);
+    }
+}
+
+/**
+ * Charts is what Home's charts show: the last two weeks, oldest first,
+ * and the open tasks by priority, none to high.
+ */
+export class Charts {
+    "days": ChartDay[];
+    "openByPriority": number[];
+
+    /** Creates a new Charts instance. */
+    constructor($$source: Partial<Charts> = {}) {
+        if (!("days" in $$source)) {
+            this["days"] = [];
+        }
+        if (!("openByPriority" in $$source)) {
+            this["openByPriority"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Charts instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Charts {
+        const $$createField0_0 = $$createType2;
+        const $$createField1_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("days" in $$parsedSource) {
+            $$parsedSource["days"] = $$createField0_0($$parsedSource["days"]);
+        }
+        if ("openByPriority" in $$parsedSource) {
+            $$parsedSource["openByPriority"] = $$createField1_0($$parsedSource["openByPriority"]);
+        }
+        return new Charts($$parsedSource as Partial<Charts>);
+    }
+}
+
+/**
  * Due is how a typed due date reads back: Text is a preview such as
  * "Dec 12, 09:00", Error explains a date that doesn't parse.
  */
@@ -142,7 +222,7 @@ export class Preview {
      * Creates a new Preview instance from a string or object.
      */
     static createFrom($$source: any = {}): Preview {
-        const $$createField0_0 = $$createType1;
+        const $$createField0_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("attachment" in $$parsedSource) {
             $$parsedSource["attachment"] = $$createField0_0($$parsedSource["attachment"]);
@@ -340,6 +420,11 @@ export class Snapshot {
     "stats": Stats;
 
     /**
+     * only filled on Home
+     */
+    "charts": Charts;
+
+    /**
      * oldest first
      */
     "running": Running[];
@@ -369,6 +454,9 @@ export class Snapshot {
         if (!("stats" in $$source)) {
             this["stats"] = (new Stats());
         }
+        if (!("charts" in $$source)) {
+            this["charts"] = (new Charts());
+        }
         if (!("running" in $$source)) {
             this["running"] = [];
         }
@@ -392,13 +480,14 @@ export class Snapshot {
      * Creates a new Snapshot instance from a string or object.
      */
     static createFrom($$source: any = {}): Snapshot {
-        const $$createField0_0 = $$createType3;
-        const $$createField1_0 = $$createType5;
-        const $$createField2_0 = $$createType7;
-        const $$createField4_0 = $$createType8;
-        const $$createField5_0 = $$createType10;
-        const $$createField6_0 = $$createType7;
-        const $$createField7_0 = $$createType12;
+        const $$createField0_0 = $$createType6;
+        const $$createField1_0 = $$createType8;
+        const $$createField2_0 = $$createType10;
+        const $$createField4_0 = $$createType11;
+        const $$createField5_0 = $$createType12;
+        const $$createField6_0 = $$createType14;
+        const $$createField7_0 = $$createType10;
+        const $$createField8_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("projects" in $$parsedSource) {
             $$parsedSource["projects"] = $$createField0_0($$parsedSource["projects"]);
@@ -412,14 +501,17 @@ export class Snapshot {
         if ("stats" in $$parsedSource) {
             $$parsedSource["stats"] = $$createField4_0($$parsedSource["stats"]);
         }
+        if ("charts" in $$parsedSource) {
+            $$parsedSource["charts"] = $$createField5_0($$parsedSource["charts"]);
+        }
         if ("running" in $$parsedSource) {
-            $$parsedSource["running"] = $$createField5_0($$parsedSource["running"]);
+            $$parsedSource["running"] = $$createField6_0($$parsedSource["running"]);
         }
         if ("active" in $$parsedSource) {
-            $$parsedSource["active"] = $$createField6_0($$parsedSource["active"]);
+            $$parsedSource["active"] = $$createField7_0($$parsedSource["active"]);
         }
         if ("agents" in $$parsedSource) {
-            $$parsedSource["agents"] = $$createField7_0($$parsedSource["agents"]);
+            $$parsedSource["agents"] = $$createField8_0($$parsedSource["agents"]);
         }
         return new Snapshot($$parsedSource as Partial<Snapshot>);
     }
@@ -571,15 +663,19 @@ export class UpdateInfo {
 
 // Private type creation functions
 const $$createType0 = model$0.AgentRun.createFrom;
-const $$createType1 = model$0.Attachment.createFrom;
-const $$createType2 = model$0.Project.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = model$0.Tag.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = model$0.Task.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = Stats.createFrom;
-const $$createType9 = Running.createFrom;
+const $$createType1 = ChartDay.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = $Create.Array($Create.Any);
+const $$createType4 = model$0.Attachment.createFrom;
+const $$createType5 = model$0.Project.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = model$0.Tag.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = model$0.Task.createFrom;
 const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = AgentKind.createFrom;
-const $$createType12 = $Create.Array($$createType11);
+const $$createType11 = Stats.createFrom;
+const $$createType12 = Charts.createFrom;
+const $$createType13 = Running.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = AgentKind.createFrom;
+const $$createType16 = $Create.Array($$createType15);
