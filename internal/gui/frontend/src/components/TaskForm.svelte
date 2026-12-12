@@ -43,9 +43,12 @@
   const noSource = $derived(!!form.agent && !project?.source_path)
   const fullAccess = $derived(project?.agent_access !== 'guarded')
   // Agents only work on started tasks; on others the agent waits.
-  const startsNow = task?.status === 'in_progress'
+  const startsNow = editing ? task?.status === 'in_progress' : form.status === 'in_progress'
   const startsWhen = $derived(form.agent === input.agent && !!input.agent ? 'Queued: starts when you start the task' : startsNow ? 'Starts when you save' : 'Starts when you start the task')
   const dirty = $derived(JSON.stringify(form) !== original)
+  const newSubtitle = !editing && form.status && form.status !== 'todo'
+    ? `Column: ${form.status === 'in_progress' ? 'In progress' : 'Done'}`
+    : ''
 
   // Existing tags offered under the tags field: the ones not typed yet that
   // start with the word being typed. ↑/↓ pick, enter or a click adds.
@@ -167,7 +170,7 @@
   }
 </script>
 
-<Modal title={editing ? 'Edit task' : 'New task'} width={600} {close}>
+<Modal title={editing ? 'Edit task' : 'New task'} subtitle={newSubtitle} width={600} {close}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="form" onkeydown={onKey}>
     <div class="field">

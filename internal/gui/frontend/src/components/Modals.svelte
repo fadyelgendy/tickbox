@@ -110,13 +110,14 @@
       label={(t: Tag) => t.name}
       pick={(t: Tag) => {
         close()
-        if (app.query.tag !== t.name) filterTag(t)
+        const active = app.kanbanOpen ? app.kanbanTag : app.query.tag
+        if (active !== t.name) filterTag(t)
       }}
       {close}
     >
       {#snippet row(t: Tag)}
         <span class="tag" style:--tag={t.color}>#{t.name}</span>
-        {#if app.query.tag === t.name}<span class="muted small">current</span>{/if}
+        {#if (app.kanbanOpen ? app.kanbanTag : app.query.tag) === t.name}<span class="muted small">current</span>{/if}
       {/snippet}
     </Picker>
   {/if}

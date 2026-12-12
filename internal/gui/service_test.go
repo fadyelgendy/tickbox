@@ -546,3 +546,113 @@ func TestTaskLoadsFullDetails(t *testing.T) {
 		t.Fatal("Task(missing) succeeded")
 	}
 }
+
+func TestKanbanSnapshotAllProjectsAndSetStatus(t *testing.T) {
+	s, db := newTestService(t)
+	stubAgents(t)
+	ctx := context.Background()
+
+	p1 := inbox(t, s)
+	p2, err := db.CreateProject(ctx, "Backend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if _, err := db.UpdateProjectSettings(ctx, p1, dir, "", model.AccessFull); err != nil {
+		t.Fatal(err)
+	}
+
+	// Create tasks across two projects with explicit initial statuses.
+	r1, err := s.SaveTask(TaskInput{ProjectID: p1, Title: "Design board", Tags: "#ui", Status: "todo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2, err := s.SaveTask(TaskInput{ProjectID: p2.ID, Title: "Build API", Tags: "#api", Status: "in_progress"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r3, err := s.SaveTask(TaskInput{ProjectID: p2.ID, Title: "Ship docs", Status: "done"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveTask(TaskInput{ProjectID: p1, Title: "Bad", Status: "bogus"}); err == nil {
+		t.Fatal("SaveTask accepted unknown status")
+	}
+	if _, err := s.SaveTask(TaskInput{ProjectID: p1, Title: "Done with agent", Status: "done", Agent: "claude"}); err == nil {
+		t.Fatal("SaveTask accepted agent on done task")
+	}
+
+	// Snapshot with AllProjects lists every task across all projects (unlike Home).
+	snap, err := s.Snapshot(Query{AllProjects: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Tasks) != 3 {
+		t.Fatalf("AllProjects snapshot returned %d tasks, want 3", len(snap.Tasks))
+	}
+	if snap.ProjectID != 0 {
+		t.Fatalf("snap.ProjectID = %d, want 0", snap.ProjectID)
+	}
+
+	// Filtering to one project and a tag together works on the board.
+	filtered, err := s.Snapshot(Query{AllProjects: true, ProjectID: p2.ID, Tag: "api"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(filtered.Tasks) != 1 || filtered.Tasks[0].ID != r2.TaskID || filtered.ProjectID != p2.ID {
+		t.Fatalf("filtered snapshot = %+v", filtered.Tasks)
+	}
+
+	// Queue an agent on r1, then move it to In progress: the queued agent starts.
+	if _, err := s.StartAgent(r1.TaskID, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := s.SetStatus(r1.TaskID, "in_progress")
+	if err != nil {
+		t.Fatalf("SetStatus(in_progress) error = %v", err)
+	}
+	if !strings.Contains(msg, "In progress") || !strings.Contains(msg, "Claude Code") {
+		t.Fatalf("SetStatus(in_progress) = %q", msg)
+	}
+	t1, _ := db.Task(ctx, r1.TaskID)
+	if t1.Status != model.StatusInProgress || t1.AgentRun == nil || !t1.AgentRun.Status.Active() {
+		t.Fatalf("after move to in_progress: status=%s run=%+v", t1.Status, t1.AgentRun)
+	}
+
+	// Moving back to To do stops the active agent and timer cleanly.
+	msg, err = s.SetStatus(r1.TaskID, "todo")
+	if err != nil {
+		t.Fatalf("SetStatus(todo) error = %v", err)
+	}
+	if !strings.Contains(msg, "To do") || !strings.Contains(msg, "stopped Claude Code") {
+		t.Fatalf("SetStatus(todo) = %q", msg)
+	}
+	t1, _ = db.Task(ctx, r1.TaskID)
+	if t1.Status != model.StatusTodo || t1.Running() != nil || t1.AgentRun.Status.Active() {
+		t.Fatalf("after move to todo: status=%s running=%v run=%+v", t1.Status, t1.Running(), t1.AgentRun)
+	}
+
+	// Undo restores the previous status.
+	if _, err := s.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	t1, _ = db.Task(ctx, r1.TaskID)
+	if t1.Status != model.StatusInProgress {
+		t.Fatalf("after undo status = %s, want in_progress", t1.Status)
+	}
+
+	// Moving to Done marks completed and sets CompletedAt; no-op when already done.
+	if _, err := s.SetStatus(r1.TaskID, "done"); err != nil {
+		t.Fatal(err)
+	}
+	t1, _ = db.Task(ctx, r1.TaskID)
+	if t1.Status != model.StatusDone || t1.CompletedAt == nil {
+		t.Fatalf("after move to done: status=%s completed=%v", t1.Status, t1.CompletedAt)
+	}
+	if msg, err := s.SetStatus(r3.TaskID, "done"); err != nil || !strings.Contains(msg, "Already in Done") {
+		t.Fatalf("no-op SetStatus = %q, %v", msg, err)
+	}
+	if _, err := s.SetStatus(r1.TaskID, "invalid"); err == nil {
+		t.Fatal("SetStatus accepted invalid status")
+	}
+}

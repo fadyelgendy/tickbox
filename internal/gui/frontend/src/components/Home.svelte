@@ -3,7 +3,7 @@
   // detail pane) and keeps its content centered: today's numbers as stats
   // cards, charts of the last two weeks and of the open tasks, and the
   // tasks being worked on in any project.
-  import { app, newTask, newProject, selectProject, openAgents } from '../lib/state.svelte'
+  import { app, newTask, newProject, selectProject, openAgents, openKanban } from '../lib/state.svelte'
   import { duration } from '../lib/format'
   import Icon from './Icon.svelte'
   import RunningTasks from './RunningTasks.svelte'
@@ -103,6 +103,7 @@
         <div class="sub muted">{today}</div>
       </div>
       <div class="head-actions">
+        <button class="btn" onclick={() => openKanban()} title="Open Kanban board (K)"><Icon name="kanban" size={15} /> Kanban board</button>
         <button class="btn" onclick={openAgents} title="Available AI agents"><Icon name="bot" size={15} /> Agents</button>
         <button class="btn primary" onclick={newTask} title="Add task (a)"><Icon name="plus" size={15} /> Add task</button>
       </div>

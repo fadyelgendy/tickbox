@@ -46,7 +46,9 @@
   const project = $derived(task ? app.snap?.projects.find((p) => p.id === task.project_id) : undefined)
   const run = $derived(task ? runningEntry(task) : null)
   const subsDone = $derived((task?.subtasks ?? []).filter((s) => s.done).length)
-  const cameFromHome = $derived(!app.agentsOpen && !app.query.tag && !app.query.projectId)
+  const backLabel = $derived(
+    app.kanbanOpen ? 'Back to Kanban' : !app.agentsOpen && !app.query.tag && !app.query.projectId ? 'Back to Home' : 'Back',
+  )
 
   const agentRun = $derived(task?.agent_run ?? null)
   const active = $derived(task ? agentActive(task) : false)
@@ -188,7 +190,7 @@
   <div class="screen-bar">
     <button class="back-btn" onclick={closeTaskDetail} title="Back (esc)">
       <Icon name="arrow-left" size={15} />
-      <span>{cameFromHome ? 'Back to Home' : 'Back'}</span>
+      <span>{backLabel}</span>
       <kbd>esc</kbd>
     </button>
 

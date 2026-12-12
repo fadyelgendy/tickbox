@@ -258,6 +258,7 @@ type TaskFilter struct {
 	Tag         string
 	HideDone    bool
 	Sort        Sort
+	AllProjects bool
 }
 
 func (s *Store) Tasks(ctx context.Context, filter TaskFilter) ([]model.Task, error) {

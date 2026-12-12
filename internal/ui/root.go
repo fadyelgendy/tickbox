@@ -192,6 +192,7 @@ type App struct {
 	agentDialog agentDialog
 	logView     logViewer
 	taskDetail  taskDetailScreen
+	kanban      kanbanScreen
 	files       filesScreen
 	upd         updateOffer
 
@@ -243,6 +244,7 @@ func New(db *store.Store, dbPath string) App {
 
 		projectInput: projectInput,
 		picker:       newProjectPicker(),
+		kanban:       newKanbanScreen(),
 		project:      sidebarHome, // the app opens on Home
 		sidebarTag:   -1,
 		focus:        paneList,
@@ -257,6 +259,22 @@ func (a App) Init() tea.Cmd {
 }
 
 func (a App) currentFilter() store.TaskFilter {
+	if a.kanban.open {
+		var projectID *int64
+		if a.kanban.projectID > 0 {
+			id := a.kanban.projectID
+			projectID = &id
+		}
+		return store.TaskFilter{
+			ProjectID:   projectID,
+			View:        store.ViewAll,
+			Query:       a.kanban.query,
+			Tag:         a.kanban.tag,
+			HideDone:    false,
+			Sort:        a.kanban.sort,
+			AllProjects: true,
+		}
+	}
 	var projectID *int64
 	// Tags cut across projects, so a tag filter searches every project.
 	if a.tagFilter == "" && a.project >= 0 && a.project < len(a.projects) {
@@ -294,7 +312,7 @@ func loadSnapshot(filter store.TaskFilter) tea.Cmd {
 		}
 		// Without a project or tag, Home is showing; it lists the running
 		// tasks instead.
-		home := filter.ProjectID == nil && filter.Tag == ""
+		home := !filter.AllProjects && filter.ProjectID == nil && filter.Tag == ""
 		var tasks []model.Task
 		if !home {
 			if tasks, err = aTasks(ctx, filter); err != nil {
@@ -511,6 +529,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, tea.Batch(tick, loadSnapshot(a.currentFilter()))
 		}
 		a.selected = clamp(a.selected, 0, max(len(a.tasks)-1, 0))
+		a.syncKanbanSelection()
 		a.refreshLayout()
 		if cmd := a.syncTaskDetailFromSnapshot(); cmd != nil {
 			tick = tea.Batch(tick, cmd)
@@ -615,7 +634,13 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.taskDetail.open {
 			return a.updateTaskDetailMouse(mouseMsg)
 		}
+		if a.kanban.open {
+			return a.updateKanbanMouse(mouseMsg)
+		}
 		if click, ok := mouseMsg.(tea.MouseClickMsg); ok && click.Button == tea.MouseLeft && a.isHome() {
+			if a.homeKanbanHitTest(click.X, click.Y) {
+				return a.openKanban(0)
+			}
 			if idx, hit := a.homeRunningHitTest(click.X, click.Y); hit {
 				a.selected = idx
 				a.focus = paneList
@@ -633,7 +658,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (a App) overlayOpen() bool {
 	return a.confirmText != "" || a.helpOpen || a.report.open || a.logView.open ||
 		a.picker.open || a.agentDialog.open || a.updateVisible() ||
-		a.projectEdit != projectEditNone || a.filtering
+		a.projectEdit != projectEditNone || a.filtering || a.kanban.filtering
 }
 
 func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -647,6 +672,8 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.updateProjectInput(msg)
 	case a.filtering:
 		return a.updateFilter(msg)
+	case a.kanban.open && a.kanban.filtering:
+		return a.updateKanbanFilter(msg)
 	case a.picker.open:
 		return a.updatePicker(msg)
 	case a.agentDialog.open:
@@ -673,11 +700,21 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.updateTaskDetailKey(msg)
 	}
 
+	if a.kanban.open {
+		return a.updateKanbanKey(msg)
+	}
+
 	if a.isAgents() && a.focus == paneList {
 		return a.updateAgents(msg)
 	}
 
 	switch {
+	case msg.String() == "K":
+		var pid int64
+		if project, ok := a.selectedProject(); ok && a.tagFilter == "" {
+			pid = project.ID
+		}
+		return a.openKanban(pid)
 	case a.isAgents() && a.isTaskKey(msg):
 		return a, nil
 	case a.selectedTask() == nil && a.isTaskKey(msg):
@@ -947,6 +984,9 @@ func (a App) selectedTask() *model.Task {
 	if a.taskDetail.open {
 		task := a.taskDetail.task
 		return &task
+	}
+	if a.kanban.open {
+		return a.kanbanSelectedTask()
 	}
 	if a.selected < 0 || a.selected >= len(a.tasks) {
 		return nil
@@ -1259,6 +1299,8 @@ func (a App) View() tea.View {
 	view := a.normalView()
 	if a.taskDetail.open {
 		view = a.taskDetailScreen()
+	} else if a.kanban.open {
+		view = a.kanbanScreen()
 	}
 	if a.screen == screenForm {
 		view = a.formOverlay()

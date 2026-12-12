@@ -12,6 +12,8 @@
     goHome,
     isAgents,
     openAgents,
+    isKanban,
+    openKanban,
   } from '../lib/state.svelte'
   import type { Project, Tag } from '../lib/api'
   import Icon from './Icon.svelte'
@@ -80,6 +82,25 @@
         <span class="ico"><Icon name="home" size={15} /></span>
         <span class="name">Home</span>
         {#if app.snap?.active.length}<span class="n running" title="{app.snap.active.length} running">{app.snap.active.length}</span>{/if}
+      </div>
+    </li>
+    <li>
+      <div
+        class="row"
+        class:on={isKanban()}
+        role="button"
+        tabindex="0"
+        onclick={() => openKanban()}
+        onkeydown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            openKanban()
+            e.preventDefault()
+          }
+        }}
+      >
+        <span class="ico"><Icon name="kanban" size={15} /></span>
+        <span class="name">Kanban board</span>
+        {#if app.snap?.stats.open}<span class="n" title="{app.snap.stats.open} open tasks">{app.snap.stats.open}</span>{/if}
       </div>
     </li>
     <li>

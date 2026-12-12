@@ -145,7 +145,14 @@ func (f *formModel) load(task model.Task, projects []model.Project) {
 }
 
 func (f *formModel) loadNew(projectName string, projects []model.Project) {
-	f.load(model.Task{ProjectName: projectName, Status: model.StatusTodo}, projects)
+	f.loadNewWithStatus(projectName, model.StatusTodo, projects)
+}
+
+func (f *formModel) loadNewWithStatus(projectName string, status model.Status, projects []model.Project) {
+	if status == "" {
+		status = model.StatusTodo
+	}
+	f.load(model.Task{ProjectName: projectName, Status: status}, projects)
 	f.editing = 0
 	f.title.Reset()
 	f.due.Reset()
@@ -173,6 +180,9 @@ func (f *formModel) reset() {
 // never locked.
 func (f formModel) agentLocked() string {
 	if f.editing == 0 {
+		if f.original.Status == model.StatusDone {
+			return "Task is done"
+		}
 		return ""
 	}
 	if run := f.original.AgentRun; run != nil && run.Status.Active() {
@@ -265,7 +275,7 @@ func (f *formModel) task(projectID int64) (model.Task, []string, error) {
 	}
 	subtasks, notes := model.ParseChecklist(f.notes.Value())
 	status := f.original.Status
-	if f.editing == 0 {
+	if f.editing == 0 && status == "" {
 		status = model.StatusTodo
 	}
 	return model.Task{

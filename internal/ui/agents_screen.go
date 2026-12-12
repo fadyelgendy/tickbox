@@ -72,6 +72,8 @@ func (a App) updateAgents(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case msg.String() == "U" && a.upd.release != nil:
 		a.upd.open = true
 		return a, nil
+	case msg.String() == "K":
+		return a.openKanban(0)
 	case key.Matches(msg, a.keys.NextPane, a.keys.PrevPane):
 		a.focus = paneSidebar
 		return a, nil

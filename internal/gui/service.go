@@ -79,12 +79,13 @@ func ctx() (context.Context, context.CancelFunc) {
 
 // Query selects the tasks to list, like the TUI's sidebar and views.
 type Query struct {
-	ProjectID int64  `json:"projectId"` // 0: Home, which lists the running tasks, unless Tag is set
-	Tag       string `json:"tag"`       // filter by tag across every project
-	View      string `json:"view"`      // all, today, upcoming, done
-	Search    string `json:"search"`
-	HideDone  bool   `json:"hideDone"`
-	Sort      string `json:"sort"` // due, priority, created, title
+	ProjectID   int64  `json:"projectId"`   // 0: Home, which lists the running tasks, unless Tag or AllProjects is set
+	Tag         string `json:"tag"`         // filter by tag across every project
+	View        string `json:"view"`        // all, today, upcoming, done
+	Search      string `json:"search"`
+	HideDone    bool   `json:"hideDone"`
+	Sort        string `json:"sort"`        // due, priority, created, title
+	AllProjects bool   `json:"allProjects"` // true on the Kanban board: list tasks across all projects (or ProjectID when set)
 }
 
 type Stats struct {
@@ -162,8 +163,8 @@ func (s *Service) Snapshot(q Query) (Snapshot, error) {
 		HideDone: q.HideDone,
 		Sort:     store.Sort(orDefault(q.Sort, string(store.SortDue))),
 	}
-	home := q.Tag == "" && !hasProject(snap.Projects, q.ProjectID)
-	if q.Tag == "" && !home {
+	home := !q.AllProjects && q.Tag == "" && !hasProject(snap.Projects, q.ProjectID)
+	if !home && hasProject(snap.Projects, q.ProjectID) && (q.AllProjects || q.Tag == "") {
 		snap.ProjectID = q.ProjectID
 		id := snap.ProjectID
 		filter.ProjectID = &id
@@ -298,7 +299,8 @@ type TaskInput struct {
 	Due       string `json:"due"`
 	Tags      string `json:"tags"`
 	Notes     string `json:"notes"`
-	Agent     string `json:"agent"` // agent to start once saved, or ""
+	Agent     string `json:"agent"`  // agent to start once saved, or ""
+	Status    string `json:"status"` // optional status on create: todo, in_progress, done
 }
 
 // EditInput fills the form for an existing task.
@@ -351,6 +353,14 @@ func (s *Service) SaveTask(in TaskInput) (SaveResult, error) {
 	if in.Priority < int(model.PriorityNone) || in.Priority > int(model.PriorityHigh) {
 		return SaveResult{}, errors.New("unknown priority")
 	}
+	status := model.StatusTodo
+	if in.ID == 0 && in.Status != "" {
+		var ok bool
+		status, ok = parseStatus(in.Status)
+		if !ok {
+			return SaveResult{}, fmt.Errorf("unknown status %q", in.Status)
+		}
+	}
 	if in.ProjectID == 0 {
 		// Saved from Home with no project picked.
 		if in.ProjectID, err = s.db.DefaultProject(c); err != nil {
@@ -363,6 +373,9 @@ func (s *Service) SaveTask(in TaskInput) (SaveResult, error) {
 	}
 	var kind agent.Kind
 	if in.Agent != "" {
+		if in.ID == 0 && status == model.StatusDone {
+			return SaveResult{}, errors.New("Task is done; choose another column or no agent")
+		}
 		var ok bool
 		if kind, ok = agent.Lookup(in.Agent); !ok {
 			return SaveResult{}, fmt.Errorf("unknown agent %q", in.Agent)
@@ -378,7 +391,7 @@ func (s *Service) SaveTask(in TaskInput) (SaveResult, error) {
 		Title:     title,
 		Notes:     notes,
 		Priority:  model.Priority(in.Priority),
-		Status:    model.StatusTodo,
+		Status:    status,
 		DueAt:     due,
 		Subtasks:  subtasks,
 	}
@@ -482,6 +495,76 @@ func (s *Service) ToggleDone(id int64) (string, error) {
 	}
 	s.pushUndo("toggle", task)
 	return "✓ " + verb + " " + quote(task.Title), nil
+}
+
+func parseStatus(raw string) (model.Status, bool) {
+	switch model.Status(raw) {
+	case model.StatusTodo, model.StatusInProgress, model.StatusDone:
+		return model.Status(raw), true
+	default:
+		return "", false
+	}
+}
+
+func statusDisplay(s model.Status) string {
+	switch s {
+	case model.StatusInProgress:
+		return "In progress"
+	case model.StatusDone:
+		return "Done"
+	default:
+		return "To do"
+	}
+}
+
+// SetStatus moves a task to todo, in_progress, or done. Leaving in_progress
+// stops any running timer or active agent on the task; entering in_progress
+// starts any agent queued on it.
+func (s *Service) SetStatus(id int64, status string) (string, error) {
+	target, ok := parseStatus(status)
+	if !ok {
+		return "", fmt.Errorf("unknown status %q", status)
+	}
+	c, cancel := ctx()
+	defer cancel()
+	task, err := s.db.Task(c, id)
+	if err != nil {
+		return "", err
+	}
+	if task.Status == target {
+		return "Already in " + statusDisplay(target), nil
+	}
+	var stoppedAgent string
+	if target == model.StatusTodo || target == model.StatusDone {
+		if task.Running() != nil || (task.AgentRun != nil && task.AgentRun.Status.Active()) {
+			name, err := agent.StopTask(c, s.db, id, stopAgentRun)
+			if err != nil {
+				return "", err
+			}
+			stoppedAgent = name
+		}
+	}
+	if err := s.db.SetStatus(c, id, target); err != nil {
+		return "", err
+	}
+	s.pushUndo("status", task)
+	msg := "✓ Moved " + quote(task.Title) + " to " + statusDisplay(target)
+	if target == model.StatusDone {
+		msg = "✓ Marked " + quote(task.Title) + " done"
+	}
+	if stoppedAgent != "" {
+		msg += " · ■ stopped " + stoppedAgent
+	}
+	if target == model.StatusInProgress && task.PendingAgent != "" {
+		name, err := agent.StartPending(c, s.db, s.dbPath, id, startAgentRun)
+		if err != nil {
+			return "", fmt.Errorf("Moved to In progress, but %s didn't start: %w", name, err)
+		}
+		if name != "" {
+			msg += " · ▶ " + name + " is working on it"
+		}
+	}
+	return msg, nil
 }
 
 func (s *Service) DeleteTask(id int64) (string, error) {

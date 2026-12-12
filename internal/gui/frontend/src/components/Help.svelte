@@ -7,6 +7,8 @@
       title: 'Navigation',
       keys: [
         ['↑ ↓ / k j', 'Move up / down'],
+        ['← → / h l', 'Switch Kanban columns'],
+        ['K', 'Open Kanban board'],
         ['g / G', 'First / last task'],
         ['1 2 3 4', 'All / Today / Upcoming / Done'],
         ['/', 'Filter tasks'],
@@ -21,6 +23,7 @@
       keys: [
         ['a', 'Add task'],
         ['click / enter', 'Open task details from Home'],
+        ['[ ] / shift+← →', 'Move card across Kanban columns'],
         ['e / enter', 'Edit task (or double-click)'],
         ['x / space', 'Toggle done'],
         ['d', 'Delete'],

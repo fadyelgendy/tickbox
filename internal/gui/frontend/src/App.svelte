@@ -22,7 +22,13 @@
     selectedTask,
     isHome,
     isAgents,
+    isKanban,
     isTaskDetail,
+    openKanban,
+    closeKanban,
+    kanbanColumns,
+    kanbanMoveSelection,
+    kanbanMoveCard,
     openTaskDetail,
     closeTaskDetail,
     refreshAgents,
@@ -35,6 +41,7 @@
   import TaskList from './components/TaskList.svelte'
   import Home from './components/Home.svelte'
   import Agents from './components/Agents.svelte'
+  import KanbanBoard from './components/KanbanBoard.svelte'
   import TaskDetailScreen from './components/TaskDetailScreen.svelte'
   import Detail from './components/Detail.svelte'
   import Toast from './components/Toast.svelte'
@@ -58,8 +65,8 @@
   // tab moves between the sidebar and the task list, like the terminal
   // app's panes; in the sidebar ↑/↓ (or j/k) move and enter selects.
   function sidebarKey(e: KeyboardEvent): boolean {
-    // Home and Task details have no sidebar; tab moves through controls as usual.
-    if (isHome() || isTaskDetail()) return false
+    // Home, Kanban board and Task details have no sidebar; tab moves through controls as usual.
+    if (isHome() || isKanban() || isTaskDetail()) return false
     const rows = [...document.querySelectorAll<HTMLElement>('.sidebar .row')]
     const inSidebar = rows.includes(document.activeElement as HTMLElement)
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) {
@@ -95,6 +102,8 @@
       } else if (app.query.search) {
         app.query.search = ''
         reload()
+      } else if (isKanban()) {
+        closeKanban()
       } else if (app.query.tag) {
         app.query.tag = ''
         reload()
@@ -103,28 +112,75 @@
     }
     if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
     const onAgents = isAgents()
+    const onKanban = isKanban()
     const onDetail = isTaskDetail()
     const task = onAgents ? null : selectedTask()
     const handled = (() => {
       switch (e.key) {
+        case 'K':
+          if (onDetail) return false
+          if (!onKanban) openKanban(!isHome() && !onAgents && !app.query.tag ? app.query.projectId : 0)
+          return true
         case 'j':
         case 'ArrowDown':
           if (onAgents || onDetail) return false
+          if (onKanban) {
+            kanbanMoveSelection(0, 1)
+            return true
+          }
           moveSelection(1)
           return true
         case 'k':
         case 'ArrowUp':
           if (onAgents || onDetail) return false
+          if (onKanban) {
+            kanbanMoveSelection(0, -1)
+            return true
+          }
           moveSelection(-1)
+          return true
+        case 'ArrowLeft':
+          if (!onKanban) return false
+          if (e.shiftKey) kanbanMoveCard(task, -1)
+          else kanbanMoveSelection(-1, 0)
+          return true
+        case 'ArrowRight':
+          if (!onKanban) return false
+          if (e.shiftKey) kanbanMoveCard(task, 1)
+          else kanbanMoveSelection(1, 0)
+          return true
+        case 'l':
+          if (!onKanban) return false
+          kanbanMoveSelection(1, 0)
+          return true
+        case '[':
+        case '<':
+          if (!onKanban) return false
+          kanbanMoveCard(task, -1)
+          return true
+        case ']':
+        case '>':
+          if (!onKanban) return false
+          kanbanMoveCard(task, 1)
           return true
         case 'g':
         case 'Home':
           if (onAgents || onDetail) return false
+          if (onKanban) {
+            const list = kanbanColumns()[app.kanbanCol]
+            if (list?.length) app.selectedId = list[0].id
+            return true
+          }
           selectEdge(false)
           return true
         case 'G':
         case 'End':
           if (onAgents || onDetail) return false
+          if (onKanban) {
+            const list = kanbanColumns()[app.kanbanCol]
+            if (list?.length) app.selectedId = list[list.length - 1].id
+            return true
+          }
           selectEdge(true)
           return true
         case '1':
@@ -154,6 +210,10 @@
         }
         case 'h':
           if (onAgents || onDetail) return false
+          if (onKanban) {
+            kanbanMoveSelection(-1, 0)
+            return true
+          }
           app.query.hideDone = !app.query.hideDone
           reload()
           return true
@@ -178,9 +238,9 @@
           return true
         case 'Enter': {
           if (onDetail) return false
-          if (isHome()) {
+          if (isHome() || onKanban) {
             const el = e.target as HTMLElement | null
-            if (el?.tagName === 'BUTTON' && !el.classList.contains('task')) return false
+            if (el?.tagName === 'BUTTON' && !el.classList.contains('task') && !el.classList.contains('kanban-card')) return false
             openTaskDetail(task)
             return true
           }
@@ -232,6 +292,11 @@
   {#if isTaskDetail()}
     <main class="home-pane">
       <TaskDetailScreen />
+    </main>
+  {:else if isKanban()}
+    <!-- Kanban board takes the whole window so all three columns have room. -->
+    <main class="home-pane">
+      <KanbanBoard />
     </main>
   {:else if isHome()}
     <!-- Home takes the whole window, without the sidebar or detail pane. -->

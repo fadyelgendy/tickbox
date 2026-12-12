@@ -89,13 +89,27 @@ func (a App) statCardsView(width int) []string {
 // homeLayout holds Home's pre-table lines and the geometry of the visible
 // running rows so rendering and mouse hit-testing stay in exact sync.
 type homeLayout struct {
-	innerWidth  int
-	innerHeight int
-	indentLen   int
-	lines       []string
-	tableStart  int // inner line index of the first running row, or -1
-	offset      int
-	end         int
+	innerWidth     int
+	innerHeight    int
+	indentLen      int
+	lines          []string
+	tableStart     int // inner line index of the first running row, or -1
+	offset         int
+	end            int
+	kanbanBtnStart int // inner X start of the "Kanban board" button on line 0
+	kanbanBtnEnd   int // inner X exclusive end of the "Kanban board" button
+}
+
+func homeKanbanButton() string {
+	if noColor() {
+		return "[ Kanban board ]"
+	}
+	return lipgloss.NewStyle().
+		Background(c(colorPalette.Selected)).
+		Foreground(c(colorPalette.Accent)).
+		Bold(true).
+		Padding(0, 1).
+		Render("▤ Kanban board")
 }
 
 func (a App) homeRunningLayout(width, height int, now time.Time) homeLayout {
@@ -105,15 +119,34 @@ func (a App) homeRunningLayout(width, height int, now time.Time) homeLayout {
 
 	date := mutedStyle.Render(now.Format("Mon 2 Jan"))
 	title := headingStyle.Render("HOME")
+	kanbanBtn := homeKanbanButton()
+	kanbanBtnWidth := lipgloss.Width(kanbanBtn)
+	rightPart := kanbanBtn + "  " + date
+	rightWidth := lipgloss.Width(rightPart)
 	hintText := ""
 	if a.focus != paneSidebar {
 		if len(a.active) > 0 {
-			hintText = mutedStyle.Render("  ·  ") + keyStyle.Render("click/enter") + mutedStyle.Render(" details  ·  ") + keyStyle.Render("tab") + mutedStyle.Render(" sidebar")
+			hintText = mutedStyle.Render("  ·  ") + keyStyle.Render("click/enter") + mutedStyle.Render(" details  ·  ") + keyStyle.Render("K") + mutedStyle.Render(" kanban  ·  ") + keyStyle.Render("tab") + mutedStyle.Render(" sidebar")
 		} else {
-			hintText = mutedStyle.Render("  ·  ") + keyStyle.Render("tab") + mutedStyle.Render(" sidebar")
+			hintText = mutedStyle.Render("  ·  ") + keyStyle.Render("K") + mutedStyle.Render(" kanban  ·  ") + keyStyle.Render("tab") + mutedStyle.Render(" sidebar")
 		}
 	}
-	lines := []string{padRight(title+hintText, max(innerWidth-lipgloss.Width(date), 0)) + date, ""}
+	leftBudget := max(innerWidth-rightWidth-1, lipgloss.Width(title))
+	leftPart := title
+	if hintText != "" && lipgloss.Width(title+hintText) <= leftBudget {
+		leftPart = title + hintText
+	} else if a.focus != paneSidebar {
+		shortHint := mutedStyle.Render("  ·  ") + keyStyle.Render("K") + mutedStyle.Render(" kanban  ·  ") + keyStyle.Render("tab") + mutedStyle.Render(" sidebar")
+		if lipgloss.Width(title+shortHint) <= leftBudget {
+			leftPart = title + shortHint
+		}
+	}
+	gap := max(innerWidth-lipgloss.Width(leftPart)-rightWidth, 1)
+	headerLine := leftPart + strings.Repeat(" ", gap) + rightPart
+	kanbanBtnStart := lipgloss.Width(leftPart) + gap
+	kanbanBtnEnd := kanbanBtnStart + kanbanBtnWidth
+
+	lines := []string{headerLine, ""}
 	lines = append(lines, a.statCardsView(innerWidth)...)
 	lines = append(lines, "")
 
@@ -137,11 +170,13 @@ func (a App) homeRunningLayout(width, height int, now time.Time) homeLayout {
 	}
 
 	out := homeLayout{
-		innerWidth:  innerWidth,
-		innerHeight: innerHeight,
-		indentLen:   indentLen,
-		lines:       lines,
-		tableStart:  -1,
+		innerWidth:     innerWidth,
+		innerHeight:    innerHeight,
+		indentLen:      indentLen,
+		lines:          lines,
+		tableStart:     -1,
+		kanbanBtnStart: kanbanBtnStart,
+		kanbanBtnEnd:   kanbanBtnEnd,
 	}
 	if len(a.active) == 0 {
 		return out
@@ -193,6 +228,23 @@ func (a App) homeRunningHitTest(x, y int) (int, bool) {
 		return -1, false
 	}
 	return idx, true
+}
+
+// homeKanbanHitTest reports whether terminal cell (x, y) clicks Home's
+// "Kanban board" button.
+func (a App) homeKanbanHitTest(x, y int) bool {
+	if !a.isHome() {
+		return false
+	}
+	sidebarWidth, listWidth, _, paneHeight := a.paneGeometry()
+	layout := a.homeRunningLayout(listWidth, paneHeight, time.Now())
+	paneX := a.horizontalMargin()
+	if sidebarWidth > 0 {
+		paneX += sidebarWidth + 1
+	}
+	contentX := paneX + 2 + layout.indentLen
+	contentY := a.verticalMargin() + 2
+	return y == contentY && x >= contentX+layout.kanbanBtnStart && x < contentX+layout.kanbanBtnEnd
 }
 
 // homeView is the screen the app opens on: today's numbers as stats cards,

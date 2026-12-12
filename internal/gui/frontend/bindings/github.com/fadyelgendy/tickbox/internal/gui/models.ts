@@ -249,7 +249,7 @@ export class Preview {
  */
 export class Query {
     /**
-     * 0: Home, which lists the running tasks, unless Tag is set
+     * 0: Home, which lists the running tasks, unless Tag or AllProjects is set
      */
     "projectId": number;
 
@@ -270,6 +270,11 @@ export class Query {
      */
     "sort": string;
 
+    /**
+     * true on the Kanban board: list tasks across all projects (or ProjectID when set)
+     */
+    "allProjects": boolean;
+
     /** Creates a new Query instance. */
     constructor($$source: Partial<Query> = {}) {
         if (!("projectId" in $$source)) {
@@ -289,6 +294,9 @@ export class Query {
         }
         if (!("sort" in $$source)) {
             this["sort"] = "";
+        }
+        if (!("allProjects" in $$source)) {
+            this["allProjects"] = false;
         }
 
         Object.assign(this, $$source);
@@ -599,6 +607,11 @@ export class TaskInput {
      */
     "agent": string;
 
+    /**
+     * optional status on create: todo, in_progress, done
+     */
+    "status": string;
+
     /** Creates a new TaskInput instance. */
     constructor($$source: Partial<TaskInput> = {}) {
         if (!("id" in $$source)) {
@@ -624,6 +637,9 @@ export class TaskInput {
         }
         if (!("agent" in $$source)) {
             this["agent"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
         }
 
         Object.assign(this, $$source);

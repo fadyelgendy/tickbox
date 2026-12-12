@@ -13,7 +13,13 @@ import {
   type Task,
   type UpdateInfo,
 } from './api'
+import { isOverdue, isDueToday, startOfDay } from './format'
 import { playChime } from './sound.svelte'
+
+export const KANBAN_STATUSES = ['todo', 'in_progress', 'done'] as const
+export type KanbanStatus = (typeof KANBAN_STATUSES)[number]
+export type KanbanDueFilter = 'all' | 'overdue' | 'today' | 'upcoming'
+export type KanbanDoneWindow = 'all' | '7d' | 'today'
 
 export type Modal =
   | { kind: 'form'; input: TaskInput; agentLocked: string }
@@ -35,6 +41,14 @@ export const app = $state({
   // projectId 0 is Home, where the app opens.
   query: { projectId: 0, tag: '', view: 'all', search: '', hideDone: false, sort: 'due' },
   agentsOpen: false,
+  // kanbanOpen switches to the full-window Kanban board across projects.
+  kanbanOpen: false,
+  kanbanProjectId: 0,
+  kanbanPriority: -1, // -1 = all, 0..3 = priority level
+  kanbanTag: '',
+  kanbanDue: 'all' as KanbanDueFilter,
+  kanbanDoneWindow: 'all' as KanbanDoneWindow,
+  kanbanCol: 0, // 0 = todo, 1 = in_progress, 2 = done
   // detailTaskId opens the full two-column task details screen for that task.
   detailTaskId: 0,
   detailTask: null as Task | null,
@@ -82,10 +96,30 @@ export async function reload(): Promise<void> {
     do {
       again = false
       try {
-        const snap = await api.Snapshot(new Query(app.query))
+        const q = app.kanbanOpen
+          ? new Query({
+              allProjects: true,
+              projectId: app.kanbanProjectId,
+              tag: app.kanbanTag,
+              view: 'all',
+              search: app.query.search,
+              hideDone: false,
+              sort: app.query.sort,
+            })
+          : new Query(app.query)
+        const snap = await api.Snapshot(q)
         app.snap = snap
         app.loadError = ''
-        if (!app.query.tag) app.query.projectId = snap.projectId
+        if (app.kanbanOpen) {
+          if (app.kanbanProjectId && !snap.projects.some((p) => p.id === app.kanbanProjectId)) {
+            app.kanbanProjectId = 0
+          }
+          if (app.kanbanTag && !snap.tags.some((t) => t.name === app.kanbanTag)) {
+            app.kanbanTag = ''
+          }
+        } else if (!app.query.tag) {
+          app.query.projectId = snap.projectId
+        }
         if (!snap.tasks.some((t) => t.id === app.selectedId)) {
           app.selectedId = snap.tasks[0]?.id ?? 0
         }
@@ -142,11 +176,23 @@ export function selectedTask(): Task | null {
       null
     )
   }
+  if (app.kanbanOpen) {
+    const cols = kanbanColumns()
+    for (const col of cols) {
+      const found = col.find((t) => t.id === app.selectedId)
+      if (found) return found
+    }
+    return cols[app.kanbanCol]?.[0] ?? cols.find((c) => c.length > 0)?.[0] ?? null
+  }
   return app.snap?.tasks.find((t) => t.id === app.selectedId) ?? null
 }
 
 export function currentProject(): Project | null {
-  if (!app.snap || app.query.tag) return null
+  if (!app.snap) return null
+  if (app.kanbanOpen) {
+    return app.kanbanProjectId ? app.snap.projects.find((p) => p.id === app.kanbanProjectId) ?? null : null
+  }
+  if (app.query.tag) return null
   return app.snap.projects.find((p) => p.id === app.snap!.projectId) ?? null
 }
 
@@ -155,14 +201,19 @@ export function isTaskDetail(): boolean {
   return app.detailTaskId > 0
 }
 
+/** Kanban board shows all tasks organized into To do, In progress and Done columns. */
+export function isKanban(): boolean {
+  return !app.detailTaskId && app.kanbanOpen
+}
+
 /** Agents lists all supported AI coding agents and their install status. */
 export function isAgents(): boolean {
-  return !app.detailTaskId && app.agentsOpen
+  return !app.detailTaskId && !app.kanbanOpen && app.agentsOpen
 }
 
 /** Home shows the stats cards and the running tasks instead of a project. */
 export function isHome(): boolean {
-  return !app.detailTaskId && !app.agentsOpen && !app.query.tag && !app.query.projectId
+  return !app.detailTaskId && !app.agentsOpen && !app.kanbanOpen && !app.query.tag && !app.query.projectId
 }
 
 export function openTaskDetail(task: Task) {
@@ -192,14 +243,31 @@ export function goHome() {
   app.detailTaskId = 0
   app.detailTask = null
   app.agentsOpen = false
+  app.kanbanOpen = false
   app.query.projectId = 0
   app.query.tag = ''
+  reload()
+}
+
+export function openKanban(projectId?: number) {
+  app.detailTaskId = 0
+  app.detailTask = null
+  app.agentsOpen = false
+  app.kanbanOpen = true
+  if (projectId !== undefined) app.kanbanProjectId = projectId
+  reload()
+}
+
+export function closeKanban() {
+  if (!app.kanbanOpen) return
+  app.kanbanOpen = false
   reload()
 }
 
 export function openAgents() {
   app.detailTaskId = 0
   app.detailTask = null
+  app.kanbanOpen = false
   app.agentsOpen = true
   reload()
 }
@@ -207,6 +275,7 @@ export function openAgents() {
 export function setView(view: string) {
   app.detailTaskId = 0
   app.detailTask = null
+  app.kanbanOpen = false
   app.agentsOpen = false
   app.query.view = view
   reload()
@@ -215,6 +284,7 @@ export function setView(view: string) {
 export function selectProject(id: number) {
   app.detailTaskId = 0
   app.detailTask = null
+  app.kanbanOpen = false
   app.agentsOpen = false
   app.query.projectId = id
   app.query.tag = ''
@@ -224,9 +294,115 @@ export function selectProject(id: number) {
 export function filterTag(tag: Tag | null) {
   app.detailTaskId = 0
   app.detailTask = null
+  if (app.kanbanOpen) {
+    app.kanbanTag = tag && app.kanbanTag !== tag.name ? tag.name : ''
+    reload()
+    return
+  }
   app.agentsOpen = false
   app.query.tag = tag && app.query.tag !== tag.name ? tag.name : ''
   reload()
+}
+
+export function clearKanbanFilters() {
+  app.kanbanProjectId = 0
+  app.kanbanPriority = -1
+  app.kanbanTag = ''
+  app.kanbanDue = 'all'
+  app.kanbanDoneWindow = 'all'
+  app.query.search = ''
+  reload()
+}
+
+/** Returns the three Kanban columns [todo, in_progress, done] with active board filters applied. */
+export function kanbanColumns(): [Task[], Task[], Task[]] {
+  const all = app.snap?.tasks ?? []
+  const now = new Date(app.now)
+  const todayStart = startOfDay(now).getTime()
+  const weekAgo = todayStart - 6 * 86_400_000
+
+  const todo: Task[] = []
+  const inProgress: Task[] = []
+  const done: Task[] = []
+
+  for (const t of all) {
+    if (app.kanbanPriority >= 0 && t.priority !== app.kanbanPriority) continue
+    if (app.kanbanDue !== 'all') {
+      if (app.kanbanDue === 'overdue' && !isOverdue(t, now)) continue
+      if (app.kanbanDue === 'today' && !isDueToday(t, now)) continue
+      if (app.kanbanDue === 'upcoming') {
+        if (!t.due_at || t.status === 'done' || isOverdue(t, now) || isDueToday(t, now)) continue
+      }
+    }
+    if (t.status === 'in_progress') {
+      inProgress.push(t)
+    } else if (t.status === 'done') {
+      if (app.kanbanDoneWindow !== 'all') {
+        const ts = new Date(t.completed_at ?? t.updated_at).getTime()
+        if (app.kanbanDoneWindow === 'today' && ts < todayStart) continue
+        if (app.kanbanDoneWindow === '7d' && ts < weekAgo) continue
+      }
+      done.push(t)
+    } else {
+      todo.push(t)
+    }
+  }
+
+  // When using the default sort, show most recently completed tasks at the top of Done.
+  if (app.query.sort === 'due' || !app.query.sort) {
+    done.sort((a, b) => {
+      const ta = new Date(a.completed_at ?? a.updated_at).getTime()
+      const tb = new Date(b.completed_at ?? b.updated_at).getTime()
+      return tb - ta || b.id - a.id
+    })
+  }
+
+  return [todo, inProgress, done]
+}
+
+export function kanbanMoveSelection(dx: number, dy: number) {
+  const cols = kanbanColumns()
+  // Locate current task to keep column in sync.
+  let col = app.kanbanCol
+  let row = cols[col]?.findIndex((t) => t.id === app.selectedId) ?? -1
+  if (row < 0) {
+    for (let c = 0; c < cols.length; c++) {
+      const idx = cols[c].findIndex((t) => t.id === app.selectedId)
+      if (idx >= 0) {
+        col = c
+        row = idx
+        break
+      }
+    }
+  }
+  if (dx !== 0) {
+    const nextCol = Math.max(0, Math.min(2, col + dx))
+    app.kanbanCol = nextCol
+    const list = cols[nextCol]
+    if (list.length > 0) {
+      app.selectedId = list[Math.min(Math.max(row, 0), list.length - 1)].id
+    } else {
+      app.selectedId = 0
+    }
+    return
+  }
+  if (dy !== 0) {
+    const list = cols[col]
+    if (!list.length) return
+    const nextRow = Math.max(0, Math.min(list.length - 1, (row < 0 ? 0 : row) + dy))
+    app.kanbanCol = col
+    app.selectedId = list[nextRow].id
+  }
+}
+
+export async function kanbanMoveCard(task: Task | null, delta: number) {
+  if (!task) return
+  const cur = task.status === 'in_progress' ? 1 : task.status === 'done' ? 2 : 0
+  const next = Math.max(0, Math.min(2, cur + delta))
+  if (next === cur) return
+  app.kanbanCol = next
+  app.selectedId = task.id
+  await setStatus(task, KANBAN_STATUSES[next])
 }
 
 export async function installAgent(agent: AgentKind) {
@@ -262,14 +438,60 @@ export function selectEdge(last: boolean) {
 export function newTask() {
   const snap = app.snap
   if (!snap) return
+  if (app.kanbanOpen) {
+    newTaskInColumn(KANBAN_STATUSES[app.kanbanCol] ?? 'todo')
+    return
+  }
   // From Home or a tag filter, a new task goes to the first project; with
   // no projects at all, the service makes one.
   const projectId = currentProject()?.id ?? snap.projects[0]?.id ?? 0
   app.modal = {
     kind: 'form',
     agentLocked: '',
-    input: new TaskInput({ projectId, priority: 0, title: '', due: '', tags: app.query.tag ? '#' + app.query.tag : '', notes: '', agent: '' }),
+    input: new TaskInput({ projectId, priority: 0, title: '', due: '', tags: app.query.tag ? '#' + app.query.tag : '', notes: '', agent: '', status: 'todo' }),
   }
+}
+
+export function newTaskInColumn(status: KanbanStatus, title = '') {
+  const snap = app.snap
+  if (!snap) return
+  const projectId = app.kanbanProjectId || snap.projects[0]?.id || 0
+  const tag = app.kanbanTag ? '#' + app.kanbanTag : ''
+  const priority = app.kanbanPriority > 0 ? app.kanbanPriority : 0
+  app.modal = {
+    kind: 'form',
+    agentLocked: status === 'done' ? 'done' : '',
+    input: new TaskInput({ projectId, priority, title, due: '', tags: tag, notes: '', agent: '', status }),
+  }
+}
+
+export async function quickCreateTask(status: KanbanStatus, title: string): Promise<boolean> {
+  const trimmed = title.trim()
+  if (!trimmed) return false
+  const snap = app.snap
+  const projectId = app.kanbanProjectId || snap?.projects[0]?.id || 0
+  const tags = app.kanbanTag ? '#' + app.kanbanTag : ''
+  const priority = app.kanbanPriority > 0 ? app.kanbanPriority : 0
+  try {
+    const res = await api.SaveTask(
+      new TaskInput({ projectId, priority, title: trimmed, due: '', tags, notes: '', agent: '', status }),
+    )
+    if (res.message) toast(res.message)
+    app.kanbanCol = KANBAN_STATUSES.indexOf(status)
+    app.selectedId = res.taskId
+    await reload()
+    return true
+  } catch (err) {
+    showError(err)
+    return false
+  }
+}
+
+export async function setStatus(task: Task, status: KanbanStatus) {
+  if (task.status === status) return
+  app.kanbanCol = KANBAN_STATUSES.indexOf(status)
+  app.selectedId = task.id
+  await act(() => api.SetStatus(task.id, status), { undo: true })
 }
 
 export async function editTask(task: Task | null = selectedTask()) {

@@ -686,7 +686,7 @@ func (a App) statusView() string {
 	innerWidth := max(width-2, 4)
 	stats := fmt.Sprintf("%d tasks · %d due today · %d overdue · %d done", a.stats.Total, a.stats.DueToday, a.stats.Overdue, a.stats.Done)
 	mode := modeNormal.Render("NORMAL")
-	if a.screen == screenForm || a.filtering || a.projectEdit != projectEditNone || a.picker.open || a.settings.open || a.agentDialog.open {
+	if a.screen == screenForm || a.filtering || a.kanban.filtering || a.projectEdit != projectEditNone || a.picker.open || a.settings.open || a.agentDialog.open {
 		mode = modeInsert.Render("INSERT")
 	} else if a.helpOpen {
 		mode = modeHelp.Render("HELP")
@@ -698,6 +698,8 @@ func (a App) statusView() string {
 		mode = modeInsert.Render("INSERT")
 	} else if a.files.open {
 		mode = modeHelp.Render("FILES")
+	} else if a.kanban.open && !a.taskDetail.open {
+		mode = modeHelp.Render("KANBAN")
 	}
 	inlineConfirm := a.confirmText != "" && a.screen != screenForm
 	priorityMessage := a.errorText != "" || (a.confirmText != "" && !inlineConfirm)

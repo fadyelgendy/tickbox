@@ -345,6 +345,9 @@ func (a App) taskDetailScreen() string {
 	now := time.Now()
 
 	backLabel := mutedStyle.Render("← Back")
+	if a.kanban.open {
+		backLabel = mutedStyle.Render("← Back to Kanban")
+	}
 	rightHeader := mutedStyle.Render(task.ProjectName)
 	if running := task.Running(); running != nil {
 		rightHeader = timerStyle().Render("▶ " + formatClock(task.TrackedTime(now)))

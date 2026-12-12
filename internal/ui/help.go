@@ -60,6 +60,7 @@ func (a App) helpContent(width, height int) string {
 		keyHelp("s", "start / stop timer"),
 		keyHelp("t", "time report"),
 		keyHelp("u", "undo last action"),
+		keyHelp("[ / ]", "move Kanban card"),
 	}
 	filterSort := []string{
 		accentStyle.Render("FILTER & SORT"),
@@ -70,6 +71,7 @@ func (a App) helpContent(width, height int) string {
 		keyHelp("esc", "clear filter"),
 		"",
 		accentStyle.Render("APP"),
+		keyHelp("K", "Kanban board"),
 		keyHelp("?", "toggle this help"),
 		keyHelp("U", "install an update"),
 		keyHelp("q / ctrl+c", "quit"),

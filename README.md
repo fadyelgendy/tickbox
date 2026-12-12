@@ -12,6 +12,7 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 
 - Projects, tasks, colored tags, priorities, notes, and subtasks (ticking the last open subtask marks the task done)
 - All / Today / Upcoming / Done views with live counts
+- Kanban board (`To do`, `In progress`, `Done`) across all projects or a single project, with drag-and-drop, filters, sorting, inline quick-add, and keyboard navigation
 - Sidebar project filtering and tag filtering
 - File attachments: attach one or many files to a task, preview text and
   pictures in the app, open them with their app; agents get them too
@@ -128,6 +129,7 @@ source never check.
 | `tab` | Move to next pane |
 | `shift+tab` | Move to previous pane |
 | `1` / `2` / `3` / `4` | All / Today / Upcoming / Done |
+| `K` | Open Kanban board |
 | `enter` | Focus details; pin/unpin them on narrow terminals |
 | `?` | Toggle help |
 | `q` / `ctrl+c` | Quit |
@@ -208,6 +210,25 @@ There is no built-in Inbox any more. A task saved without a project goes to
 the first project (or a new "General" project if there are none). An old
 Inbox that still has tasks stays as an ordinary project; an empty one is
 removed.
+
+### Kanban board
+
+Click the **Kanban board** button on Home (or press `K` in either app) to open
+a full-window board showing tasks in **To do**, **In progress**, and **Done**
+columns.
+
+- Drag cards between columns in the desktop app, click a card's quick move
+  arrows, or use `[` / `]` (`shift+←` / `shift+→`) in either app; moving to
+  **In progress** starts any queued agent, moving back to **To do** or **Done**
+  cleanly stops running timers and agents, and `u` undoes status moves.
+- Filter the board by project (`P` in the terminal), priority (`F`), due
+  window (`D`: overdue, today, upcoming), tag (`#`), or live search (`/`), and
+  change sort order (`o`). In the desktop app, the **Done** column also offers
+  **All / 7d / Today** windows.
+- Create tasks directly in any column with `+ Add task` (inline quick-add or
+  the full form) or `a` in the active column.
+- Click any card (or press `enter`) to open the two-column **Task details**
+  screen; `esc` returns straight back to the Kanban board.
 
 `↑`/`↓` continue past the last project into the tag list. With a tag selected:
 

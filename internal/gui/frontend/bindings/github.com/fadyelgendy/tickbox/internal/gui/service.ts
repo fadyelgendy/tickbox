@@ -211,6 +211,15 @@ export function SetPriority(id: number, priority: number): $CancellablePromise<s
 }
 
 /**
+ * SetStatus moves a task to todo, in_progress, or done. Leaving in_progress
+ * stops any running timer or active agent on the task; entering in_progress
+ * starts any agent queued on it.
+ */
+export function SetStatus(id: number, status: string): $CancellablePromise<string> {
+    return $Call.ByID(2963155640, id, status);
+}
+
+/**
  * SetSubtaskDone ticks or unticks a subtask. Ticking the last open one marks
  * the task done, and the returned message says so.
  */
