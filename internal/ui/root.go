@@ -191,6 +191,7 @@ type App struct {
 	settings    projectSettings
 	agentDialog agentDialog
 	logView     logViewer
+	taskDetail  taskDetailScreen
 	files       filesScreen
 	upd         updateOffer
 
@@ -398,6 +399,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.logView.open {
 			a.sizeLogViewer()
 		}
+		if a.taskDetail.open {
+			a.sizeTaskDetail()
+			a.refreshTaskDetailContent()
+		}
 		if a.files.open {
 			a.sizeFiles()
 			return a, a.loadPreview()
@@ -418,6 +423,12 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case logLoadedMsg:
 		return a.updateLogLoaded(msg)
+
+	case taskDetailLogMsg:
+		return a.updateTaskDetailLog(msg)
+
+	case taskDetailTaskMsg:
+		return a.updateTaskDetailTask(msg)
 
 	case filesTaskMsg:
 		return a.updateFilesTask(msg)
@@ -501,12 +512,18 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		a.selected = clamp(a.selected, 0, max(len(a.tasks)-1, 0))
 		a.refreshLayout()
+		if cmd := a.syncTaskDetailFromSnapshot(); cmd != nil {
+			tick = tea.Batch(tick, cmd)
+		}
 		return a, tick
 
 	case refreshTickMsg:
 		if a.logView.open {
 			// The log grows while the agent works; reread it each tick.
 			return a, tea.Batch(checkDataVersion(), loadLog(a.logView.run))
+		}
+		if a.taskDetail.open && a.taskDetail.task.AgentRun != nil {
+			return a, tea.Batch(checkDataVersion(), loadTaskDetailLog(*a.taskDetail.task.AgentRun))
 		}
 		return a, checkDataVersion()
 
@@ -519,6 +536,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		a.refreshDetail()
+		if a.taskDetail.open {
+			a.refreshTaskDetailContent()
+		}
 		return a, timerTick()
 
 	case actionDoneMsg:
@@ -588,10 +608,32 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if a.files.open {
 		return a.updateFiles(msg)
 	}
+	if mouseMsg, ok := msg.(tea.MouseMsg); ok {
+		if a.overlayOpen() {
+			return a, nil
+		}
+		if a.taskDetail.open {
+			return a.updateTaskDetailMouse(mouseMsg)
+		}
+		if click, ok := mouseMsg.(tea.MouseClickMsg); ok && click.Button == tea.MouseLeft && a.isHome() {
+			if idx, hit := a.homeRunningHitTest(click.X, click.Y); hit {
+				a.selected = idx
+				a.focus = paneList
+				return a.openTaskDetail(a.active[idx])
+			}
+		}
+		return a, nil
+	}
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
 		return a.updateNormal(keyMsg)
 	}
 	return a, nil
+}
+
+func (a App) overlayOpen() bool {
+	return a.confirmText != "" || a.helpOpen || a.report.open || a.logView.open ||
+		a.picker.open || a.agentDialog.open || a.updateVisible() ||
+		a.projectEdit != projectEditNone || a.filtering
 }
 
 func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -625,6 +667,10 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.updateReport(msg)
 	case a.logView.open:
 		return a.updateLogViewer(msg)
+	}
+
+	if a.taskDetail.open {
+		return a.updateTaskDetailKey(msg)
 	}
 
 	if a.isAgents() && a.focus == paneList {
@@ -746,6 +792,12 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, a.keys.Undo):
 		return a.undo()
 	case key.Matches(msg, a.keys.Enter):
+		if a.isHome() && a.focus != paneSidebar {
+			if task := a.selectedTask(); task != nil {
+				return a.openTaskDetail(*task)
+			}
+			return a, nil
+		}
 		// Home has no detail pane unless asked for, at any width.
 		if a.width < 100 || a.isHome() {
 			a.detailPinned = !a.detailPinned
@@ -892,6 +944,10 @@ func (a App) isTaskKey(msg tea.KeyPressMsg) bool {
 }
 
 func (a App) selectedTask() *model.Task {
+	if a.taskDetail.open {
+		task := a.taskDetail.task
+		return &task
+	}
 	if a.selected < 0 || a.selected >= len(a.tasks) {
 		return nil
 	}
@@ -1201,6 +1257,9 @@ func (a App) detailWidth() int {
 
 func (a App) View() tea.View {
 	view := a.normalView()
+	if a.taskDetail.open {
+		view = a.taskDetailScreen()
+	}
 	if a.screen == screenForm {
 		view = a.formOverlay()
 		if a.calendar.open {
@@ -1236,6 +1295,7 @@ func (a App) View() tea.View {
 		v.BackgroundColor = c(colorPalette.Background)
 	}
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 	v.WindowTitle = AppName
 	return v
 }

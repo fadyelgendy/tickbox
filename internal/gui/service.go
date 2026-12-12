@@ -225,6 +225,16 @@ func (s *Service) Snapshot(q Query) (Snapshot, error) {
 	return snap, nil
 }
 
+// Task returns one task with all of its details (tags, subtasks,
+// attachments, time entries and latest agent run), regardless of which
+// list or view is currently shown.
+func (s *Service) Task(id int64) (model.Task, error) {
+	c, cancel := ctx()
+	defer cancel()
+	_, _ = reapAgentRuns(c, s.db)
+	return s.db.Task(c, id)
+}
+
 func (s *Service) running(c context.Context) ([]Running, error) {
 	entries, err := s.db.RunningEntries(c)
 	if err != nil {

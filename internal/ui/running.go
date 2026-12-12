@@ -86,24 +86,34 @@ func (a App) statCardsView(width int) []string {
 	return out
 }
 
-// homeView is the screen the app opens on: today's numbers as stats cards,
-// charts of the last two weeks and the open tasks, and the table of tasks
-// being worked on in any project. The running tasks are the list here, so
-// they can be selected and acted on. Home takes the whole width; on wide
-// terminals its content stays centered, at most homeMaxWidth wide.
-func (a App) homeView(width, height int) string {
-	now := time.Now()
+// homeLayout holds Home's pre-table lines and the geometry of the visible
+// running rows so rendering and mouse hit-testing stay in exact sync.
+type homeLayout struct {
+	innerWidth  int
+	innerHeight int
+	indentLen   int
+	lines       []string
+	tableStart  int // inner line index of the first running row, or -1
+	offset      int
+	end         int
+}
+
+func (a App) homeRunningLayout(width, height int, now time.Time) homeLayout {
 	paneWidth, innerHeight := width-4, height-2
 	innerWidth := min(paneWidth, homeMaxWidth)
-	indent := strings.Repeat(" ", max((paneWidth-innerWidth)/2, 0))
+	indentLen := max((paneWidth-innerWidth)/2, 0)
 
 	date := mutedStyle.Render(now.Format("Mon 2 Jan"))
 	title := headingStyle.Render("HOME")
-	hint := ""
+	hintText := ""
 	if a.focus != paneSidebar {
-		hint = mutedStyle.Render("  ·  ") + keyStyle.Render("tab") + mutedStyle.Render(" sidebar")
+		if len(a.active) > 0 {
+			hintText = mutedStyle.Render("  ·  ") + keyStyle.Render("click/enter") + mutedStyle.Render(" details  ·  ") + keyStyle.Render("tab") + mutedStyle.Render(" sidebar")
+		} else {
+			hintText = mutedStyle.Render("  ·  ") + keyStyle.Render("tab") + mutedStyle.Render(" sidebar")
+		}
 	}
-	lines := []string{padRight(title+hint, max(innerWidth-lipgloss.Width(date), 0)) + date, ""}
+	lines := []string{padRight(title+hintText, max(innerWidth-lipgloss.Width(date), 0)) + date, ""}
 	lines = append(lines, a.statCardsView(innerWidth)...)
 	lines = append(lines, "")
 
@@ -126,6 +136,77 @@ func (a App) homeView(width, height int) string {
 		lines = append(lines, "")
 	}
 
+	out := homeLayout{
+		innerWidth:  innerWidth,
+		innerHeight: innerHeight,
+		indentLen:   indentLen,
+		lines:       lines,
+		tableStart:  -1,
+	}
+	if len(a.active) == 0 {
+		return out
+	}
+	// The table gets what the cards and charts leave; it scrolls to keep
+	// the selected task in view, leaving a subtle border line between rows.
+	space := max(innerHeight-len(lines)-2, 1)
+	visible := max((space+1)/2, 1)
+	out.offset = clamp(a.selected-visible+1, 0, max(len(a.active)-visible, 0))
+	out.end = min(out.offset+visible, len(a.active))
+	// Two header lines sit above the first task row (RUNNING heading + column names).
+	out.tableStart = len(lines) + 2
+	return out
+}
+
+// homeRunningHitTest returns the index into a.active of the running task
+// row at terminal cell (x, y), or (-1, false) if the point is elsewhere.
+func (a App) homeRunningHitTest(x, y int) (int, bool) {
+	if !a.isHome() || len(a.active) == 0 {
+		return -1, false
+	}
+	sidebarWidth, listWidth, _, paneHeight := a.paneGeometry()
+	layout := a.homeRunningLayout(listWidth, paneHeight, time.Now())
+	if layout.tableStart < 0 {
+		return -1, false
+	}
+	paneX := a.horizontalMargin()
+	if sidebarWidth > 0 {
+		paneX += sidebarWidth + 1
+	}
+	// paneStyle has 1-cell border + 1-cell horizontal padding.
+	contentX := paneX + 2 + layout.indentLen
+	// verticalMargin + 1 header line + 1 top border line.
+	contentY := a.verticalMargin() + 2
+	if x < contentX || x >= contentX+layout.innerWidth {
+		return -1, false
+	}
+	innerY := y - contentY
+	if innerY < layout.tableStart || innerY >= layout.innerHeight {
+		return -1, false
+	}
+	rel := innerY - layout.tableStart
+	// Rows are separated by 1-line borders, so even offsets are task rows.
+	if rel%2 != 0 {
+		return -1, false
+	}
+	idx := layout.offset + rel/2
+	if idx < layout.offset || idx >= layout.end {
+		return -1, false
+	}
+	return idx, true
+}
+
+// homeView is the screen the app opens on: today's numbers as stats cards,
+// charts of the last two weeks and the open tasks, and the table of tasks
+// being worked on in any project. The running tasks are the list here, so
+// they can be selected and acted on. Home takes the whole width; on wide
+// terminals its content stays centered, at most homeMaxWidth wide.
+func (a App) homeView(width, height int) string {
+	now := time.Now()
+	layout := a.homeRunningLayout(width, height, now)
+	innerWidth, innerHeight := layout.innerWidth, layout.innerHeight
+	indent := strings.Repeat(" ", layout.indentLen)
+	lines := layout.lines
+
 	heading := headingStyle.Render(fmt.Sprintf("RUNNING · %d", len(a.active)))
 	if len(a.active) == 0 {
 		lines = append(lines, heading, "",
@@ -134,12 +215,7 @@ func (a App) homeView(width, height int) string {
 		return a.homePane(width, height, lines, innerWidth, innerHeight, indent)
 	}
 
-	// The table gets what the cards and charts leave; it scrolls to keep
-	// the selected task in view, leaving a subtle border line between rows.
-	space := max(innerHeight-len(lines)-2, 1)
-	visible := max((space+1)/2, 1)
-	offset := clamp(a.selected-visible+1, 0, max(len(a.active)-visible, 0))
-	end := min(offset+visible, len(a.active))
+	offset, end := layout.offset, layout.end
 	if hidden := len(a.active) - (end - offset); hidden > 0 {
 		more := mutedStyle.Render(fmt.Sprintf("%d–%d of %d", offset+1, end, len(a.active)))
 		heading = padRight(heading, max(innerWidth-lipgloss.Width(more), 0)) + more

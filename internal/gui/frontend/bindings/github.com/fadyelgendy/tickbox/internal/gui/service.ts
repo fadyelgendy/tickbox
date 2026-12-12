@@ -253,12 +253,23 @@ export function StopTimer(): $CancellablePromise<string> {
 }
 
 /**
+ * Task returns one task with all of its details (tags, subtasks,
+ * attachments, time entries and latest agent run), regardless of which
+ * list or view is currently shown.
+ */
+export function Task(id: number): $CancellablePromise<model$0.Task> {
+    return $Call.ByID(3718086003, id).then(($result: any) => {
+        return $$createType10($result);
+    });
+}
+
+/**
  * TimeReport lists time logged per task in a period: today, week (from
  * Monday) or all.
  */
 export function TimeReport(period: string): $CancellablePromise<$models.ReportRow[]> {
     return $Call.ByID(4254353625, period).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -299,5 +310,6 @@ const $$createType6 = $models.TaskInput.createFrom;
 const $$createType7 = $models.Due.createFrom;
 const $$createType8 = $models.SaveResult.createFrom;
 const $$createType9 = $models.Snapshot.createFrom;
-const $$createType10 = $models.ReportRow.createFrom;
-const $$createType11 = $Create.Array($$createType10);
+const $$createType10 = model$0.Task.createFrom;
+const $$createType11 = $models.ReportRow.createFrom;
+const $$createType12 = $Create.Array($$createType11);

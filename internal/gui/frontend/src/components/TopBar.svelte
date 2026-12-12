@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, reload, setView, toggleTimer, undo } from '../lib/state.svelte'
+  import { app, reload, setView, openTaskDetailById, undo } from '../lib/state.svelte'
   import { views, stopwatch } from '../lib/format'
   import { theme, cycleTheme } from '../lib/theme.svelte'
   import { sound, toggleSound } from '../lib/sound.svelte'
@@ -12,6 +12,10 @@
   function onSearch(e: Event) {
     app.query.search = (e.target as HTMLInputElement).value
     if (app.agentsOpen && app.query.search) app.agentsOpen = false
+    if (app.detailTaskId && app.query.search) {
+      app.detailTaskId = 0
+      app.detailTask = null
+    }
     clearTimeout(searchTimer)
     searchTimer = setTimeout(reload, 120)
   }
@@ -69,10 +73,12 @@
 
   {#if running}
     <div class="timer" title={timerTitle}>
-      <span class="pulse"></span>
-      <span class="timer-title">{running.title}</span>
-      <span class="mono">{stopwatch(elapsed)}</span>
-      {#if others > 0}<span class="more">+{others}</span>{/if}
+      <button class="timer-open" onclick={() => openTaskDetailById(running.taskId)} title="{timerTitle} · click to open task details">
+        <span class="pulse"></span>
+        <span class="timer-title">{running.title}</span>
+        <span class="mono">{stopwatch(elapsed)}</span>
+        {#if others > 0}<span class="more">+{others}</span>{/if}
+      </button>
       <button
         class="icon-btn"
         title={others > 0 ? 'Stop all ' + timers.length + ' timers' : 'Stop the timer'}
@@ -208,16 +214,28 @@
   .timer {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
     flex: 0 1 auto;
     min-width: 128px;
     max-width: 240px;
     height: 32px;
-    padding: 0 4px 0 12px;
+    padding: 0 4px 0 10px;
     border-radius: 999px;
     background: var(--accent-soft);
     color: var(--accent);
     font-weight: 600;
+  }
+  .timer-open {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 0 4px 0 2px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
   }
   .timer-title {
     overflow: hidden;

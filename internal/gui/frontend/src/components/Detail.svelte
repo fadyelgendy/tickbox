@@ -2,6 +2,7 @@
   import {
     app,
     selectedTask,
+    openTaskDetail,
     editTask,
     toggleDone,
     confirmDelete,
@@ -110,6 +111,9 @@
           {run ? 'Stop timer' : 'Start timer'}
         </button>
         <button class="btn small" onclick={() => moveTask(task)} title="Move to project (m)"><Icon name="move" size={13} /> Move</button>
+        <button class="icon-btn push-right" onclick={() => openTaskDetail(task)} title="Open task details screen">
+          <Icon name="maximize" size={14} />
+        </button>
         <button class="icon-btn" onclick={() => confirmDelete(task)} title="Delete (d)"><Icon name="trash" size={15} /></button>
       </div>
 
@@ -338,7 +342,7 @@
     gap: 6px;
     margin: 14px 0 18px 32px;
   }
-  .actions .icon-btn {
+  .actions .push-right {
     margin-left: auto;
   }
   .btn.live {

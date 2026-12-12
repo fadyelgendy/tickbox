@@ -13,13 +13,14 @@
         ['#', 'Filter by tag'],
         ['o', 'Change sort'],
         ['h', 'Hide / show completed'],
-        ['esc', 'Clear filter'],
+        ['esc', 'Back / clear filter'],
       ],
     },
     {
       title: 'Tasks',
       keys: [
         ['a', 'Add task'],
+        ['click / enter', 'Open task details from Home'],
         ['e / enter', 'Edit task (or double-click)'],
         ['x / space', 'Toggle done'],
         ['d', 'Delete'],

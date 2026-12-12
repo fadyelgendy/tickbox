@@ -22,6 +22,9 @@
     selectedTask,
     isHome,
     isAgents,
+    isTaskDetail,
+    openTaskDetail,
+    closeTaskDetail,
     refreshAgents,
     checkForUpdate,
   } from './lib/state.svelte'
@@ -32,6 +35,7 @@
   import TaskList from './components/TaskList.svelte'
   import Home from './components/Home.svelte'
   import Agents from './components/Agents.svelte'
+  import TaskDetailScreen from './components/TaskDetailScreen.svelte'
   import Detail from './components/Detail.svelte'
   import Toast from './components/Toast.svelte'
   import Modals from './components/Modals.svelte'
@@ -54,8 +58,8 @@
   // tab moves between the sidebar and the task list, like the terminal
   // app's panes; in the sidebar ↑/↓ (or j/k) move and enter selects.
   function sidebarKey(e: KeyboardEvent): boolean {
-    // Home has no sidebar; tab moves through its controls as usual.
-    if (isHome()) return false
+    // Home and Task details have no sidebar; tab moves through controls as usual.
+    if (isHome() || isTaskDetail()) return false
     const rows = [...document.querySelectorAll<HTMLElement>('.sidebar .row')]
     const inSidebar = rows.includes(document.activeElement as HTMLElement)
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) {
@@ -86,6 +90,8 @@
     if (e.key === 'Escape') {
       if (typing(e.target)) {
         ;(e.target as HTMLElement).blur()
+      } else if (isTaskDetail()) {
+        closeTaskDetail()
       } else if (app.query.search) {
         app.query.search = ''
         reload()
@@ -97,27 +103,28 @@
     }
     if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
     const onAgents = isAgents()
+    const onDetail = isTaskDetail()
     const task = onAgents ? null : selectedTask()
     const handled = (() => {
       switch (e.key) {
         case 'j':
         case 'ArrowDown':
-          if (onAgents) return false
+          if (onAgents || onDetail) return false
           moveSelection(1)
           return true
         case 'k':
         case 'ArrowUp':
-          if (onAgents) return false
+          if (onAgents || onDetail) return false
           moveSelection(-1)
           return true
         case 'g':
         case 'Home':
-          if (onAgents) return false
+          if (onAgents || onDetail) return false
           selectEdge(false)
           return true
         case 'G':
         case 'End':
-          if (onAgents) return false
+          if (onAgents || onDetail) return false
           selectEdge(true)
           return true
         case '1':
@@ -139,14 +146,14 @@
           app.modal = { kind: 'tag-filter' }
           return true
         case 'o': {
-          if (onAgents) return false
+          if (onAgents || onDetail) return false
           const i = sorts.findIndex((s) => s.id === app.query.sort)
           app.query.sort = sorts[(i + 1) % sorts.length].id
           reload()
           return true
         }
         case 'h':
-          if (onAgents) return false
+          if (onAgents || onDetail) return false
           app.query.hideDone = !app.query.hideDone
           reload()
           return true
@@ -167,11 +174,22 @@
       if (!task) return false
       switch (e.key) {
         case 'e':
-        case 'Enter':
           editTask(task)
           return true
+        case 'Enter': {
+          if (onDetail) return false
+          if (isHome()) {
+            const el = e.target as HTMLElement | null
+            if (el?.tagName === 'BUTTON' && !el.classList.contains('task')) return false
+            openTaskDetail(task)
+            return true
+          }
+          editTask(task)
+          return true
+        }
         case 'x':
         case ' ':
+          if (onDetail && (e.target as HTMLElement | null)?.tagName === 'BUTTON') return false
           toggleDone(task)
           return true
         case 'd':
@@ -211,7 +229,11 @@
 
 <div class="shell">
   <TopBar />
-  {#if isHome()}
+  {#if isTaskDetail()}
+    <main class="home-pane">
+      <TaskDetailScreen />
+    </main>
+  {:else if isHome()}
     <!-- Home takes the whole window, without the sidebar or detail pane. -->
     <main class="home-pane">
       <Home />

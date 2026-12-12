@@ -35,6 +35,9 @@ export const app = $state({
   // projectId 0 is Home, where the app opens.
   query: { projectId: 0, tag: '', view: 'all', search: '', hideDone: false, sort: 'due' },
   agentsOpen: false,
+  // detailTaskId opens the full two-column task details screen for that task.
+  detailTaskId: 0,
+  detailTask: null as Task | null,
   selectedId: 0,
   modal: null as Modal | null,
   toast: null as Toast | null,
@@ -86,6 +89,15 @@ export async function reload(): Promise<void> {
         if (!snap.tasks.some((t) => t.id === app.selectedId)) {
           app.selectedId = snap.tasks[0]?.id ?? 0
         }
+        if (app.detailTaskId) {
+          try {
+            app.detailTask = await api.Task(app.detailTaskId)
+          } catch {
+            // Task was deleted; return to the underlying screen.
+            app.detailTaskId = 0
+            app.detailTask = null
+          }
+        }
         app.canUndo = await api.CanUndo()
       } catch (err) {
         app.loadError = errorText(err)
@@ -122,6 +134,14 @@ export function startWatching() {
 }
 
 export function selectedTask(): Task | null {
+  if (app.detailTaskId) {
+    return (
+      app.detailTask ??
+      app.snap?.active.find((t) => t.id === app.detailTaskId) ??
+      app.snap?.tasks.find((t) => t.id === app.detailTaskId) ??
+      null
+    )
+  }
   return app.snap?.tasks.find((t) => t.id === app.selectedId) ?? null
 }
 
@@ -130,17 +150,47 @@ export function currentProject(): Project | null {
   return app.snap.projects.find((p) => p.id === app.snap!.projectId) ?? null
 }
 
+/** Task details screen shows one task in two columns (details + live agent stream). */
+export function isTaskDetail(): boolean {
+  return app.detailTaskId > 0
+}
+
 /** Agents lists all supported AI coding agents and their install status. */
 export function isAgents(): boolean {
-  return app.agentsOpen
+  return !app.detailTaskId && app.agentsOpen
 }
 
 /** Home shows the stats cards and the running tasks instead of a project. */
 export function isHome(): boolean {
-  return !app.agentsOpen && !app.query.tag && !app.query.projectId
+  return !app.detailTaskId && !app.agentsOpen && !app.query.tag && !app.query.projectId
+}
+
+export function openTaskDetail(task: Task) {
+  app.selectedId = task.id
+  app.detailTaskId = task.id
+  app.detailTask = task
+  reload()
+}
+
+export function openTaskDetailById(id: number) {
+  if (!id) return
+  const existing = app.snap?.active.find((t) => t.id === id) ?? app.snap?.tasks.find((t) => t.id === id) ?? null
+  app.selectedId = id
+  app.detailTaskId = id
+  app.detailTask = existing
+  reload()
+}
+
+export function closeTaskDetail() {
+  if (!app.detailTaskId) return
+  app.detailTaskId = 0
+  app.detailTask = null
+  reload()
 }
 
 export function goHome() {
+  app.detailTaskId = 0
+  app.detailTask = null
   app.agentsOpen = false
   app.query.projectId = 0
   app.query.tag = ''
@@ -148,17 +198,23 @@ export function goHome() {
 }
 
 export function openAgents() {
+  app.detailTaskId = 0
+  app.detailTask = null
   app.agentsOpen = true
   reload()
 }
 
 export function setView(view: string) {
+  app.detailTaskId = 0
+  app.detailTask = null
   app.agentsOpen = false
   app.query.view = view
   reload()
 }
 
 export function selectProject(id: number) {
+  app.detailTaskId = 0
+  app.detailTask = null
   app.agentsOpen = false
   app.query.projectId = id
   app.query.tag = ''
@@ -166,6 +222,8 @@ export function selectProject(id: number) {
 }
 
 export function filterTag(tag: Tag | null) {
+  app.detailTaskId = 0
+  app.detailTask = null
   app.agentsOpen = false
   app.query.tag = tag && app.query.tag !== tag.name ? tag.name : ''
   reload()

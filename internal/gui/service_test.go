@@ -504,3 +504,45 @@ func TestAgentsSnapshotAndInstallURL(t *testing.T) {
 		t.Fatal("OpenAgentInstall accepted unknown agent")
 	}
 }
+
+func TestTaskLoadsFullDetails(t *testing.T) {
+	s, db := newTestService(t)
+	stubAgents(t)
+	project := inbox(t, s)
+	ctx := context.Background()
+	dir := t.TempDir()
+	if _, err := db.UpdateProjectSettings(ctx, project, dir, "", model.AccessFull); err != nil {
+		t.Fatal(err)
+	}
+	task := model.Task{
+		ProjectID: project,
+		Title:     "Investigate latency",
+		Notes:     "Check database queries",
+		Priority:  model.PriorityHigh,
+		Status:    model.StatusInProgress,
+		Subtasks:  []model.Subtask{{Title: "Profile"}, {Title: "Fix", Done: true}},
+	}
+	if err := db.CreateTask(ctx, &task, []string{"perf"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.StartAgent(task.ID, "claude"); err != nil {
+		t.Fatal(err)
+	}
+	// Mark done so it leaves Home's running list; Task() still returns it.
+	if _, err := s.StopAgent(task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ToggleDone(task.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Task(task.ID)
+	if err != nil {
+		t.Fatalf("Task(%d) error = %v", task.ID, err)
+	}
+	if got.Title != task.Title || got.Notes != task.Notes || len(got.Subtasks) != 2 || len(got.Tags) != 1 || got.AgentRun == nil {
+		t.Fatalf("Task(%d) = %+v", task.ID, got)
+	}
+	if _, err := s.Task(999999); err == nil {
+		t.Fatal("Task(missing) succeeded")
+	}
+}

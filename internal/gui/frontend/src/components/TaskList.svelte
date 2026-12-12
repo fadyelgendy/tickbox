@@ -2,6 +2,7 @@
   import {
     app,
     currentProject,
+    openTaskDetail,
     newTask,
     editTask,
     toggleDone,
@@ -37,6 +38,7 @@
   function taskMenu(t: Task): MenuItem[] {
     const active = agentActive(t)
     return [
+      { label: 'Open details', icon: 'maximize', run: () => openTaskDetail(t) },
       { label: 'Edit…', icon: 'edit', run: () => editTask(t) },
       { label: t.status === 'done' ? 'Mark as todo' : 'Mark as done', icon: 'check', run: () => toggleDone(t) },
       { label: runningEntry(t) ? 'Stop timer' : 'Start timer', icon: runningEntry(t) ? 'stop' : 'play', run: () => toggleTimer(t) },

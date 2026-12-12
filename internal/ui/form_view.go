@@ -180,7 +180,11 @@ func (a App) overlay(modal string) string {
 	modalWidth := lipgloss.Width(modal)
 	modalLines := strings.Split(modal, "\n")
 
-	baseLines := strings.Split(a.normalView(), "\n")
+	base := a.normalView()
+	if a.taskDetail.open {
+		base = a.taskDetailScreen()
+	}
+	baseLines := strings.Split(base, "\n")
 	for len(baseLines) < height {
 		baseLines = append(baseLines, strings.Repeat(" ", width))
 	}

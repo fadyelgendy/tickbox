@@ -1,13 +1,13 @@
 <script lang="ts">
   // The tasks being worked on in any project: started, timed, or with an
   // agent at work, so it's clear at a glance what is running.
-  import { app, selectProject } from '../lib/state.svelte'
+  import { app, openTaskDetail } from '../lib/state.svelte'
   import { agentActive, duration, runningEntry, stopwatch, trackedSeconds } from '../lib/format'
   import type { Task } from '../lib/api'
   import Icon from './Icon.svelte'
 
-  // It is Home's list: a click selects a task for the shortcuts (enter
-  // edits it); a double click opens it in its project.
+  // It is Home's list: a single click opens the task details screen;
+  // arrow keys move selection and enter opens it too.
   const tasks = $derived(app.snap?.active ?? [])
   let tableEl: HTMLDivElement | undefined = $state()
 
@@ -35,14 +35,6 @@
 
   function projectName(t: Task): string {
     return t.project_name || (app.snap?.projects.find((p) => p.id === t.project_id)?.name ?? '')
-  }
-
-  // Opening a running task shows it in its project's list.
-  function show(t: Task) {
-    app.selectedId = t.id
-    app.query.view = 'all'
-    app.query.search = ''
-    selectProject(t.project_id)
   }
 </script>
 
@@ -76,9 +68,8 @@
           data-id={t.id}
           role="option"
           aria-selected={t.id === app.selectedId}
-          onclick={() => (app.selectedId = t.id)}
-          ondblclick={() => show(t)}
-          title="{t.title} · double-click to open it in {project || 'its project'}"
+          onclick={() => openTaskDetail(t)}
+          title="{t.title} · click to open task details"
         >
           <span class="state" class:timing={!!entry} class:agent={working && !entry}>
             {#if entry}<Icon name="play" size={11} />{:else if working}<Icon name="bot" size={13} />{:else}<Icon name="clock" size={13} />{/if}

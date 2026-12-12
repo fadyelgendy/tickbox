@@ -194,10 +194,13 @@ window, with its content centered on large screens, and shows:
   with an agent at work.
 
 Home has no sidebar or detail pane. In the terminal app, `tab` brings the
-sidebar back to pick a project, and `enter` shows the selected running task's
-details. In the desktop app, click a project in the projects chart (or
-"Home" in the sidebar to come back). Use the task keys on a running task as
-usual (`s` stops its timer, `L` opens its agent log, and so on); on a short
+sidebar back to pick a project. Single-clicking a running task on Home (or
+pressing `enter` in either app) opens a full two-column **Task details**
+screen: all task details on the left and the agent's live, realtime output
+stream on the right (`esc` returns to Home). In the desktop app, click a
+project in the projects chart (or "Home" in the sidebar to come back). Use the
+task keys on a running task as usual (`s` stops its timer, `L` opens its
+agent log, and so on); on a short
 terminal the charts make room for the running table. Projects list only
 their own tasks; running ones are tinted.
 
