@@ -17,6 +17,17 @@
 
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null)
 
+  // The tag list starts collapsed; the choice is remembered across launches.
+  let showTags = $state(localStorage.getItem('tickbox-show-tags') === 'on')
+  function toggleTags() {
+    showTags = !showTags
+    localStorage.setItem('tickbox-show-tags', showTags ? 'on' : 'off')
+  }
+  // While collapsed, an active tag filter stays visible so it can be seen and cleared.
+  const visibleTags = $derived(
+    showTags ? (app.snap?.tags ?? []) : (app.snap?.tags ?? []).filter((t) => t.name === app.query.tag),
+  )
+
   function projectMenu(p: Project): MenuItem[] {
     return [
       { label: 'Agent settings…', icon: 'bot', run: () => (app.modal = { kind: 'settings', project: p }) },
@@ -107,14 +118,18 @@
   </ul>
 
   <div class="section-head tags-head">
-    <span class="label">Tags</span>
+    <button class="label toggle" aria-expanded={showTags} title={showTags ? 'Hide tags' : 'Show tags'} onclick={toggleTags}>
+      <span class="chev" class:open={showTags}><Icon name="chevron-right" size={12} /></span>
+      Tags
+      {#if !showTags && app.snap?.tags.length}<span class="count">{app.snap.tags.length}</span>{/if}
+    </button>
     {#if app.query.tag}
       <button class="btn ghost small" onclick={() => filterTag(null)}>Clear</button>
     {/if}
   </div>
-  {#if app.snap?.tags.length}
+  {#if visibleTags.length}
     <ul>
-      {#each app.snap.tags as t (t.id)}
+      {#each visibleTags as t (t.id)}
         <li>
           <div
             class="row"
@@ -140,7 +155,7 @@
         </li>
       {/each}
     </ul>
-  {:else}
+  {:else if showTags}
     <p class="empty">Tags you add to tasks (#work) show up here.</p>
   {/if}
 
@@ -173,6 +188,33 @@
   }
   .section-head .label {
     margin: 0;
+  }
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+  }
+  .toggle:hover {
+    color: var(--text);
+  }
+  .chev {
+    display: inline-flex;
+    transition: transform 0.15s ease;
+  }
+  .chev.open {
+    transform: rotate(90deg);
+  }
+  .count {
+    margin-left: 2px;
+    font-weight: 400;
   }
   .tags-head,
   .projects-head {

@@ -43,6 +43,7 @@ func (a App) helpContent(width, height int) string {
 		keyHelp("r", "rename"),
 		keyHelp("e", "agent settings"),
 		keyHelp("d", "delete"),
+		keyHelp("T", "show / hide tags"),
 		keyHelp("enter", "filter by tag"),
 	}
 	tasks := []string{

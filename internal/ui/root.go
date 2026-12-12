@@ -181,6 +181,8 @@ type App struct {
 	// while the cursor is on the project list.
 	sidebarTag   int
 	confirmTagID int64
+	// showTags expands the TAGS section of the sidebar; it starts hidden.
+	showTags bool
 
 	picker      projectPicker
 	calendar    calendar
@@ -692,6 +694,12 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			a.form.setSize(a.formWidth(), a.height)
 		}
 		return a, nil
+	case a.focus == paneSidebar && key.Matches(msg, a.keys.ToggleTags):
+		a.showTags = !a.showTags
+		if !a.showTags {
+			a.sidebarTag = -1
+		}
+		return a, nil
 	case a.focus == paneSidebar && key.Matches(msg, a.keys.NewProject):
 		return a.openNewProject()
 	case a.focus == paneSidebar && a.sidebarTag >= 0 && key.Matches(msg, a.keys.RenameProject):
@@ -752,7 +760,7 @@ func (a App) updateNavigation(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		a.moveSelection(-1)
 	case key.Matches(msg, a.keys.Down):
 		if a.focus == paneSidebar {
-			if a.sidebarTag >= 0 || a.project >= len(a.projects)-1 {
+			if a.sidebarTag >= 0 || (a.showTags && a.project >= len(a.projects)-1) {
 				a.sidebarTag = min(a.sidebarTag+1, len(a.tags)-1)
 				return a, nil
 			}

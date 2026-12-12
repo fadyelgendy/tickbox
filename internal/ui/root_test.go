@@ -738,6 +738,13 @@ func TestSidebarTagManagement(t *testing.T) {
 	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 120, Height: 34})
 	app = applyUpdate(t, app, specialKey(tea.KeyTab)) // focus sidebar
 
+	// Tags start hidden, so the cursor cannot reach them.
+	app = applyUpdate(t, app, specialKey(tea.KeyDown))
+	if _, ok := app.sidebarTagSelected(); ok {
+		t.Fatal("cursor reached a hidden tag")
+	}
+	app = applyUpdate(t, app, keyPress("T", 'T'))
+
 	// Only Inbox exists, so one step down lands on the first tag.
 	app = applyUpdate(t, app, specialKey(tea.KeyDown))
 	if tag, ok := app.sidebarTagSelected(); !ok || tag.Name != "alpha" {
@@ -786,6 +793,13 @@ func TestSidebarTagManagement(t *testing.T) {
 	app = applyUpdate(t, app, specialKey(tea.KeyUp))
 	if app.sidebarTag != -1 {
 		t.Fatal("up from the first tag did not return to projects")
+	}
+
+	// T hides the tags again and moves the cursor off them.
+	app = applyUpdate(t, app, specialKey(tea.KeyDown))
+	app = applyUpdate(t, app, keyPress("T", 'T'))
+	if app.showTags || app.sidebarTag != -1 {
+		t.Fatalf("after hiding showTags=%v cursor=%d", app.showTags, app.sidebarTag)
 	}
 }
 

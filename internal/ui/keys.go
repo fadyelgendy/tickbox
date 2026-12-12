@@ -41,6 +41,7 @@ type keymap struct {
 
 	NewProject    key.Binding
 	RenameProject key.Binding
+	ToggleTags    key.Binding
 
 	Agent    key.Binding
 	AgentLog key.Binding
@@ -87,6 +88,7 @@ func newKeymap() keymap {
 
 		NewProject:    key.NewBinding(key.WithKeys("n"), key.WithHelp("n", "new project")),
 		RenameProject: key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "rename")),
+		ToggleTags:    key.NewBinding(key.WithKeys("T"), key.WithHelp("T", "show/hide tags")),
 
 		Agent:    key.NewBinding(key.WithKeys("A"), key.WithHelp("A", "agent")),
 		AgentLog: key.NewBinding(key.WithKeys("L"), key.WithHelp("L", "agent log")),
@@ -99,11 +101,11 @@ func sidebarHelp(keys keymap, onTag bool) []key.Binding {
 		filter := key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "filter by tag"))
 		rename := key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "rename tag"))
 		remove := key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete tag"))
-		return []key.Binding{keys.Up, keys.Down, filter, rename, remove, keys.NextPane, keys.Help, keys.Quit}
+		return []key.Binding{keys.Up, keys.Down, filter, rename, remove, keys.ToggleTags, keys.NextPane, keys.Help, keys.Quit}
 	}
 	deleteProject := key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete project"))
 	settings := key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "agent settings"))
-	return []key.Binding{keys.Up, keys.Down, keys.NewProject, keys.RenameProject, settings, deleteProject, keys.NextPane, keys.Help, keys.Quit}
+	return []key.Binding{keys.Up, keys.Down, keys.NewProject, keys.RenameProject, settings, deleteProject, keys.ToggleTags, keys.NextPane, keys.Help, keys.Quit}
 }
 
 func shortHelp(keys keymap) []key.Binding {

@@ -135,11 +135,22 @@ func (a App) sidebarView(width, height int) string {
 	if a.projectEdit == projectEditNew {
 		lines = append(lines, inputRow())
 	}
-	lines = append(lines, "", headingStyle.Render("TAGS"))
-	if len(a.tags) == 0 {
-		lines = append(lines, mutedStyle.Render("none"))
+	if !a.showTags {
+		heading := headingStyle.Render(fmt.Sprintf("TAGS (%d)", len(a.tags)))
+		lines = append(lines, "", padRight(heading, innerWidth-1)+mutedStyle.Render("T"))
+		if a.tagFilter != "" {
+			lines = append(lines, padRight(accentStyle.Render("#"+truncate(a.tagFilter, max(innerWidth-8, 4))), innerWidth-6)+accentStyle.Render("filter"))
+		}
+	} else {
+		lines = append(lines, "", headingStyle.Render("TAGS"))
+		if len(a.tags) == 0 {
+			lines = append(lines, mutedStyle.Render("none"))
+		}
 	}
 	for i, tag := range a.tags {
+		if !a.showTags {
+			break
+		}
 		if a.projectEdit == projectEditTag && tag.ID == a.projectEditID {
 			lines = append(lines, inputRow())
 			continue
