@@ -95,7 +95,8 @@ func (a App) sidebarView(width, height int) string {
 	if a.project < 0 && a.focus == paneSidebar && a.sidebarTag < 0 {
 		homeRow = paint(homeRow, colorPalette.Selected)
 	}
-	lines := []string{homeRow, "", headingStyle.Render("PROJECTS")}
+	sep := faintStyle.Render(strings.Repeat("─", max(innerWidth, 1)))
+	lines := []string{homeRow, sep, headingStyle.Render("PROJECTS")}
 	if len(a.projects) == 0 && a.projectEdit != projectEditNew {
 		lines = append(lines, mutedStyle.Render("none · n to add"))
 	}
@@ -137,12 +138,12 @@ func (a App) sidebarView(width, height int) string {
 	}
 	if !a.showTags {
 		heading := headingStyle.Render(fmt.Sprintf("TAGS (%d)", len(a.tags)))
-		lines = append(lines, "", padRight(heading, innerWidth-1)+mutedStyle.Render("T"))
+		lines = append(lines, sep, padRight(heading, innerWidth-1)+mutedStyle.Render("T"))
 		if a.tagFilter != "" {
 			lines = append(lines, padRight(accentStyle.Render("#"+truncate(a.tagFilter, max(innerWidth-8, 4))), innerWidth-6)+accentStyle.Render("filter"))
 		}
 	} else {
-		lines = append(lines, "", headingStyle.Render("TAGS"))
+		lines = append(lines, sep, headingStyle.Render("TAGS"))
 		if len(a.tags) == 0 {
 			lines = append(lines, mutedStyle.Render("none"))
 		}
@@ -237,6 +238,8 @@ func (a App) listView(width, height int) string {
 	body := make([]string, 0, len(a.tasks)*2)
 	selStart, selEnd := 0, 0
 	firstSection := true
+	inSection := false
+	rowSep := rowBorderStyle.Render(strings.Repeat("─", max(innerWidth, 1)))
 	for _, row := range a.rows() {
 		if row.task.ID == 0 {
 			style := sectionStyle
@@ -248,7 +251,11 @@ func (a App) listView(width, height int) string {
 			}
 			body = append(body, style.Render(row.section))
 			firstSection = false
+			inSection = false
 			continue
+		}
+		if inSection {
+			body = append(body, rowSep)
 		}
 		selected := rowIndexByID(a.tasks, row.task.ID) == a.selected
 		lines := a.taskRowView(row.task, innerWidth, now, selected)
@@ -256,6 +263,7 @@ func (a App) listView(width, height int) string {
 			selStart, selEnd = len(body), len(body)+len(lines)-1
 		}
 		body = append(body, lines...)
+		inSection = true
 	}
 	if len(a.tasks) == 0 {
 		body = append(body,

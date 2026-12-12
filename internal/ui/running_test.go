@@ -115,3 +115,31 @@ func TestHomeShowsStatsAndRunningTasks(t *testing.T) {
 		t.Fatal("a project still shows the running table")
 	}
 }
+
+func TestRunningTableRowBorders(t *testing.T) {
+	app, db := newTestApp(t)
+	ctx := context.Background()
+	for _, title := range []string{"Alpha run", "Beta run"} {
+		task := model.Task{ProjectID: 1, Title: title, Status: model.StatusTodo}
+		if err := db.CreateTask(ctx, &task, nil); err != nil {
+			t.Fatalf("CreateTask() error = %v", err)
+		}
+		if err := db.StartTimer(ctx, task.ID); err != nil {
+			t.Fatalf("StartTimer() error = %v", err)
+		}
+	}
+	app.project = -1
+	app = waitForTasks(t, app, 2)
+	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 140, Height: 40})
+	view := ansi.Strip(app.View().Content)
+	alphaAt := strings.Index(view, "Alpha run")
+	betaAt := strings.Index(view, "Beta run")
+	if alphaAt < 0 || betaAt < 0 {
+		t.Fatalf("running tasks missing or out of order:\n%s", view)
+	}
+	sep := strings.Repeat("─", homeMaxWidth)
+	lo, hi := min(alphaAt, betaAt), max(alphaAt, betaAt)
+	if !strings.Contains(view[lo:hi], sep) {
+		t.Fatalf("missing row border between running tasks:\n%s", view)
+	}
+}

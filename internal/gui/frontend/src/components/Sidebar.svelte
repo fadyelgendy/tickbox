@@ -80,7 +80,9 @@
     </li>
   </ul>
 
-  <div class="section-head projects-head">
+  <hr class="sep" />
+
+  <div class="section-head">
     <span class="label">Projects</span>
     <button class="icon-btn" title="New project (n)" onclick={newProject}><Icon name="plus" size={15} /></button>
   </div>
@@ -117,7 +119,9 @@
     {/each}
   </ul>
 
-  <div class="section-head tags-head">
+  <hr class="sep" />
+
+  <div class="section-head">
     <button class="label toggle" aria-expanded={showTags} title={showTags ? 'Hide tags' : 'Show tags'} onclick={toggleTags}>
       <span class="chev" class:open={showTags}><Icon name="chevron-right" size={12} /></span>
       Tags
@@ -159,11 +163,13 @@
     <p class="empty">Tags you add to tasks (#work) show up here.</p>
   {/if}
 
-  <div class="foot muted">
-    {#if app.snap}
+  <div class="spacer" aria-hidden="true"></div>
+  {#if app.snap}
+    <hr class="sep foot-sep" />
+    <div class="foot muted">
       {app.snap.stats.total} tasks · {app.snap.stats.overdue} overdue · {app.snap.stats.done} done
-    {/if}
-  </div>
+    </div>
+  {/if}
 </aside>
 
 {#if menu}
@@ -216,9 +222,19 @@
     margin-left: 2px;
     font-weight: 400;
   }
-  .tags-head,
-  .projects-head {
-    margin-top: 18px;
+  .sep {
+    flex: none;
+    align-self: stretch;
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 12px 6px 10px;
+  }
+  .spacer {
+    flex: 1;
+    min-height: 12px;
+  }
+  .foot-sep {
+    margin: 0 6px;
   }
   .n.running {
     color: var(--accent);
@@ -298,9 +314,8 @@
     color: var(--faint);
   }
   .foot {
-    margin-top: auto;
     line-height: 1.6;
-    padding: 14px 10px;
+    padding: 12px 10px 14px;
     font-size: 12px;
   }
 </style>

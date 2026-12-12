@@ -279,7 +279,7 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--faint);
-    margin-bottom: 4px;
+    margin-bottom: 6px;
   }
   .header > span {
     font-size: 11px;
@@ -291,26 +291,29 @@
     padding-top: 4px;
     padding-bottom: 4px;
     border-radius: 8px;
-    border: 1px solid transparent;
+    border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
     cursor: pointer;
     outline: none;
   }
   .task + .task {
-    margin-top: 1px;
+    margin-top: 4px;
   }
   .task:hover {
     background: var(--hover);
+    border-color: var(--border);
   }
   .task.running {
     background: color-mix(in srgb, var(--accent) 9%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 22%, transparent);
   }
   .task.running:hover {
     background: color-mix(in srgb, var(--accent) 14%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 32%, transparent);
   }
   .task.selected,
   .task.running.selected {
     background: var(--selected);
-    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   }
   .check {
     display: grid;

@@ -108,7 +108,8 @@ func (a App) homeView(width, height int) string {
 	// room for its heading and a few rows.
 	runningNeed := 4
 	if len(a.active) > 0 {
-		runningNeed = 2 + min(len(a.active), 3)
+		n := min(len(a.active), 3)
+		runningNeed = 2 + 2*n - 1
 	}
 	shown := false
 	for _, row := range a.chartsView(innerWidth) {
@@ -131,8 +132,9 @@ func (a App) homeView(width, height int) string {
 	}
 
 	// The table gets what the cards and charts leave; it scrolls to keep
-	// the selected task in view.
-	visible := max(innerHeight-len(lines)-2, 1)
+	// the selected task in view, leaving a subtle border line between rows.
+	space := max(innerHeight-len(lines)-2, 1)
+	visible := max((space+1)/2, 1)
 	offset := clamp(a.selected-visible+1, 0, max(len(a.active)-visible, 0))
 	end := min(offset+visible, len(a.active))
 	if hidden := len(a.active) - (end - offset); hidden > 0 {
@@ -145,7 +147,11 @@ func (a App) homeView(width, height int) string {
 	}
 	cols := runningTableColumns(rows, innerWidth)
 	lines = append(lines, heading, runningHeaderLine(cols, innerWidth))
+	rowSep := rowBorderStyle.Render(strings.Repeat("─", max(innerWidth, 1)))
 	for i, row := range rows {
+		if i > 0 {
+			lines = append(lines, rowSep)
+		}
 		line := runningRowLine(row, cols, innerWidth)
 		if offset+i == a.selected {
 			line = paint(line, colorPalette.Selected)

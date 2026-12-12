@@ -85,6 +85,7 @@ var (
 	sectionDangerStyle,
 	mutedStyle,
 	faintStyle,
+	rowBorderStyle,
 	brightStyle,
 	keyStyle,
 	doneStyle,
@@ -149,6 +150,7 @@ func applyPalette(p palette) {
 
 	mutedStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Muted))
 	faintStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Border))
+	rowBorderStyle = lipgloss.NewStyle().Foreground(c(blend(colorPalette.Background, colorPalette.Border, 0.6)))
 	brightStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Bright)).Bold(true)
 	keyStyle = lipgloss.NewStyle().Foreground(c(colorPalette.Bright))
 

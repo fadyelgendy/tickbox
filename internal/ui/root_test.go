@@ -1173,3 +1173,56 @@ func TestSoundWhenTaskIsDone(t *testing.T) {
 		t.Fatalf("playAlert() without a player = %#v, want the bell", msg)
 	}
 }
+
+func TestSidebarSectionSeparators(t *testing.T) {
+	app, _ := newTestApp(t)
+	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 120, Height: 34})
+	sidebarWidth, _, _, paneHeight := app.paneGeometry()
+	innerWidth := sidebarWidth - 4
+	sep := strings.Repeat("─", innerWidth)
+
+	check := func(label string, view string) {
+		t.Helper()
+		homeAt := strings.Index(view, "⌂ Home")
+		projAt := strings.Index(view, "PROJECTS")
+		tagsAt := strings.Index(view, "TAGS")
+		if homeAt < 0 || projAt < 0 || tagsAt < 0 {
+			t.Fatalf("%s: missing sidebar headings:\n%s", label, view)
+		}
+		if !strings.Contains(view[homeAt:projAt], sep) {
+			t.Fatalf("%s: missing separator between Home and PROJECTS:\n%s", label, view)
+		}
+		if !strings.Contains(view[projAt:tagsAt], sep) {
+			t.Fatalf("%s: missing separator between PROJECTS and TAGS:\n%s", label, view)
+		}
+	}
+
+	check("collapsed tags", ansi.Strip(app.sidebarView(sidebarWidth, paneHeight)))
+	app.showTags = true
+	check("expanded tags", ansi.Strip(app.sidebarView(sidebarWidth, paneHeight)))
+}
+
+func TestTaskListRowBorders(t *testing.T) {
+	app, db := newTestApp(t)
+	ctx := context.Background()
+	for _, title := range []string{"First row", "Second row"} {
+		task := model.Task{ProjectID: 1, Title: title, Status: model.StatusTodo}
+		if err := db.CreateTask(ctx, &task, nil); err != nil {
+			t.Fatalf("CreateTask() error = %v", err)
+		}
+	}
+	app = waitForTasks(t, app, 2)
+	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 120, Height: 34})
+	_, listWidth, _, paneHeight := app.paneGeometry()
+	view := ansi.Strip(app.listView(listWidth, paneHeight))
+	sep := strings.Repeat("─", listWidth-4)
+	firstAt := strings.Index(view, "First row")
+	secondAt := strings.Index(view, "Second row")
+	if firstAt < 0 || secondAt < 0 {
+		t.Fatalf("tasks missing or out of order:\n%s", view)
+	}
+	lo, hi := min(firstAt, secondAt), max(firstAt, secondAt)
+	if !strings.Contains(view[lo:hi], sep) {
+		t.Fatalf("missing row border between tasks:\n%s", view)
+	}
+}
