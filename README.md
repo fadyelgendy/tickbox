@@ -259,6 +259,15 @@ sqlite3 ~/.local/share/tickbox/tickbox.db \
 
 tickbox can hand tasks to AI coding agents such as Claude Code and Codex.
 
+### Agents screen
+
+Select **Agents** in the left sidebar (or click **Agents** on Home in the
+desktop app) to see every available agent. Agents found on your machine are
+flagged as **Installed** with their path; agents that aren't installed yet have
+an **Install** button (`enter` or `i` in the terminal) that opens that agent's
+installation webpage in your browser. Press `r` (or **Check again** in the
+desktop app) after installing an agent to refresh its status.
+
 ### Project agent settings
 
 Set these when you create a project (`n`), or later: select a project in the

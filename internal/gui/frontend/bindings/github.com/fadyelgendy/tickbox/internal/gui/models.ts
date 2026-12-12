@@ -12,7 +12,11 @@ import * as model$0 from "../model/models.js";
 export class AgentKind {
     "id": string;
     "name": string;
+    "binary": string;
+    "description": string;
+    "installUrl": string;
     "installed": boolean;
+    "path"?: string;
 
     /** Creates a new AgentKind instance. */
     constructor($$source: Partial<AgentKind> = {}) {
@@ -21,6 +25,15 @@ export class AgentKind {
         }
         if (!("name" in $$source)) {
             this["name"] = "";
+        }
+        if (!("binary" in $$source)) {
+            this["binary"] = "";
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("installUrl" in $$source)) {
+            this["installUrl"] = "";
         }
         if (!("installed" in $$source)) {
             this["installed"] = false;

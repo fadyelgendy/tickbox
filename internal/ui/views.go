@@ -9,6 +9,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/model"
 	"github.com/fadyelgendy/tickbox/internal/store"
 )
@@ -78,10 +79,10 @@ func pane(width, height int, focused bool) lipgloss.Style {
 
 func (a App) sidebarView(width, height int) string {
 	innerWidth, innerHeight := width-4, height-2
-	// Home sits above the projects; the app opens on it.
+	// Home and Agents sit above the projects; the app opens on Home.
 	home := "⌂ Home"
 	homeStyle, countStyle := textStyle, mutedStyle
-	if a.project < 0 {
+	if a.project == sidebarHome {
 		homeStyle, countStyle = accentStyle.Bold(true), accentStyle.Bold(true)
 		if a.tagFilter != "" {
 			homeStyle, countStyle = mutedStyle, mutedStyle
@@ -92,11 +93,24 @@ func (a App) sidebarView(width, height int) string {
 		homeCount = fmt.Sprintf("▶ %d", len(a.active))
 	}
 	homeRow := homeStyle.Render(home) + strings.Repeat(" ", max(innerWidth-lipgloss.Width(home)-lipgloss.Width(homeCount), 1)) + countStyle.Render(homeCount)
-	if a.project < 0 && a.focus == paneSidebar && a.sidebarTag < 0 {
+	if a.project == sidebarHome && a.focus == paneSidebar && a.sidebarTag < 0 {
 		homeRow = paint(homeRow, colorPalette.Selected)
 	}
+	agentsLabel := "◈ Agents"
+	agentsStyle, agentsCountStyle := textStyle, mutedStyle
+	if a.project == sidebarAgents {
+		agentsStyle, agentsCountStyle = accentStyle.Bold(true), accentStyle.Bold(true)
+		if a.tagFilter != "" || a.query != "" {
+			agentsStyle, agentsCountStyle = mutedStyle, mutedStyle
+		}
+	}
+	agentsCount := fmt.Sprintf("%d/%d", installedAgentsCount(), len(agent.Kinds))
+	agentsRow := agentsStyle.Render(agentsLabel) + strings.Repeat(" ", max(innerWidth-lipgloss.Width(agentsLabel)-lipgloss.Width(agentsCount), 1)) + agentsCountStyle.Render(agentsCount)
+	if a.project == sidebarAgents && a.focus == paneSidebar && a.sidebarTag < 0 {
+		agentsRow = paint(agentsRow, colorPalette.Selected)
+	}
 	sep := faintStyle.Render(strings.Repeat("─", max(innerWidth, 1)))
-	lines := []string{homeRow, sep, headingStyle.Render("PROJECTS")}
+	lines := []string{homeRow, agentsRow, sep, headingStyle.Render("PROJECTS")}
 	if len(a.projects) == 0 && a.projectEdit != projectEditNew {
 		lines = append(lines, mutedStyle.Render("none · n to add"))
 	}
@@ -754,8 +768,11 @@ func (a App) helpView() string {
 	}
 	width := a.contentWidth()
 	line := a.helpModel.ShortHelpView(shortHelp(a.keys))
+	if a.isAgents() && a.focus == paneList {
+		line = a.agentsHelp()
+	}
 	if a.focus == paneSidebar {
-		line = a.helpModel.ShortHelpView(sidebarHelp(a.keys, a.sidebarTag >= 0))
+		line = a.helpModel.ShortHelpView(sidebarHelp(a.keys, a.sidebarTag >= 0, a.project))
 	}
 	if a.projectEdit != projectEditNone {
 		line = hint([2]string{"enter", "save"}, [2]string{"esc", "cancel"})

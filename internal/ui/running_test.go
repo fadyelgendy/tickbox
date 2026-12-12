@@ -26,7 +26,7 @@ func TestRunningPaneShowsWorkInProgress(t *testing.T) {
 	}
 	app = waitForTasks(t, app, 2)
 	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 180, Height: 40})
-	app.project = -1 // Home
+	app.project = sidebarHome
 	app = waitForTasks(t, app, 0)
 	if view := ansi.Strip(app.View().Content); !strings.Contains(view, "RUNNING · 0") || !strings.Contains(view, "Nothing is running") {
 		t.Fatalf("Home doesn't say nothing runs:\n%s", view)
@@ -89,11 +89,16 @@ func TestHomeShowsStatsAndRunningTasks(t *testing.T) {
 	app = waitForTasks(t, app, 4)
 	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 140, Height: 40})
 
-	// Up from the first project in the sidebar is Home, which lists only
-	// the running tasks.
+	// Up from the first project in the sidebar crosses Agents to Home,
+	// which lists only the running tasks.
 	app = applyUpdate(t, app, specialKey(tea.KeyTab))
 	app.project = 0
 	model, cmd := app.Update(specialKey(tea.KeyUp))
+	app = applyUpdate(t, model.(App), cmd())
+	if !app.isAgents() {
+		t.Fatalf("one step up from first project: project = %d, want Agents", app.project)
+	}
+	model, cmd = app.Update(specialKey(tea.KeyUp))
 	app = applyUpdate(t, model.(App), cmd())
 	if !app.isHome() || len(app.tasks) != 3 {
 		t.Fatalf("home = %v with %d tasks, want Home with the 3 running", app.isHome(), len(app.tasks))
@@ -109,6 +114,7 @@ func TestHomeShowsStatsAndRunningTasks(t *testing.T) {
 	}
 
 	// Projects no longer show the running table.
+	app = applyUpdate(t, app, specialKey(tea.KeyDown))
 	app = applyUpdate(t, app, specialKey(tea.KeyDown))
 	app = waitForTasks(t, app, 4)
 	if view := ansi.Strip(app.View().Content); strings.Contains(view, "RUNNING ·") {
@@ -128,7 +134,7 @@ func TestRunningTableRowBorders(t *testing.T) {
 			t.Fatalf("StartTimer() error = %v", err)
 		}
 	}
-	app.project = -1
+	app.project = sidebarHome
 	app = waitForTasks(t, app, 2)
 	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 140, Height: 40})
 	view := ansi.Strip(app.View().Content)

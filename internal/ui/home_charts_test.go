@@ -20,7 +20,7 @@ func homeApp(t *testing.T, width, height int) App {
 	if err := store.Seed(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
-	app.project = -1
+	app.project = sidebarHome
 	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: width, Height: height})
 	for _, msg := range runCommand(t, loadSnapshot(app.currentFilter())) {
 		app = applyUpdate(t, app, msg)

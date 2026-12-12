@@ -14,15 +14,29 @@ import (
 
 // Kind is an AI agent tickbox can run.
 type Kind struct {
-	ID     string // stored in agent_runs.agent
-	Name   string // shown to the user
-	Binary string // command looked up on PATH
+	ID          string // stored in agent_runs.agent
+	Name        string // shown to the user
+	Binary      string // command looked up on PATH
+	Description string // short summary shown on the Agents screen
+	InstallURL  string // webpage with installation instructions
 }
 
 // Kinds lists the supported agents in the order they are offered.
 var Kinds = []Kind{
-	{ID: "claude", Name: "Claude Code", Binary: "claude"},
-	{ID: "codex", Name: "Codex", Binary: "codex"},
+	{
+		ID:          "claude",
+		Name:        "Claude Code",
+		Binary:      "claude",
+		Description: "Anthropic's coding agent CLI for editing files, running commands and ticking subtasks.",
+		InstallURL:  "https://code.claude.com/docs/en/setup",
+	},
+	{
+		ID:          "codex",
+		Name:        "Codex",
+		Binary:      "codex",
+		Description: "OpenAI's coding agent CLI for working on tasks in your project folder.",
+		InstallURL:  "https://developers.openai.com/codex/cli",
+	},
 }
 
 // Lookup returns the agent with the given ID.
@@ -46,10 +60,19 @@ func Name(id string) string {
 // lookPath is exec.LookPath, replaceable in tests.
 var lookPath = exec.LookPath
 
+// Path returns the resolved path to the agent's command on PATH, or "" if
+// it isn't installed.
+func (k Kind) Path() string {
+	path, err := lookPath(k.Binary)
+	if err != nil {
+		return ""
+	}
+	return path
+}
+
 // Installed reports whether the agent's command is on PATH.
 func (k Kind) Installed() bool {
-	_, err := lookPath(k.Binary)
-	return err == nil
+	return k.Path() != ""
 }
 
 // invocation is everything needed to build an agent's command line.

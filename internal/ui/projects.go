@@ -99,7 +99,11 @@ func (a App) saveProject() (tea.Model, tea.Cmd) {
 func (a App) confirmDeleteProject() (tea.Model, tea.Cmd) {
 	project, ok := a.selectedProject()
 	if !ok {
-		a.errorText = "Home can't be deleted; pick a project"
+		if a.project == sidebarAgents {
+			a.errorText = "Agents can't be deleted; pick a project"
+		} else {
+			a.errorText = "Home can't be deleted; pick a project"
+		}
 		return a, nil
 	}
 	a.confirmProjectID = project.ID

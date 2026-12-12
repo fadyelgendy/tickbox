@@ -142,6 +142,13 @@ export function MoveTask(id: number, projectID: number): $CancellablePromise<str
 }
 
 /**
+ * OpenAgentInstall opens an agent's installation webpage in the browser.
+ */
+export function OpenAgentInstall(kindID: string): $CancellablePromise<string> {
+    return $Call.ByID(985963834, kindID);
+}
+
+/**
  * OpenAttachment opens a file with the system's default app.
  */
 export function OpenAttachment(id: number): $CancellablePromise<string> {

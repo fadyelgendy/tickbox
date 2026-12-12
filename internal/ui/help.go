@@ -38,7 +38,7 @@ func (a App) helpContent(width, height int) string {
 		keyHelp("1 – 4", "switch view tab"),
 		keyHelp("enter", "open details"),
 		"",
-		accentStyle.Render("SIDEBAR (home, projects & tags)"),
+		accentStyle.Render("SIDEBAR (home, agents, projects & tags)"),
 		keyHelp("n", "new project"),
 		keyHelp("r", "rename"),
 		keyHelp("e", "agent settings"),

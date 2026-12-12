@@ -21,6 +21,8 @@
     newProject,
     selectedTask,
     isHome,
+    isAgents,
+    refreshAgents,
     checkForUpdate,
   } from './lib/state.svelte'
   import { theme, applyTheme } from './lib/theme.svelte'
@@ -29,6 +31,7 @@
   import Sidebar from './components/Sidebar.svelte'
   import TaskList from './components/TaskList.svelte'
   import Home from './components/Home.svelte'
+  import Agents from './components/Agents.svelte'
   import Detail from './components/Detail.svelte'
   import Toast from './components/Toast.svelte'
   import Modals from './components/Modals.svelte'
@@ -93,23 +96,28 @@
       return
     }
     if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return
-    const task = selectedTask()
+    const onAgents = isAgents()
+    const task = onAgents ? null : selectedTask()
     const handled = (() => {
       switch (e.key) {
         case 'j':
         case 'ArrowDown':
+          if (onAgents) return false
           moveSelection(1)
           return true
         case 'k':
         case 'ArrowUp':
+          if (onAgents) return false
           moveSelection(-1)
           return true
         case 'g':
         case 'Home':
+          if (onAgents) return false
           selectEdge(false)
           return true
         case 'G':
         case 'End':
+          if (onAgents) return false
           selectEdge(true)
           return true
         case '1':
@@ -131,17 +139,23 @@
           app.modal = { kind: 'tag-filter' }
           return true
         case 'o': {
+          if (onAgents) return false
           const i = sorts.findIndex((s) => s.id === app.query.sort)
           app.query.sort = sorts[(i + 1) % sorts.length].id
           reload()
           return true
         }
         case 'h':
+          if (onAgents) return false
           app.query.hideDone = !app.query.hideDone
           reload()
           return true
         case 'u':
           undo()
+          return true
+        case 'r':
+          if (!onAgents) return false
+          refreshAgents()
           return true
         case 't':
           app.modal = { kind: 'report' }
@@ -202,6 +216,13 @@
     <main class="home-pane">
       <Home />
     </main>
+  {:else if isAgents()}
+    <div class="body agents-body">
+      <Sidebar />
+      <main class="agents-pane">
+        <Agents />
+      </main>
+    </div>
   {:else}
     <div class="body">
       <Sidebar />
@@ -236,11 +257,21 @@
     grid-template-columns: clamp(200px, 19vw, 280px) minmax(0, 1fr) clamp(300px, 32vw, 460px);
     min-height: 0;
   }
+  .body.agents-body {
+    grid-template-columns: clamp(200px, 19vw, 280px) minmax(0, 1fr);
+  }
   .home-pane {
     min-width: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
+  }
+  .agents-pane {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid var(--border);
   }
   .list-pane {
     min-width: 0;
@@ -253,6 +284,9 @@
   @media (max-width: 1000px) {
     .body {
       grid-template-columns: 200px minmax(0, 1fr) 290px;
+    }
+    .body.agents-body {
+      grid-template-columns: 200px minmax(0, 1fr);
     }
   }
   .fatal {

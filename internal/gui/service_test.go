@@ -461,3 +461,46 @@ func TestCreateProjectWithSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentsSnapshotAndInstallURL(t *testing.T) {
+	s, _ := newTestService(t)
+	stubAgents(t)
+	oldPath, oldOpen := agentPath, openURL
+	agentPath = func(k agent.Kind) string {
+		if k.ID == "claude" {
+			return "/usr/local/bin/claude"
+		}
+		return ""
+	}
+	var opened string
+	openURL = func(raw string) error {
+		opened = raw
+		return nil
+	}
+	t.Cleanup(func() { agentPath, openURL = oldPath, oldOpen })
+
+	snap, err := s.Snapshot(Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.Agents) != len(agent.Kinds) {
+		t.Fatalf("agents = %d, want %d", len(snap.Agents), len(agent.Kinds))
+	}
+	if !snap.Agents[0].Installed || snap.Agents[0].Path != "/usr/local/bin/claude" || snap.Agents[0].Binary != "claude" {
+		t.Fatalf("installed agent = %+v", snap.Agents[0])
+	}
+	if snap.Agents[1].Installed || snap.Agents[1].Path != "" || !strings.HasPrefix(snap.Agents[1].InstallURL, "https://") || snap.Agents[1].Description == "" {
+		t.Fatalf("missing agent = %+v", snap.Agents[1])
+	}
+
+	msg, err := s.OpenAgentInstall("codex")
+	if err != nil {
+		t.Fatalf("OpenAgentInstall(codex) error = %v", err)
+	}
+	if !strings.Contains(msg, "Codex") || opened != snap.Agents[1].InstallURL {
+		t.Fatalf("OpenAgentInstall(codex) = %q, opened %q", msg, opened)
+	}
+	if _, err := s.OpenAgentInstall("unknown"); err == nil {
+		t.Fatal("OpenAgentInstall accepted unknown agent")
+	}
+}

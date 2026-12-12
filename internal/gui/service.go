@@ -17,6 +17,7 @@ import (
 	"github.com/fadyelgendy/tickbox/internal/alert"
 	"github.com/fadyelgendy/tickbox/internal/dateparse"
 	"github.com/fadyelgendy/tickbox/internal/model"
+	"github.com/fadyelgendy/tickbox/internal/openfile"
 	"github.com/fadyelgendy/tickbox/internal/store"
 )
 
@@ -33,6 +34,8 @@ var (
 	resumeAgentRun = agent.Resume
 	reapAgentRuns  = agent.ReapStale
 	agentInstalled = func(k agent.Kind) bool { return k.Installed() }
+	agentPath      = func(k agent.Kind) string { return k.Path() }
+	openURL        = openfile.OpenURL
 )
 
 // Service is everything the frontend can ask of tickbox. Methods return
@@ -118,9 +121,13 @@ type Running struct {
 }
 
 type AgentKind struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Installed bool   `json:"installed"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Binary      string `json:"binary"`
+	Description string `json:"description"`
+	InstallURL  string `json:"installUrl"`
+	Installed   bool   `json:"installed"`
+	Path        string `json:"path,omitempty"`
 }
 
 // Snapshot is everything the window shows, loaded in one call.
@@ -197,7 +204,20 @@ func (s *Service) Snapshot(q Query) (Snapshot, error) {
 		snap.Charts.OpenByPriority = charts.OpenByPriority[:]
 	}
 	for _, kind := range agent.Kinds {
-		snap.Agents = append(snap.Agents, AgentKind{ID: kind.ID, Name: kind.Name, Installed: agentInstalled(kind)})
+		installed := agentInstalled(kind)
+		path := ""
+		if installed {
+			path = agentPath(kind)
+		}
+		snap.Agents = append(snap.Agents, AgentKind{
+			ID:          kind.ID,
+			Name:        kind.Name,
+			Binary:      kind.Binary,
+			Description: kind.Description,
+			InstallURL:  kind.InstallURL,
+			Installed:   installed,
+			Path:        path,
+		})
 	}
 	if snap.Tasks == nil {
 		snap.Tasks = []model.Task{}
@@ -849,4 +869,19 @@ func (s *Service) AgentLog(runID int64) (AgentLog, error) {
 	}
 	out.Content = strings.TrimRight(content, "\n")
 	return out, nil
+}
+
+// OpenAgentInstall opens an agent's installation webpage in the browser.
+func (s *Service) OpenAgentInstall(kindID string) (string, error) {
+	kind, ok := agent.Lookup(kindID)
+	if !ok {
+		return "", fmt.Errorf("unknown agent %q", kindID)
+	}
+	if kind.InstallURL == "" {
+		return "", fmt.Errorf("no installation page for %s", kind.Name)
+	}
+	if err := openURL(kind.InstallURL); err != nil {
+		return "", fmt.Errorf("couldn't open %s installation page: %w", kind.Name, err)
+	}
+	return "↗ Opened " + kind.Name + " installation page", nil
 }

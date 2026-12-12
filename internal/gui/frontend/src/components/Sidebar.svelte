@@ -10,12 +10,16 @@
     confirmDeleteTag,
     isHome,
     goHome,
+    isAgents,
+    openAgents,
   } from '../lib/state.svelte'
   import type { Project, Tag } from '../lib/api'
   import Icon from './Icon.svelte'
   import Menu, { type MenuItem } from './Menu.svelte'
 
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const agentsTotal = $derived(app.snap?.agents.length ?? 0)
+  const agentsInstalled = $derived(app.snap?.agents.filter((a) => a.installed).length ?? 0)
 
   // The tag list starts collapsed; the choice is remembered across launches.
   let showTags = $state(localStorage.getItem('tickbox-show-tags') === 'on')
@@ -78,6 +82,27 @@
         {#if app.snap?.active.length}<span class="n running" title="{app.snap.active.length} running">{app.snap.active.length}</span>{/if}
       </div>
     </li>
+    <li>
+      <div
+        class="row"
+        class:on={isAgents()}
+        role="button"
+        tabindex="0"
+        onclick={openAgents}
+        onkeydown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            openAgents()
+            e.preventDefault()
+          }
+        }}
+      >
+        <span class="ico"><Icon name="bot" size={15} /></span>
+        <span class="name">Agents</span>
+        {#if agentsTotal > 0}
+          <span class="n" title="{agentsInstalled} of {agentsTotal} installed">{agentsInstalled}/{agentsTotal}</span>
+        {/if}
+      </div>
+    </li>
   </ul>
 
   <hr class="sep" />
@@ -91,7 +116,7 @@
       <li>
         <div
           class="row"
-          class:on={!app.query.tag && app.query.projectId === p.id}
+          class:on={!isAgents() && !app.query.tag && app.query.projectId === p.id}
           role="button"
           tabindex="0"
           onclick={() => selectProject(p.id)}
@@ -137,7 +162,7 @@
         <li>
           <div
             class="row"
-            class:on={app.query.tag === t.name}
+            class:on={!isAgents() && app.query.tag === t.name}
             role="button"
             tabindex="0"
             onclick={() => filterTag(t)}

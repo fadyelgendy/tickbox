@@ -14,12 +14,15 @@ import (
 
 // isHome reports whether Home is showing: Home is picked in the sidebar
 // and no tag filter (which spans every project) is set.
-func (a App) isHome() bool { return a.project < 0 && a.tagFilter == "" }
+func (a App) isHome() bool { return a.project == sidebarHome && a.tagFilter == "" }
 
-// middleView shows Home, or the task list of the project or tag picked.
+// middleView shows Home, Agents, or the task list of the project or tag picked.
 func (a App) middleView(width, height int) string {
 	if a.isHome() {
 		return a.homeView(width, height)
+	}
+	if a.isAgents() {
+		return a.agentsView(width, height)
 	}
 	return a.listView(width, height)
 }
@@ -98,7 +101,7 @@ func (a App) homeView(width, height int) string {
 	title := headingStyle.Render("HOME")
 	hint := ""
 	if a.focus != paneSidebar {
-		hint = mutedStyle.Render("  ·  ") + keyStyle.Render("tab") + mutedStyle.Render(" projects")
+		hint = mutedStyle.Render("  ·  ") + keyStyle.Render("tab") + mutedStyle.Render(" sidebar")
 	}
 	lines := []string{padRight(title+hint, max(innerWidth-lipgloss.Width(date), 0)) + date, ""}
 	lines = append(lines, a.statCardsView(innerWidth)...)

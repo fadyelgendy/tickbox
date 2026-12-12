@@ -11,6 +11,7 @@
 
   function onSearch(e: Event) {
     app.query.search = (e.target as HTMLInputElement).value
+    if (app.agentsOpen && app.query.search) app.agentsOpen = false
     clearTimeout(searchTimer)
     searchTimer = setTimeout(reload, 120)
   }

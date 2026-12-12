@@ -1184,12 +1184,16 @@ func TestSidebarSectionSeparators(t *testing.T) {
 	check := func(label string, view string) {
 		t.Helper()
 		homeAt := strings.Index(view, "⌂ Home")
+		agentsAt := strings.Index(view, "◈ Agents")
 		projAt := strings.Index(view, "PROJECTS")
 		tagsAt := strings.Index(view, "TAGS")
-		if homeAt < 0 || projAt < 0 || tagsAt < 0 {
+		if homeAt < 0 || agentsAt < 0 || projAt < 0 || tagsAt < 0 {
 			t.Fatalf("%s: missing sidebar headings:\n%s", label, view)
 		}
-		if !strings.Contains(view[homeAt:projAt], sep) {
+		if agentsAt <= homeAt || agentsAt >= projAt {
+			t.Fatalf("%s: Agents should sit between Home and PROJECTS:\n%s", label, view)
+		}
+		if !strings.Contains(view[agentsAt:projAt], sep) {
 			t.Fatalf("%s: missing separator between Home and PROJECTS:\n%s", label, view)
 		}
 		if !strings.Contains(view[projAt:tagsAt], sep) {

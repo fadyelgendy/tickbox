@@ -401,3 +401,33 @@ func TestPromptListsAttachments(t *testing.T) {
 		t.Errorf("claude args don't allow the attachments folder: %s", args)
 	}
 }
+
+func TestKindsMetadataAndPath(t *testing.T) {
+	if len(Kinds) == 0 {
+		t.Fatal("Kinds is empty")
+	}
+	for _, k := range Kinds {
+		if k.ID == "" || k.Name == "" || k.Binary == "" || k.Description == "" {
+			t.Errorf("agent %+v is missing metadata", k)
+		}
+		if !strings.HasPrefix(k.InstallURL, "https://") {
+			t.Errorf("agent %s install URL %q must use https", k.ID, k.InstallURL)
+		}
+	}
+	old := lookPath
+	t.Cleanup(func() { lookPath = old })
+	lookPath = func(file string) (string, error) {
+		if file == "claude" {
+			return "/usr/local/bin/claude", nil
+		}
+		return "", errors.New("not found")
+	}
+	claude, _ := Lookup("claude")
+	codex, _ := Lookup("codex")
+	if !claude.Installed() || claude.Path() != "/usr/local/bin/claude" {
+		t.Fatalf("claude Installed=%v Path=%q", claude.Installed(), claude.Path())
+	}
+	if codex.Installed() || codex.Path() != "" {
+		t.Fatalf("codex Installed=%v Path=%q", codex.Installed(), codex.Path())
+	}
+}

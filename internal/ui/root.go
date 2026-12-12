@@ -183,6 +183,8 @@ type App struct {
 	confirmTagID int64
 	// showTags expands the TAGS section of the sidebar; it starts hidden.
 	showTags bool
+	// agentCursor selects an agent on the Agents screen.
+	agentCursor int
 
 	picker      projectPicker
 	calendar    calendar
@@ -240,7 +242,7 @@ func New(db *store.Store, dbPath string) App {
 
 		projectInput: projectInput,
 		picker:       newProjectPicker(),
-		project:      -1, // the app opens on Home
+		project:      sidebarHome, // the app opens on Home
 		sidebarTag:   -1,
 		focus:        paneList,
 		sort:         store.SortDue,
@@ -483,7 +485,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.follow = nil
 		}
 		if a.project >= len(a.projects) {
-			a.project = -1
+			a.project = sidebarHome
 		}
 		if a.sidebarTag >= len(a.tags) {
 			a.sidebarTag = len(a.tags) - 1
@@ -558,7 +560,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.pendingProjectID = msg.selectID
 		if msg.selectID == 0 {
 			// A deleted project: go back to Home.
-			a.project, a.selected = -1, 0
+			a.project, a.selected = sidebarHome, 0
 		}
 		cmd := a.showToast(msg.message)
 		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
@@ -625,7 +627,13 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.updateLogViewer(msg)
 	}
 
+	if a.isAgents() && a.focus == paneList {
+		return a.updateAgents(msg)
+	}
+
 	switch {
+	case a.isAgents() && a.isTaskKey(msg):
+		return a, nil
 	case a.selectedTask() == nil && a.isTaskKey(msg):
 		// Say why nothing happens rather than ignoring the key.
 		a.errorText = "No task selected: this list is empty. Pick a project with tasks, or press a to add one"
@@ -640,10 +648,18 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		a.upd.open = true
 		return a, nil
 	case key.Matches(msg, a.keys.NextPane):
+		if a.isAgents() {
+			a.focus = paneList
+			return a, nil
+		}
 		a.focus = focusPane((int(a.focus) + 1) % 3)
 		a.refreshDetail()
 		return a, nil
 	case key.Matches(msg, a.keys.PrevPane):
+		if a.isAgents() {
+			a.focus = paneList
+			return a, nil
+		}
 		a.focus = focusPane((int(a.focus) + 2) % 3)
 		a.refreshDetail()
 		return a, nil
@@ -708,6 +724,13 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.confirmDeleteTag()
 	case a.focus == paneSidebar && a.sidebarTag >= 0 && key.Matches(msg, a.keys.Enter):
 		return a.toggleSidebarTagFilter()
+	case a.focus == paneSidebar && a.sidebarTag < 0 && a.project == sidebarAgents && key.Matches(msg, a.keys.Enter):
+		a.focus = paneList
+		if a.tagFilter != "" || a.query != "" {
+			a.tagFilter, a.query = "", ""
+			return a, loadSnapshot(a.currentFilter())
+		}
+		return a, nil
 	case a.focus == paneSidebar && key.Matches(msg, a.keys.RenameProject):
 		return a.startProjectEdit(projectEditRename)
 	case a.focus == paneSidebar && key.Matches(msg, a.keys.Delete):
@@ -748,8 +771,8 @@ func (a App) updateNavigation(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				a.sidebarTag--
 				return a, nil
 			}
-			// Home sits above the projects, at -1.
-			a.project = clamp(a.project-1, -1, len(a.projects)-1)
+			// Home and Agents sit above the projects.
+			a.project = clamp(a.project-1, sidebarHome, len(a.projects)-1)
 			a.selected = 0
 			return a, loadSnapshot(a.currentFilter())
 		}
@@ -764,7 +787,7 @@ func (a App) updateNavigation(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				a.sidebarTag = min(a.sidebarTag+1, len(a.tags)-1)
 				return a, nil
 			}
-			a.project = clamp(a.project+1, -1, len(a.projects)-1)
+			a.project = clamp(a.project+1, sidebarHome, len(a.projects)-1)
 			a.selected = 0
 			return a, loadSnapshot(a.currentFilter())
 		}
@@ -1074,6 +1097,10 @@ func (a App) paneGeometry() (sidebarWidth, listWidth, detailWidth, paneHeight in
 		// (enter).
 		showSidebar = showSidebar && a.focus == paneSidebar
 		showDetail = a.detailPinned || (showDetail && a.focus == paneDetail)
+	} else if a.isAgents() {
+		// Agents keeps the sidebar visible when space allows and has no task
+		// detail pane.
+		showDetail = false
 	}
 	contentWidth := a.contentWidth()
 	// Panes keep the mockup's proportions (about 19% / 49% / 32%) so the

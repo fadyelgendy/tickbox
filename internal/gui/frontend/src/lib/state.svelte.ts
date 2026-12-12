@@ -1,7 +1,18 @@
 // App state and the actions that change it. Every action calls the Go
 // service, shows its message as a toast, and reloads the snapshot.
 import { Events } from '@wailsio/runtime'
-import { api, Query, TaskInput, type Attachment, type Project, type Snapshot, type Tag, type Task, type UpdateInfo } from './api'
+import {
+  api,
+  Query,
+  TaskInput,
+  type AgentKind,
+  type Attachment,
+  type Project,
+  type Snapshot,
+  type Tag,
+  type Task,
+  type UpdateInfo,
+} from './api'
 import { playChime } from './sound.svelte'
 
 export type Modal =
@@ -23,6 +34,7 @@ export const app = $state({
   snap: null as Snapshot | null,
   // projectId 0 is Home, where the app opens.
   query: { projectId: 0, tag: '', view: 'all', search: '', hideDone: false, sort: 'due' },
+  agentsOpen: false,
   selectedId: 0,
   modal: null as Modal | null,
   toast: null as Toast | null,
@@ -118,31 +130,60 @@ export function currentProject(): Project | null {
   return app.snap.projects.find((p) => p.id === app.snap!.projectId) ?? null
 }
 
+/** Agents lists all supported AI coding agents and their install status. */
+export function isAgents(): boolean {
+  return app.agentsOpen
+}
+
 /** Home shows the stats cards and the running tasks instead of a project. */
 export function isHome(): boolean {
-  return !app.query.tag && !app.query.projectId
+  return !app.agentsOpen && !app.query.tag && !app.query.projectId
 }
 
 export function goHome() {
+  app.agentsOpen = false
   app.query.projectId = 0
   app.query.tag = ''
   reload()
 }
 
+export function openAgents() {
+  app.agentsOpen = true
+  reload()
+}
+
 export function setView(view: string) {
+  app.agentsOpen = false
   app.query.view = view
   reload()
 }
 
 export function selectProject(id: number) {
+  app.agentsOpen = false
   app.query.projectId = id
   app.query.tag = ''
   reload()
 }
 
 export function filterTag(tag: Tag | null) {
+  app.agentsOpen = false
   app.query.tag = tag && app.query.tag !== tag.name ? tag.name : ''
   reload()
+}
+
+export async function installAgent(agent: AgentKind) {
+  try {
+    toast(await api.OpenAgentInstall(agent.id))
+  } catch (err) {
+    showError(err)
+  }
+}
+
+export async function refreshAgents() {
+  await reload()
+  const list = app.snap?.agents ?? []
+  const count = list.filter((a) => a.installed).length
+  toast(`✓ ${count} of ${list.length} ${list.length === 1 ? 'agent' : 'agents'} installed`)
 }
 
 export function moveSelection(delta: number) {
