@@ -297,7 +297,11 @@ func (a App) kanbanMoveSelected(delta int) (tea.Model, tea.Cmd) {
 			if err != nil {
 				errText = "Moved to In progress, but " + name + " didn't start: " + err.Error()
 			} else if name != "" {
-				msg += " · ▶ " + name + " is working on it"
+				session := model.SessionSeparate
+				if project, perr := currentStore.ProjectByID(ctx, before.ProjectID); perr == nil {
+					session = project.AgentSession
+				}
+				msg += " · ▶ " + name + " is working on it (" + sessionLabel(session) + ")"
 			}
 		}
 		return actionDoneMsg{

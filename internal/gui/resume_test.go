@@ -27,7 +27,7 @@ func TestResumeAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.UpdateProjectSettings(ctx, project.ID, t.TempDir(), "", model.AccessFull); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, project.ID, t.TempDir(), "", model.AccessFull, model.SessionSeparate); err != nil {
 		t.Fatal(err)
 	}
 	task := model.Task{ProjectID: project.ID, Title: "Fix login", Status: model.StatusInProgress}

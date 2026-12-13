@@ -36,6 +36,7 @@
     fileSize,
   } from '../lib/format'
   import Icon from './Icon.svelte'
+  import MarkdownView from './MarkdownView.svelte'
 
   const task = $derived(selectedTask())
   const project = $derived(task ? app.snap?.projects.find((p) => p.id === task.project_id) : undefined)
@@ -216,7 +217,7 @@
           <span class="label">Notes</span>
         </div>
         {#if task.notes?.trim()}
-          <p class="notes">{task.notes}</p>
+          <div class="notes"><MarkdownView content={task.notes} compact /></div>
         {:else}
           <p class="muted small">No notes</p>
         {/if}
@@ -434,10 +435,7 @@
   }
   .notes {
     margin: 0;
-    white-space: pre-wrap;
-    word-break: break-word;
     user-select: text;
-    line-height: 1.55;
   }
   .agent-card {
     padding: 12px 14px;

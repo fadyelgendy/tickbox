@@ -26,7 +26,7 @@ func kanbanTestApp(t *testing.T) (App, *store.Store, [3]model.Task, int64, int64
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if _, err := db.UpdateProjectSettings(ctx, p1, dir, "", model.AccessFull); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, p1, dir, "", model.AccessFull, model.SessionSeparate); err != nil {
 		t.Fatal(err)
 	}
 

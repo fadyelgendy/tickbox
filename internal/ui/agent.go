@@ -22,6 +22,77 @@ var (
 	agentInstalled = func(k agent.Kind) bool { return k.Installed() }
 )
 
+// agentConfig returns an agent's stored settings, or the defaults when none
+// are saved (enabled, auto-detected binary, CLI default options).
+func agentConfig(kind agent.Kind) model.AgentSettings {
+	cfg := model.DefaultAgentSettings(kind.ID)
+	if currentStore == nil {
+		return cfg
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	stored, err := currentStore.AgentSettings(ctx, kind.ID)
+	if err != nil {
+		return cfg
+	}
+	return stored
+}
+
+// agentConfigs loads every stored agent setting once, for a render pass.
+func agentConfigs() map[string]model.AgentSettings {
+	out := make(map[string]model.AgentSettings, len(agent.Kinds))
+	if currentStore == nil {
+		return out
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	all, err := currentStore.AllAgentSettings(ctx)
+	if err != nil {
+		return out
+	}
+	return all
+}
+
+// usableWith reports whether the agent is enabled and its executable can be
+// found, taking a custom binary path into account.
+func usableWith(kind agent.Kind, cfgs map[string]model.AgentSettings) bool {
+	cfg, ok := cfgs[kind.ID]
+	if !ok {
+		cfg = model.DefaultAgentSettings(kind.ID)
+	}
+	if !cfg.Enabled {
+		return false
+	}
+	if cfg.BinaryPath != "" {
+		return kind.ResolvePath(cfg.BinaryPath) != ""
+	}
+	return agentInstalled(kind)
+}
+
+// binaryWith is the executable path to show for an agent.
+func binaryWith(kind agent.Kind, cfgs map[string]model.AgentSettings) string {
+	if cfg, ok := cfgs[kind.ID]; ok && cfg.BinaryPath != "" {
+		return kind.ResolvePath(cfg.BinaryPath)
+	}
+	if agentInstalled(kind) {
+		return agentPath(kind)
+	}
+	return ""
+}
+
+// agentUsable reports whether the agent is enabled and its executable can be
+// found, honouring a custom binary path.
+func agentUsable(kind agent.Kind) bool {
+	cfg := agentConfig(kind)
+	if !cfg.Enabled {
+		return false
+	}
+	if cfg.BinaryPath != "" {
+		return kind.ResolvePath(cfg.BinaryPath) != ""
+	}
+	return agentInstalled(kind)
+}
+
 // agentDialog picks an agent for a task, or stops the one working on it.
 type agentDialog struct {
 	open    bool
@@ -46,6 +117,7 @@ type agentStartedMsg struct {
 	title   string
 	queued  bool
 	resumed bool
+	session model.AgentSession
 }
 
 type agentUnassignedMsg struct{ name string }
@@ -71,14 +143,14 @@ func (a App) openAgentDialog() (tea.Model, tea.Cmd) {
 	default:
 		if run != nil && run.CanResume() {
 			option := agentOption{label: "Resume " + agent.Name(run.Agent), meta: "where it left off", resume: true}
-			if kind, ok := agent.Lookup(run.Agent); ok && !agentInstalled(kind) {
+			if kind, ok := agent.Lookup(run.Agent); ok && !agentUsable(kind) {
 				option.meta, option.disabled = "not installed", true
 			}
 			d.options = append(d.options, option)
 		}
 		for _, kind := range agent.Kinds {
 			option := agentOption{label: kind.Name, kindID: kind.ID}
-			if !agentInstalled(kind) {
+			if !agentUsable(kind) {
 				option.meta, option.disabled = "not installed", true
 			}
 			if kind.ID == task.PendingAgent {
@@ -123,6 +195,39 @@ func (a App) projectAccess(projectID int64) model.AgentAccess {
 	return model.AccessFull
 }
 
+// projectSession returns the session mode agents use on a project's tasks.
+func (a App) projectSession(projectID int64) model.AgentSession {
+	for _, project := range a.projects {
+		if project.ID == projectID {
+			return model.ParseAgentSession(string(project.AgentSession))
+		}
+	}
+	return model.SessionSeparate
+}
+
+func sessionLabel(session model.AgentSession) string {
+	if model.ParseAgentSession(string(session)) == model.SessionSame {
+		return "same session"
+	}
+	return "separate session"
+}
+
+// sessionFieldLabel names the task form's agent field with the session mode
+// its agent will use, shortened to fit a narrow terminal.
+func sessionFieldLabel(session model.AgentSession, width int) string {
+	long, short := "Agent · separate session", "Agent · separate"
+	if model.ParseAgentSession(string(session)) == model.SessionSame {
+		long, short = "Agent · same session", "Agent · same"
+	}
+	switch {
+	case width >= lipgloss.Width(long)+3:
+		return long
+	case width >= lipgloss.Width(short)+3:
+		return short
+	}
+	return "Agent"
+}
+
 func (a App) updateAgentDialog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := &a.agentDialog
 	switch msg.String() {
@@ -152,12 +257,12 @@ func (a App) updateAgentDialog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if option.kindID == "" {
 			return a, stopAgentCmd(*task.AgentRun)
 		}
-		return a, startAgentCmd(a.dbPath, task, option.kindID)
+		return a, startAgentCmd(a.dbPath, task, option.kindID, a.projectSession(task.ProjectID))
 	}
 	return a, nil
 }
 
-func startAgentCmd(dbPath string, task model.Task, kindID string) tea.Cmd {
+func startAgentCmd(dbPath string, task model.Task, kindID string, session model.AgentSession) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -165,7 +270,7 @@ func startAgentCmd(dbPath string, task model.Task, kindID string) tea.Cmd {
 		if err != nil {
 			return errorMsg{err}
 		}
-		return agentStartedMsg{name: agent.Name(kindID), title: task.Title, queued: !started}
+		return agentStartedMsg{name: agent.Name(kindID), title: task.Title, queued: !started, session: session}
 	}
 }
 
@@ -237,7 +342,11 @@ func (a App) agentDialogView() string {
 	if a.projectAccess(d.task.ProjectID) == model.AccessFull {
 		access = warningStyle().Render(truncate("⚠ Full access: no prompts or sandbox", inner))
 	}
-	body := lipgloss.JoinVertical(lipgloss.Left, header, subject, "", strings.Join(rows, "\n"), "", where, access)
+	session := infoStyle().Render(truncate("ⓘ Separate session (default): clean context", inner))
+	if a.projectSession(d.task.ProjectID) == model.SessionSame {
+		session = faintStyle.Render(truncate("Same session: shares context across tasks", inner))
+	}
+	body := lipgloss.JoinVertical(lipgloss.Left, header, subject, "", strings.Join(rows, "\n"), "", where, access, session)
 	content := lipgloss.NewStyle().Padding(1, 3).Width(width - 2).Render(a.fixedWidth(body, inner))
 	return paint(formModalStyle.Render(content), colorPalette.Surface)
 }
@@ -331,10 +440,10 @@ func agentSection(task model.Task, width int) string {
 // agentToast is the message shown when an agent starts.
 func agentToast(msg agentStartedMsg) string {
 	if msg.queued {
-		return fmt.Sprintf("◇ %s will start on “%s” when you start it (s)", msg.name, titleLine(msg.title, 32))
+		return fmt.Sprintf("◇ %s will start on “%s” when you start it (s) · %s", msg.name, titleLine(msg.title, 28), sessionLabel(msg.session))
 	}
 	if msg.resumed {
 		return fmt.Sprintf("▶ %s is resuming “%s” where it left off", msg.name, titleLine(msg.title, 32))
 	}
-	return fmt.Sprintf("▶ %s is working on “%s”", msg.name, titleLine(msg.title, 40))
+	return fmt.Sprintf("▶ %s is working on “%s” (%s)", msg.name, titleLine(msg.title, 32), sessionLabel(msg.session))
 }

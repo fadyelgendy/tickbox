@@ -142,7 +142,7 @@ func TestAgentWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if _, err := s.db.UpdateProjectSettings(ctx, project.ID, dir, "Run go test before finishing.", model.AccessFull); err != nil {
+	if _, err := s.db.UpdateProjectSettings(ctx, project.ID, dir, "Run go test before finishing.", model.AccessFull, model.SessionSeparate); err != nil {
 		t.Fatal(err)
 	}
 

@@ -329,3 +329,22 @@ kbd {
   margin-top: 1px;
   color: var(--medium);
 }
+
+/* An informational notice, such as session separation being the default. */
+.info-notice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--info) 45%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--info) 11%, transparent);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.info-notice > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--info);
+}

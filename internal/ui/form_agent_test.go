@@ -49,7 +49,7 @@ func TestNewTaskFormAssignsAgent(t *testing.T) {
 	if cmd != nil || app.screen != screenForm || !strings.Contains(app.errorText, "no source location") {
 		t.Fatalf("save without source: cmd=%v screen=%v err=%q", cmd != nil, app.screen, app.errorText)
 	}
-	if _, err := db.UpdateProjectSettings(context.Background(), 1, t.TempDir(), "", model.AccessFull); err != nil {
+	if _, err := db.UpdateProjectSettings(context.Background(), 1, t.TempDir(), "", model.AccessFull, model.SessionSeparate); err != nil {
 		t.Fatal(err)
 	}
 	app = settle(t, app)
@@ -57,6 +57,20 @@ func TestNewTaskFormAssignsAgent(t *testing.T) {
 	if !strings.Contains(ansi.Strip(app.View().Content), "Claude Code · full access") {
 		t.Fatal("full access is not flagged in the agent field")
 	}
+	// The field's label shows the session mode the agent will use, which
+	// defaults to separate sessions, on every terminal size.
+	for _, size := range [][2]int{{60, 20}, {80, 24}, {120, 34}} {
+		app = applyUpdate(t, app, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		view = ansi.Strip(app.View().Content)
+		want := "AGENT · SEPARATE SESSION"
+		if size[0] < 80 {
+			want = "AGENT · SEPARATE"
+		}
+		if !strings.Contains(view, want) {
+			t.Fatalf("at %v the agent label doesn't show the session mode:\n%s", size, view)
+		}
+	}
+	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 120, Height: 34})
 
 	app, cmd = appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	app = runCmds(t, app, cmd)
@@ -171,7 +185,7 @@ func TestEditTaskFormAssignsAgent(t *testing.T) {
 	app, db := newTestApp(t)
 	started, _ := stubAgents(t, t.TempDir())
 	ctx := context.Background()
-	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), "", model.AccessFull); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), "", model.AccessFull, model.SessionSeparate); err != nil {
 		t.Fatal(err)
 	}
 	task := model.Task{ProjectID: 1, Title: "Existing task", Status: model.StatusTodo}
@@ -285,5 +299,34 @@ func TestEditTaskKeepsSubtasks(t *testing.T) {
 	}
 	if got.Notes != "Some notes" || len(got.Subtasks) != 2 || got.Subtasks[0].Title != "one" || got.Subtasks[0].Done || !got.Subtasks[1].Done {
 		t.Fatalf("after saving: notes=%q subtasks=%+v", got.Notes, got.Subtasks)
+	}
+}
+
+func TestFormPriorityInlineWithAgent(t *testing.T) {
+	app, _ := newTestApp(t)
+	stubAgents(t, t.TempDir())
+	app = applyUpdate(t, app, tea.WindowSizeMsg{Width: 120, Height: 34})
+	app = applyUpdate(t, app, keyPress("a", 'a'))
+
+	view := ansi.Strip(app.formView())
+	foundInline := false
+	for _, line := range strings.Split(view, "\n") {
+		if strings.Contains(line, "PRIORITY") && strings.Contains(line, "AGENT") {
+			foundInline = true
+			break
+		}
+	}
+	if !foundInline {
+		t.Fatalf("PRIORITY and AGENT labels not on the same line:\n%s", view)
+	}
+
+	app.form.focusField(formPriority)
+	app = applyUpdate(t, app, specialKey(tea.KeyRight))
+	app = applyUpdate(t, app, specialKey(tea.KeyRight))
+	if app.form.priority != int(model.PriorityMedium) {
+		t.Fatalf("priority = %d, want medium (%d)", app.form.priority, model.PriorityMedium)
+	}
+	if !strings.Contains(ansi.Strip(app.formView()), "!! Medium") {
+		t.Fatalf("priority selector did not display Medium:\n%s", ansi.Strip(app.formView()))
 	}
 }

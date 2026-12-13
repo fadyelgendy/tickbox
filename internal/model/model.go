@@ -1,6 +1,7 @@
 package model
 
 import (
+	"errors"
 	"strings"
 	"time"
 )
@@ -39,6 +40,9 @@ type Project struct {
 	// AgentAccess is how much an AI agent may do unasked on the project's
 	// tasks: AccessFull (the default) or AccessGuarded.
 	AgentAccess AgentAccess `json:"agent_access"`
+	// AgentSession controls whether tasks run in separate agent sessions
+	// (SessionSeparate, the default) or reuse one session per agent (SessionSame).
+	AgentSession AgentSession `json:"agent_session"`
 }
 
 // AgentAccess is the permission level agents run with.
@@ -60,6 +64,136 @@ func ParseAgentAccess(s string) AgentAccess {
 		return AccessGuarded
 	}
 	return AccessFull
+}
+
+// AgentSession controls how agent sessions are managed across tasks in a project.
+type AgentSession string
+
+const (
+	// SessionSeparate starts a fresh agent session for each task (the default),
+	// preventing context from earlier tasks from poisoning later ones.
+	SessionSeparate AgentSession = "separate"
+	// SessionSame reuses the project's existing agent session across tasks so
+	// the agent keeps prior conversation context and decisions.
+	SessionSame AgentSession = "same"
+)
+
+// ParseAgentSession reads a stored or typed session mode; anything but
+// "same" is separate sessions, the default.
+func ParseAgentSession(s string) AgentSession {
+	if AgentSession(s) == SessionSame {
+		return SessionSame
+	}
+	return SessionSeparate
+}
+
+// AgentSettings stores per-agent overrides configured from the Agents
+// screen. Empty fields defer to the agent CLI's own defaults.
+type AgentSettings struct {
+	AgentID      string `json:"agent_id"`
+	Enabled      bool   `json:"enabled"`
+	BinaryPath   string `json:"binary_path,omitempty"`
+	Model        string `json:"model,omitempty"`
+	Effort       string `json:"effort,omitempty"`
+	ExtraArgs    string `json:"extra_args,omitempty"`
+	Instructions string `json:"instructions,omitempty"`
+}
+
+// DefaultAgentSettings returns the default settings for an agent: enabled
+// with all CLI options left at their defaults.
+func DefaultAgentSettings(agentID string) AgentSettings {
+	return AgentSettings{AgentID: agentID, Enabled: true}
+}
+
+// IsDefault reports whether the settings have no overrides from defaults.
+func (s AgentSettings) IsDefault() bool {
+	return s.Enabled &&
+		strings.TrimSpace(s.BinaryPath) == "" &&
+		strings.TrimSpace(s.Model) == "" &&
+		strings.TrimSpace(s.Effort) == "" &&
+		strings.TrimSpace(s.ExtraArgs) == "" &&
+		strings.TrimSpace(s.Instructions) == ""
+}
+
+// NormalizeAgentEffort normalizes a reasoning/effort level and reports
+// whether it is valid. Empty means the agent CLI's default.
+func NormalizeAgentEffort(s string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "":
+		return "", true
+	case "low", "medium", "high", "xhigh", "max":
+		return strings.ToLower(strings.TrimSpace(s)), true
+	default:
+		return "", false
+	}
+}
+
+// SplitCLIArgs splits a string of extra CLI flags into arguments using
+// shell-like quoting (single quotes, double quotes, and backslash escapes).
+func SplitCLIArgs(raw string) ([]string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	var args []string
+	var cur strings.Builder
+	inToken := false
+	var quote rune
+	escaped := false
+	for _, r := range raw {
+		if escaped {
+			cur.WriteRune(r)
+			inToken = true
+			escaped = false
+			continue
+		}
+		if quote == '\'' {
+			if r == '\'' {
+				quote = 0
+			} else {
+				cur.WriteRune(r)
+			}
+			continue
+		}
+		if quote == '"' {
+			switch r {
+			case '"':
+				quote = 0
+			case '\\':
+				escaped = true
+			default:
+				cur.WriteRune(r)
+			}
+			continue
+		}
+		switch r {
+		case '\\':
+			escaped = true
+			inToken = true
+		case '\'', '"':
+			quote = r
+			inToken = true
+		case ' ', '\t', '\n', '\r':
+			if inToken {
+				args = append(args, cur.String())
+				cur.Reset()
+				inToken = false
+			}
+		default:
+			cur.WriteRune(r)
+			inToken = true
+		}
+	}
+	if escaped {
+		return nil, errors.New("extra flags end with a trailing backslash")
+	}
+	if quote != 0 {
+		return nil, errors.New("extra flags have an unclosed quote")
+	}
+	if inToken {
+		args = append(args, cur.String())
+	}
+	return args, nil
 }
 
 type Tag struct {
@@ -247,8 +381,18 @@ func ParseChecklist(notes string) ([]Subtask, string) {
 	lines := strings.Split(notes, "\n")
 	var subs []Subtask
 	var remaining []string
+	inFence := false
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			inFence = !inFence
+			remaining = append(remaining, line)
+			continue
+		}
+		if inFence {
+			remaining = append(remaining, line)
+			continue
+		}
 		lower := strings.ToLower(trimmed)
 		if strings.HasPrefix(lower, "- [ ] ") {
 			subs = append(subs, Subtask{Title: strings.TrimSpace(trimmed[6:])})
@@ -259,6 +403,9 @@ func ParseChecklist(notes string) ([]Subtask, string) {
 			continue
 		}
 		remaining = append(remaining, line)
+	}
+	for len(subs) > 0 && len(remaining) > 0 && strings.TrimSpace(remaining[len(remaining)-1]) == "" {
+		remaining = remaining[:len(remaining)-1]
 	}
 	if len(remaining) == 0 {
 		remaining = []string{""}

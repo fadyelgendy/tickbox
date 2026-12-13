@@ -66,6 +66,14 @@ export function CheckForUpdate(): $CancellablePromise<$models.UpdateInfo | null>
 }
 
 /**
+ * ChooseBinary opens the system file picker to choose an agent executable.
+ * It returns "" if the user cancels.
+ */
+export function ChooseBinary(start: string): $CancellablePromise<string> {
+    return $Call.ByID(620488794, start);
+}
+
+/**
  * ChooseFiles opens the system file picker to choose files to attach.
  * It returns nothing if the user cancels.
  */
@@ -94,8 +102,8 @@ export function CreateProject(name: string): $CancellablePromise<model$0.Project
  * in one step, as the new project dialog asks for both. If the settings
  * can't be saved the project isn't kept.
  */
-export function CreateProjectWithSettings(name: string, sourcePath: string, rules: string, access: string): $CancellablePromise<model$0.Project> {
-    return $Call.ByID(1842748494, name, sourcePath, rules, access).then(($result: any) => {
+export function CreateProjectWithSettings(name: string, sourcePath: string, rules: string, access: string, session: string): $CancellablePromise<model$0.Project> {
+    return $Call.ByID(1842748494, name, sourcePath, rules, access, session).then(($result: any) => {
         return $$createType5($result);
     });
 }
@@ -155,6 +163,14 @@ export function OpenAttachment(id: number): $CancellablePromise<string> {
     return $Call.ByID(1745792827, id);
 }
 
+/**
+ * OpenExternalURL opens an http or https link (for example from Markdown
+ * task notes) in the user's default browser.
+ */
+export function OpenExternalURL(rawURL: string): $CancellablePromise<void> {
+    return $Call.ByID(2134312758, rawURL);
+}
+
 export function ParseDue(text: string): $CancellablePromise<$models.Due> {
     return $Call.ByID(2752464753, text).then(($result: any) => {
         return $$createType7($result);
@@ -177,6 +193,13 @@ export function RenameTag(id: number, name: string): $CancellablePromise<string>
 }
 
 /**
+ * ResetAgentSettings clears custom settings for an agent, restoring defaults.
+ */
+export function ResetAgentSettings(agentID: string): $CancellablePromise<string> {
+    return $Call.ByID(2694646111, agentID);
+}
+
+/**
  * RestartApp starts the program again, which after InstallUpdate is the
  * new version, and closes this window.
  */
@@ -193,11 +216,19 @@ export function ResumeAgent(taskID: number): $CancellablePromise<string> {
 }
 
 /**
- * SaveProjectSettings stores the folder agents work in, the rules they
- * follow, and their access level ("full" or "guarded").
+ * SaveAgentSettings stores per-agent settings configured on the Agents screen.
  */
-export function SaveProjectSettings(id: number, sourcePath: string, rules: string, access: string): $CancellablePromise<string> {
-    return $Call.ByID(1865288677, id, sourcePath, rules, access);
+export function SaveAgentSettings($in: $models.AgentSettingsInput): $CancellablePromise<string> {
+    return $Call.ByID(3063299077, $in);
+}
+
+/**
+ * SaveProjectSettings stores the folder agents work in, the rules they
+ * follow, their access level ("full" or "guarded"), and their session mode
+ * ("separate" or "same").
+ */
+export function SaveProjectSettings(id: number, sourcePath: string, rules: string, access: string, session: string): $CancellablePromise<string> {
+    return $Call.ByID(1865288677, id, sourcePath, rules, access, session);
 }
 
 export function SaveTask($in: $models.TaskInput): $CancellablePromise<$models.SaveResult> {

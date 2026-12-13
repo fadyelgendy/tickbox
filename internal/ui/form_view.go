@@ -81,6 +81,16 @@ func (a App) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		a.form.tags, cmd = a.form.tags.Update(msg)
 	case formNotes:
+		if keyMsg.String() == "ctrl+p" {
+			a.form.notesPreview = !a.form.notesPreview
+			return a, nil
+		}
+		if a.form.notesPreview {
+			return a, nil
+		}
+		if a.form.applyNotesShortcut(keyMsg.String()) {
+			return a, nil
+		}
 		a.form.notes, cmd = a.form.notes.Update(msg)
 	default:
 		return a, nil
@@ -135,7 +145,7 @@ func (a App) saveForm() (App, tea.Cmd) {
 		a.errorText = projectName + " has no source location for " + kind.Name + " to work in. Set it with e in the sidebar, or choose no agent"
 		return a, nil
 	}
-	dbPath := a.dbPath
+	dbPath, session := a.dbPath, a.projectSession(task.ProjectID)
 	return a, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
@@ -148,7 +158,7 @@ func (a App) saveForm() (App, tea.Cmd) {
 		if err != nil {
 			return errorMsg{err}
 		}
-		saved := savedMsg{title: title}
+		saved := savedMsg{title: title, session: session}
 		switch {
 		case unqueue:
 			if err := currentStore.SetPendingAgent(ctx, task.ID, ""); err != nil {
@@ -326,33 +336,25 @@ func (a App) formView() string {
 	dueField := field("Due", dueBody, f.field == formDue, dueWidth)
 	projectDue := lipgloss.JoinHorizontal(lipgloss.Top, project, "  ", dueField)
 
-	// Priority pills.
-	pills := make([]string, 0, 7)
-	for i, name := range []string{"· None", "! Low", "!! Medium", "!!! High"} {
-		foreground := []string{colorPalette.Muted, colorPalette.Low, colorPalette.Medium, colorPalette.Danger}[i]
-		if i == 0 && f.priority == 0 {
-			foreground = colorPalette.Text
+	// Priority selector inline with the agent selector, aligned with Project | Due.
+	priorityWidth := halfWidth
+	agentWidth := dueWidth
+	agentLabel := "Agent"
+	if _, ok := f.agentKind(); ok && f.agentLocked() == "" {
+		projectID := int64(0)
+		if f.project >= 0 && f.project < len(a.projects) {
+			projectID = a.projects[f.project].ID
 		}
-		if i > 0 {
-			pills = append(pills, " ")
-		}
-		if boxed {
-			pills = append(pills, priorityPill(name, i == f.priority, foreground))
-			continue
-		}
-		style := lipgloss.NewStyle().Foreground(c(foreground)).Padding(0, 1)
-		if i == f.priority {
-			pills = append(pills, paint(style.Bold(true).Render(name), tint(foreground)))
-		} else {
-			pills = append(pills, style.Render(name))
+		if a.projectSource(projectID) != "" {
+			agentLabel = sessionFieldLabel(a.projectSession(projectID), agentWidth)
 		}
 	}
-	priority := a.fixedWidth(label("Priority", f.field == formPriority)+"\n"+lipgloss.JoinHorizontal(lipgloss.Center, pills...), innerWidth)
+	priorityAgent := lipgloss.JoinHorizontal(lipgloss.Top,
+		field("Priority", a.formPriorityBody(bodyWidth(priorityWidth)), f.field == formPriority, priorityWidth), "  ",
+		field(agentLabel, a.formAgentBody(bodyWidth(agentWidth)), f.field == formAgent, agentWidth))
 
-	// Tags share their row with the agent selector, which lines up with
-	// the due field. Colourise known tags when the field isn't focused.
-	agentWidth := dueWidth
-	tagsWidth := innerWidth - agentWidth - 2
+	// Full-width tags field. Colourise known tags when the field isn't focused.
+	tagsWidth := innerWidth
 	tagsBody := f.tags.View()
 	if f.field != formTags && strings.TrimSpace(f.tags.Value()) != "" {
 		tagsBody = a.colorTags(f.tags.Value(), bodyWidth(tagsWidth))
@@ -384,17 +386,37 @@ func (a App) formView() string {
 	}
 	buttons := a.rightAlignBlock(lipgloss.JoinHorizontal(lipgloss.Center, cancel, "  ", save), innerWidth)
 
-	agentBody := a.formAgentBody(bodyWidth(agentWidth))
-	tagsAgent := lipgloss.JoinHorizontal(lipgloss.Top,
-		field("Tags", tagsBody, f.field == formTags, tagsWidth), "  ",
-		field("Agent", agentBody, f.field == formAgent, agentWidth))
+	notesLabel := label("Notes", f.field == formNotes)
+	if f.field == formNotes {
+		mode := mutedStyle.Render("Write") + faintStyle.Render("·") + faintStyle.Render("Preview")
+		if f.notesPreview {
+			mode = faintStyle.Render("Write") + faintStyle.Render("·") + accentStyle.Render("Preview")
+		}
+		hints := mode + "  " + faintStyle.Render("^p preview · alt+b/i/c/h/t")
+		room := innerWidth - lipgloss.Width(notesLabel) - 2
+		if room >= lipgloss.Width(hints) {
+			notesLabel += strings.Repeat(" ", innerWidth-lipgloss.Width(notesLabel)-lipgloss.Width(hints)) + hints
+		} else if short := mode + " " + faintStyle.Render("^p"); room >= lipgloss.Width(short) {
+			notesLabel += strings.Repeat(" ", innerWidth-lipgloss.Width(notesLabel)-lipgloss.Width(short)) + short
+		}
+	}
+	notesBody := f.notes.View()
+	if f.notesPreview {
+		notesW := bodyWidth(innerWidth)
+		rendered := renderNotes(f.notes.Value(), notesW)
+		if strings.TrimSpace(f.notes.Value()) == "" {
+			rendered = mutedStyle.Render("Nothing to preview — press ctrl+p to write")
+		}
+		notesBody = strings.Join(fitLines(strings.Split(rendered, "\n"), notesW, max(f.notes.Height(), 1)), "\n")
+	}
+	notesField := a.fixedWidth(notesLabel+"\n"+fieldStyle(f.field == formNotes).Width(innerWidth).Render(notesBody), innerWidth)
 
 	groups := []string{
 		field("Title", f.title.View(), f.field == formTitle, innerWidth),
 		projectDue,
-		priority,
-		tagsAgent,
-		field("Notes", f.notes.View(), f.field == formNotes, innerWidth),
+		priorityAgent,
+		field("Tags", tagsBody, f.field == formTags, tagsWidth),
+		notesField,
 		buttons,
 	}
 	content := []string{header}
@@ -488,6 +510,26 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// formPriorityBody draws the priority selector: ←/→ cycles None → Low →
+// Medium → High, inline alongside the agent selector.
+func (a App) formPriorityBody(width int) string {
+	f := a.form
+	names := []string{"· None", "! Low", "!! Medium", "!!! High"}
+	colors := []string{colorPalette.Muted, colorPalette.Low, colorPalette.Medium, colorPalette.Danger}
+	idx := clamp(f.priority, 0, len(names)-1)
+	style := lipgloss.NewStyle().Foreground(c(colors[idx]))
+	if idx > 0 {
+		style = style.Bold(true)
+	} else if f.field == formPriority {
+		style = textStyle
+	}
+	arrows := mutedStyle.Render("‹ ›")
+	if f.field == formPriority {
+		arrows = accentStyle.Render("‹ ›")
+	}
+	return padRight(style.Render(truncate(names[idx], max(width-4, 4))), max(width-3, 1)) + arrows
 }
 
 // formAgentBody draws the agent selector: ←/→ picks an installed agent to

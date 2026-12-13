@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/fadyelgendy/tickbox/internal/agent"
+	"github.com/fadyelgendy/tickbox/internal/model"
 	"github.com/fadyelgendy/tickbox/internal/openfile"
 )
 
@@ -32,11 +33,13 @@ func (a App) isAgents() bool {
 	return a.project == sidebarAgents && a.tagFilter == "" && a.query == ""
 }
 
-// installedAgentsCount reports how many supported agents are found on PATH.
+// installedAgentsCount reports how many supported agents are enabled and
+// found, taking custom binary paths into account.
 func installedAgentsCount() int {
 	n := 0
+	cfgs := agentConfigs()
 	for _, kind := range agent.Kinds {
-		if agentInstalled(kind) {
+		if usableWith(kind, cfgs) {
 			n++
 		}
 	}
@@ -115,10 +118,15 @@ func (a App) updateAgents(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if !ok {
 			return a, nil
 		}
-		if agentInstalled(kind) {
+		if agentUsable(kind) {
 			return a, a.showToast("✓ " + kind.Name + " is already installed (press o to open its webpage)")
 		}
 		return a.openAgentInstall(kind)
+	case "s":
+		if kind, ok := a.selectedAgent(); ok {
+			return a.openAgentSettingsDialog(kind)
+		}
+		return a, nil
 	case "o":
 		if kind, ok := a.selectedAgent(); ok {
 			return a.openAgentInstall(kind)
@@ -143,10 +151,11 @@ func (a App) agentsView(width, height int) string {
 	if installedTotal == len(agent.Kinds) && len(agent.Kinds) > 0 {
 		summary = lipgloss.NewStyle().Foreground(c(colorPalette.Low)).Bold(true).Render(summaryText)
 	}
+	cfgs := agentConfigs()
 	title := headingStyle.Render("AGENTS")
 	lines := []string{
 		padRight(title, max(innerWidth-lipgloss.Width(summary), 0)) + summary,
-		mutedStyle.Render(truncate("AI coding agents available in TickBox.", innerWidth)),
+		mutedStyle.Render(truncate("AI coding agents available in TickBox · s to manage an agent's settings.", innerWidth)),
 		"",
 	}
 
@@ -154,12 +163,9 @@ func (a App) agentsView(width, height int) string {
 	var cardLines []string
 	for i, kind := range agent.Kinds {
 		selected := a.focus == paneList && i == clamp(a.agentCursor, 0, max(len(agent.Kinds)-1, 0))
-		installed := agentInstalled(kind)
-		path := ""
-		if installed {
-			path = agentPath(kind)
-		}
-		card := renderAgentCard(kind, installed, path, selected, innerWidth)
+		installed := usableWith(kind, cfgs)
+		path := binaryWith(kind, cfgs)
+		card := renderAgentCard(kind, installed, path, selected, innerWidth, cfgOrDefault(cfgs, kind))
 		cardLines = append(cardLines, strings.Split(card, "\n")...)
 		if i < len(agent.Kinds)-1 {
 			cardLines = append(cardLines, "")
@@ -170,14 +176,20 @@ func (a App) agentsView(width, height int) string {
 	} else {
 		for i, kind := range agent.Kinds {
 			selected := a.focus == paneList && i == clamp(a.agentCursor, 0, max(len(agent.Kinds)-1, 0))
-			lines = append(lines, renderCompactAgentRow(kind, agentInstalled(kind), selected, innerWidth))
+			lines = append(lines, renderCompactAgentRow(kind, usableWith(kind, cfgs), selected, innerWidth, cfgOrDefault(cfgs, kind)))
 		}
 	}
 
 	if len(lines)+2 <= innerHeight {
+		if len(lines)+4 <= innerHeight {
+			notice := infoStyle().Render(truncate("ⓘ Separate session is default: each task gets a new session to avoid context poisoning.", innerWidth))
+			lines = append(lines, "", notice)
+		}
 		tip := mutedStyle.Render("Assign an installed agent with ") +
 			keyStyle.Render("A") +
 			mutedStyle.Render(" or in the task form. Press ") +
+			keyStyle.Render("s") +
+			mutedStyle.Render(" to manage settings, ") +
 			keyStyle.Render("r") +
 			mutedStyle.Render(" to check again.")
 		lines = append(lines, "", tip)
@@ -192,7 +204,13 @@ func (a App) agentsView(width, height int) string {
 	return pane(width, height, a.focus == paneList).Render(strings.Join(lines, "\n"))
 }
 
-func renderAgentBadge(installed, selected bool) string {
+func renderAgentBadge(installed, selected bool, cfg model.AgentSettings) string {
+	if !cfg.Enabled {
+		if selected {
+			return accentStyle.Bold(true).Render("[× Disabled]")
+		}
+		return mutedStyle.Render("× Disabled")
+	}
 	if installed {
 		return lipgloss.NewStyle().Foreground(c(colorPalette.Low)).Bold(true).Render("✓ Installed")
 	}
@@ -202,9 +220,9 @@ func renderAgentBadge(installed, selected bool) string {
 	return accentStyle.Bold(true).Render("[↗ Install]")
 }
 
-func renderAgentCard(kind agent.Kind, installed bool, path string, selected bool, width int) string {
+func renderAgentCard(kind agent.Kind, installed bool, path string, selected bool, width int, cfg model.AgentSettings) string {
 	cardInner := max(width-4, 16)
-	badge := renderAgentBadge(installed, selected)
+	badge := renderAgentBadge(installed, selected, cfg)
 
 	prefix := "  "
 	nameStyle := brightStyle
@@ -245,6 +263,9 @@ func renderAgentCard(kind agent.Kind, installed bool, path string, selected bool
 
 	bodyLines := append([]string{top}, descLines...)
 	bodyLines = append(bodyLines, meta)
+	if chips := agentConfigChips(cfg, cardInner); chips != "" {
+		bodyLines = append(bodyLines, chips)
+	}
 	body := strings.Join(bodyLines, "\n")
 	box := paneStyle.Width(width)
 	if selected {
@@ -253,8 +274,8 @@ func renderAgentCard(kind agent.Kind, installed bool, path string, selected bool
 	return box.Render(body)
 }
 
-func renderCompactAgentRow(kind agent.Kind, installed, selected bool, width int) string {
-	badge := renderAgentBadge(installed, selected)
+func renderCompactAgentRow(kind agent.Kind, installed, selected bool, width int, cfg model.AgentSettings) string {
+	badge := renderAgentBadge(installed, selected, cfg)
 	prefix := "  "
 	nameStyle := textStyle
 	if selected {
@@ -270,12 +291,49 @@ func renderCompactAgentRow(kind agent.Kind, installed, selected bool, width int)
 	return row
 }
 
+// agentConfigChips summarises an agent's custom settings on its card.
+func cfgOrDefault(cfgs map[string]model.AgentSettings, kind agent.Kind) model.AgentSettings {
+	if cfg, ok := cfgs[kind.ID]; ok {
+		return cfg
+	}
+	return model.DefaultAgentSettings(kind.ID)
+}
+
+// agentConfigChips summarises an agent's custom settings on its card.
+func agentConfigChips(cfg model.AgentSettings, width int) string {
+	if cfg.IsDefault() {
+		return ""
+	}
+	var chips []string
+	if cfg.Model != "" {
+		chips = append(chips, "model "+cfg.Model)
+	}
+	if cfg.Effort != "" {
+		chips = append(chips, "effort "+cfg.Effort)
+	}
+	if cfg.BinaryPath != "" {
+		chips = append(chips, "custom binary")
+	}
+	if cfg.ExtraArgs != "" {
+		chips = append(chips, "+flags")
+	}
+	if cfg.Instructions != "" {
+		chips = append(chips, "instructions")
+	}
+	if len(chips) == 0 {
+		return ""
+	}
+	line := "  " + strings.Join(chips, " · ")
+	return accentStyle.Render(truncate(line, max(width-2, 8)))
+}
+
 func (a App) agentsHelp() string {
 	kind, ok := a.selectedAgent()
-	if ok && !agentInstalled(kind) {
+	if ok && !agentUsable(kind) {
 		return hint(
 			[2]string{"↑/↓", "choose"},
 			[2]string{"enter", "install"},
+			[2]string{"s", "settings"},
 			[2]string{"r", "refresh"},
 			[2]string{"tab", "sidebar"},
 			[2]string{"?", "help"},
@@ -285,6 +343,7 @@ func (a App) agentsHelp() string {
 	return hint(
 		[2]string{"↑/↓", "choose"},
 		[2]string{"o", "open webpage"},
+		[2]string{"s", "settings"},
 		[2]string{"r", "refresh"},
 		[2]string{"tab", "sidebar"},
 		[2]string{"?", "help"},

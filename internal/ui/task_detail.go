@@ -473,7 +473,7 @@ func taskDetailLeftContent(task model.Task, width int, now time.Time) string {
 	}
 
 	divider := faintStyle.Render(strings.Repeat("╌", max(width, 4)))
-	noteBody := textStyle.Render(wrapText(task.Notes, width))
+	noteBody := renderNotes(task.Notes, width)
 	if strings.TrimSpace(task.Notes) == "" {
 		noteBody = mutedStyle.Render("No notes")
 	}

@@ -79,9 +79,9 @@ func ctx() (context.Context, context.CancelFunc) {
 
 // Query selects the tasks to list, like the TUI's sidebar and views.
 type Query struct {
-	ProjectID   int64  `json:"projectId"`   // 0: Home, which lists the running tasks, unless Tag or AllProjects is set
-	Tag         string `json:"tag"`         // filter by tag across every project
-	View        string `json:"view"`        // all, today, upcoming, done
+	ProjectID   int64  `json:"projectId"` // 0: Home, which lists the running tasks, unless Tag or AllProjects is set
+	Tag         string `json:"tag"`       // filter by tag across every project
+	View        string `json:"view"`      // all, today, upcoming, done
 	Search      string `json:"search"`
 	HideDone    bool   `json:"hideDone"`
 	Sort        string `json:"sort"`        // due, priority, created, title
@@ -122,13 +122,26 @@ type Running struct {
 }
 
 type AgentKind struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Binary      string `json:"binary"`
-	Description string `json:"description"`
-	InstallURL  string `json:"installUrl"`
-	Installed   bool   `json:"installed"`
-	Path        string `json:"path,omitempty"`
+	ID           string              `json:"id"`
+	Name         string              `json:"name"`
+	Binary       string              `json:"binary"`
+	Description  string              `json:"description"`
+	InstallURL   string              `json:"installUrl"`
+	Installed    bool                `json:"installed"`
+	Path         string              `json:"path,omitempty"`
+	DetectedPath string              `json:"detectedPath,omitempty"`
+	Settings     model.AgentSettings `json:"settings"`
+}
+
+// AgentSettingsInput holds per-agent settings submitted from the Agents screen.
+type AgentSettingsInput struct {
+	AgentID      string `json:"agentId"`
+	Enabled      bool   `json:"enabled"`
+	BinaryPath   string `json:"binaryPath"`
+	Model        string `json:"model"`
+	Effort       string `json:"effort"`
+	ExtraArgs    string `json:"extraArgs"`
+	Instructions string `json:"instructions"`
 }
 
 // Snapshot is everything the window shows, loaded in one call.
@@ -204,20 +217,36 @@ func (s *Service) Snapshot(q Query) (Snapshot, error) {
 		}
 		snap.Charts.OpenByPriority = charts.OpenByPriority[:]
 	}
+	allSettings, err := s.db.AllAgentSettings(c)
+	if err != nil {
+		return snap, err
+	}
 	for _, kind := range agent.Kinds {
-		installed := agentInstalled(kind)
-		path := ""
-		if installed {
-			path = agentPath(kind)
+		cfg, ok := allSettings[kind.ID]
+		if !ok {
+			cfg = model.DefaultAgentSettings(kind.ID)
+		}
+		detectedInstalled := agentInstalled(kind)
+		detectedPath := ""
+		if detectedInstalled {
+			detectedPath = agentPath(kind)
+		}
+		installed := detectedInstalled
+		path := detectedPath
+		if cfg.BinaryPath != "" {
+			path = kind.ResolvePath(cfg.BinaryPath)
+			installed = path != ""
 		}
 		snap.Agents = append(snap.Agents, AgentKind{
-			ID:          kind.ID,
-			Name:        kind.Name,
-			Binary:      kind.Binary,
-			Description: kind.Description,
-			InstallURL:  kind.InstallURL,
-			Installed:   installed,
-			Path:        path,
+			ID:           kind.ID,
+			Name:         kind.Name,
+			Binary:       kind.Binary,
+			Description:  kind.Description,
+			InstallURL:   kind.InstallURL,
+			Installed:    installed,
+			Path:         path,
+			DetectedPath: detectedPath,
+			Settings:     cfg,
 		})
 	}
 	if snap.Tasks == nil {
@@ -425,13 +454,14 @@ func (s *Service) SaveTask(in TaskInput) (SaveResult, error) {
 		// The agent only works on a started task; otherwise it waits until
 		// the task is started, leaving time to edit it.
 		started, err := agent.Assign(c, s.db, s.dbPath, task.ID, kind.ID, startAgentRun)
+		sess := sessionLabel(s.projectSession(c, task.ProjectID))
 		switch {
 		case err != nil:
 			res.AgentError = "Saved, but " + kind.Name + " didn't start: " + err.Error()
 		case started:
-			res.Message += " · ▶ " + kind.Name + " is working on it"
+			res.Message += " · ▶ " + kind.Name + " is working on it (" + sess + ")"
 		default:
-			res.Message += " · ◇ " + kind.Name + " starts when you start the task"
+			res.Message += " · ◇ " + kind.Name + " starts when you start the task (" + sess + ")"
 		}
 	}
 	return res, nil
@@ -561,7 +591,7 @@ func (s *Service) SetStatus(id int64, status string) (string, error) {
 			return "", fmt.Errorf("Moved to In progress, but %s didn't start: %w", name, err)
 		}
 		if name != "" {
-			msg += " · ▶ " + name + " is working on it"
+			msg += " · ▶ " + name + " is working on it (" + sessionLabel(s.projectSession(c, task.ProjectID)) + ")"
 		}
 	}
 	return msg, nil
@@ -684,7 +714,7 @@ func (s *Service) ToggleTimer(id int64) (string, error) {
 	case resumed:
 		msg += " · ▶ " + name + " is resuming where it left off"
 	case name != "":
-		msg += " · ▶ " + name + " is working on it"
+		msg += " · ▶ " + name + " is working on it (" + sessionLabel(s.projectSession(c, task.ProjectID)) + ")"
 	}
 	return msg, nil
 }
@@ -771,10 +801,24 @@ func (s *Service) CreateProject(name string) (model.Project, error) {
 	return s.db.CreateProject(c, name)
 }
 
+func sessionLabel(session model.AgentSession) string {
+	if model.ParseAgentSession(string(session)) == model.SessionSame {
+		return "same session"
+	}
+	return "separate session"
+}
+
+func (s *Service) projectSession(c context.Context, projectID int64) model.AgentSession {
+	if p, err := s.db.ProjectByID(c, projectID); err == nil {
+		return model.ParseAgentSession(string(p.AgentSession))
+	}
+	return model.SessionSeparate
+}
+
 // CreateProjectWithSettings makes a project and stores its agent settings
 // in one step, as the new project dialog asks for both. If the settings
 // can't be saved the project isn't kept.
-func (s *Service) CreateProjectWithSettings(name, sourcePath, rules, access string) (model.Project, error) {
+func (s *Service) CreateProjectWithSettings(name, sourcePath, rules, access, session string) (model.Project, error) {
 	c, cancel := ctx()
 	defer cancel()
 	if _, err := store.CleanSourcePath(sourcePath); err != nil {
@@ -784,7 +828,7 @@ func (s *Service) CreateProjectWithSettings(name, sourcePath, rules, access stri
 	if err != nil {
 		return model.Project{}, err
 	}
-	if _, err := s.db.UpdateProjectSettings(c, project.ID, sourcePath, rules, model.ParseAgentAccess(access)); err != nil {
+	if _, err := s.db.UpdateProjectSettings(c, project.ID, sourcePath, rules, model.ParseAgentAccess(access), model.ParseAgentSession(session)); err != nil {
 		_, _ = s.db.DeleteProject(c, project.ID)
 		return model.Project{}, err
 	}
@@ -819,11 +863,12 @@ func (s *Service) DeleteProject(id int64) (string, error) {
 }
 
 // SaveProjectSettings stores the folder agents work in, the rules they
-// follow, and their access level ("full" or "guarded").
-func (s *Service) SaveProjectSettings(id int64, sourcePath, rules, access string) (string, error) {
+// follow, their access level ("full" or "guarded"), and their session mode
+// ("separate" or "same").
+func (s *Service) SaveProjectSettings(id int64, sourcePath, rules, access, session string) (string, error) {
 	c, cancel := ctx()
 	defer cancel()
-	if _, err := s.db.UpdateProjectSettings(c, id, sourcePath, rules, model.ParseAgentAccess(access)); err != nil {
+	if _, err := s.db.UpdateProjectSettings(c, id, sourcePath, rules, model.ParseAgentAccess(access), model.ParseAgentSession(session)); err != nil {
 		return "", err
 	}
 	return "✓ Saved agent settings", nil
@@ -876,10 +921,11 @@ func (s *Service) StartAgent(taskID int64, kindID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	sess := sessionLabel(s.projectSession(c, task.ProjectID))
 	if !started {
-		return "◇ " + kind.Name + " will start on " + quote(task.Title) + " when you start it", nil
+		return "◇ " + kind.Name + " will start on " + quote(task.Title) + " when you start it (" + sess + ")", nil
 	}
-	return "▶ " + kind.Name + " is working on " + quote(task.Title), nil
+	return "▶ " + kind.Name + " is working on " + quote(task.Title) + " (" + sess + ")", nil
 }
 
 // UnassignAgent drops the agent queued on a task before it starts.
@@ -977,4 +1023,46 @@ func (s *Service) OpenAgentInstall(kindID string) (string, error) {
 		return "", fmt.Errorf("couldn't open %s installation page: %w", kind.Name, err)
 	}
 	return "↗ Opened " + kind.Name + " installation page", nil
+}
+
+// SaveAgentSettings stores per-agent settings configured on the Agents screen.
+func (s *Service) SaveAgentSettings(in AgentSettingsInput) (string, error) {
+	kind, ok := agent.Lookup(in.AgentID)
+	if !ok {
+		return "", fmt.Errorf("unknown agent %q", in.AgentID)
+	}
+	c, cancel := ctx()
+	defer cancel()
+	if _, err := s.db.UpdateAgentSettings(c, model.AgentSettings{
+		AgentID:      kind.ID,
+		Enabled:      in.Enabled,
+		BinaryPath:   in.BinaryPath,
+		Model:        in.Model,
+		Effort:       in.Effort,
+		ExtraArgs:    in.ExtraArgs,
+		Instructions: in.Instructions,
+	}); err != nil {
+		return "", err
+	}
+	return "✓ Saved " + kind.Name + " settings", nil
+}
+
+// ResetAgentSettings clears custom settings for an agent, restoring defaults.
+func (s *Service) ResetAgentSettings(agentID string) (string, error) {
+	kind, ok := agent.Lookup(agentID)
+	if !ok {
+		return "", fmt.Errorf("unknown agent %q", agentID)
+	}
+	c, cancel := ctx()
+	defer cancel()
+	if err := s.db.ResetAgentSettings(c, kind.ID); err != nil {
+		return "", err
+	}
+	return "✓ Reset " + kind.Name + " settings to defaults", nil
+}
+
+// OpenExternalURL opens an http or https link (for example from Markdown
+// task notes) in the user's default browser.
+func (s *Service) OpenExternalURL(rawURL string) error {
+	return openURL(rawURL)
 }

@@ -6,6 +6,7 @@
   import NameDialog from './NameDialog.svelte'
   import Picker from './Picker.svelte'
   import ProjectSettings from './ProjectSettings.svelte'
+  import AgentSettingsModal from './AgentSettingsModal.svelte'
   import LogViewer from './LogViewer.svelte'
   import TimeReport from './TimeReport.svelte'
   import Help from './Help.svelte'
@@ -37,6 +38,8 @@
     <NameDialog target={m.target} id={m.id} value={m.value} />
   {:else if m.kind === 'settings'}
     <ProjectSettings project={m.project} />
+  {:else if m.kind === 'agent-settings'}
+    <AgentSettingsModal agent={m.agent} />
   {:else if m.kind === 'log'}
     <LogViewer runId={m.runId} title={m.title} />
   {:else if m.kind === 'report'}
@@ -71,7 +74,7 @@
       subtitle={`“${m.task.title}”`}
       items={agentChoices(m.task)}
       label={(a: AgentChoice) => a.name}
-      disabled={(a: AgentChoice) => !a.installed}
+      disabled={(a: AgentChoice) => !a.installed || a.settings?.enabled === false}
       placeholder="Choose an agent…"
       pick={(a: AgentChoice) => {
         const id = m.task.id // read before closing clears the dialog state
@@ -83,7 +86,7 @@
       {#snippet row(a: AgentChoice)}
         <Icon name={a.resume ? 'play' : 'bot'} size={15} />
         <span class="grow">{a.name}</span>
-        {#if !a.installed}<span class="muted small">not installed</span>{:else if a.resume}<span class="muted small">where it left off</span>{:else if a.id === m.task.pending_agent}<span class="muted small">queued</span>{:else if m.task.agent_run?.resumable}<span class="muted small">start over</span>{/if}
+        {#if !a.installed}<span class="muted small">not installed</span>{:else if a.settings?.enabled === false}<span class="muted small">disabled</span>{:else if a.resume}<span class="muted small">where it left off</span>{:else if a.id === m.task.pending_agent}<span class="muted small">queued</span>{:else if m.task.agent_run?.resumable}<span class="muted small">start over</span>{/if}
       {/snippet}
       {#snippet note()}
         {@const project = app.snap?.projects.find((p) => p.id === m.task.project_id)}
@@ -98,6 +101,20 @@
             <span
               >Runs with <strong>full access</strong>: no permission prompts or sandbox, so it can run any command and change
               any file you can. Change this in {project?.name ?? 'the project'}'s agent settings.</span
+            >
+          </p>
+        {/if}
+        {#if project?.agent_session === 'same'}
+          <p class="muted small session-note">
+            Runs in the <strong>same session</strong>: reuses this project's previous agent conversation across tasks.
+            Change this in {project?.name ?? 'the project'}'s agent settings.
+          </p>
+        {:else}
+          <p class="info-notice session-note">
+            <Icon name="info" size={15} />
+            <span
+              >Runs in a <strong>separate session</strong> (default) to avoid context poisoning between tasks. Change
+              this in {project?.name ?? 'the project'}'s agent settings.</span
             >
           </p>
         {/if}
@@ -131,5 +148,8 @@
   }
   .small {
     font-size: 12px;
+  }
+  .session-note {
+    margin: 8px 0 0;
   }
 </style>

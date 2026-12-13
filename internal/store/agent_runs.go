@@ -83,6 +83,47 @@ func (s *Store) ActiveAgentRuns(ctx context.Context) ([]model.AgentRun, error) {
 	return runs, rows.Err()
 }
 
+// ProjectAgentSession finds the latest recorded agent session in projectID
+// for the given agent and working folder, used when a project is configured
+// to reuse the same session across tasks. If another run for the same
+// project and agent is currently active (excluding excludeRunID), activeRunID
+// is set and sessionID is empty so two concurrent runs don't race on one
+// session file.
+func (s *Store) ProjectAgentSession(ctx context.Context, projectID int64, agent, workdir string, excludeRunID int64) (sessionID string, activeRunID int64, err error) {
+	err = s.DB.QueryRowContext(ctx, `
+SELECT r.id
+FROM agent_runs r
+JOIN tasks t ON t.id = r.task_id
+WHERE t.project_id = ?
+  AND r.agent = ?
+  AND r.id <> ?
+  AND r.status IN ('starting', 'running')
+ORDER BY r.id DESC
+LIMIT 1`, projectID, agent, excludeRunID).Scan(&activeRunID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", 0, err
+	}
+	if activeRunID > 0 {
+		return "", activeRunID, nil
+	}
+	err = s.DB.QueryRowContext(ctx, `
+SELECT r.session_id
+FROM agent_runs r
+JOIN tasks t ON t.id = r.task_id
+WHERE t.project_id = ?
+  AND r.agent = ?
+  AND r.workdir = ?
+  AND r.id <> ?
+  AND r.session_id <> ''
+  AND r.status NOT IN ('starting', 'running')
+ORDER BY r.id DESC
+LIMIT 1`, projectID, agent, workdir, excludeRunID).Scan(&sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", 0, nil
+	}
+	return sessionID, 0, err
+}
+
 // StartAgentRun records a new run of agent on a task, in the task's project
 // source folder. logPath is built from the new run's ID by logPathFor. It
 // refuses when the project has no source location, the task is done, or

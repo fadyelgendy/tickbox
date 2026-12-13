@@ -5,7 +5,9 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -75,6 +77,45 @@ func (k Kind) Installed() bool {
 	return k.Path() != ""
 }
 
+// ResolvePath returns the executable path to run for k, preferring
+// binaryOverride when configured and falling back to PATH lookup for k.Binary.
+// Returns "" if the executable cannot be found.
+func (k Kind) ResolvePath(binaryOverride string) string {
+	raw := strings.TrimSpace(binaryOverride)
+	if raw == "" {
+		return k.Path()
+	}
+	if strings.ContainsAny(raw, `/\`) || raw == "~" {
+		p := raw
+		if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return ""
+			}
+			p = filepath.Join(home, p[1:])
+		}
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			return ""
+		}
+		info, err := os.Stat(abs)
+		if err != nil || info.IsDir() {
+			return ""
+		}
+		return abs
+	}
+	path, err := lookPath(raw)
+	if err != nil {
+		return ""
+	}
+	return path
+}
+
+// InstalledWith reports whether the agent executable can be found using cfg.
+func (k Kind) InstalledWith(cfg model.AgentSettings) bool {
+	return k.ResolvePath(cfg.BinaryPath) != ""
+}
+
 // invocation is everything needed to build an agent's command line.
 type invocation struct {
 	prompt      string
@@ -83,6 +124,7 @@ type invocation struct {
 	dbPath      string
 	summaryPath string // where Codex writes its final message
 	access      model.AgentAccess
+	settings    model.AgentSettings
 	// extraDirs are folders outside workdir the agent may read, such as
 	// the task's attachments.
 	extraDirs []string
@@ -120,6 +162,15 @@ func (k Kind) args(inv invocation) []string {
 			"--mcp-config", string(mcpConfig),
 			"--allowedTools", "mcp__tickbox",
 		}
+		if m := strings.TrimSpace(inv.settings.Model); m != "" {
+			args = append(args, "--model", m)
+		}
+		if effort, ok := model.NormalizeAgentEffort(inv.settings.Effort); ok && effort != "" {
+			args = append(args, "--effort", effort)
+		}
+		if extra, err := model.SplitCLIArgs(inv.settings.ExtraArgs); err == nil && len(extra) > 0 {
+			args = append(args, extra...)
+		}
 		for _, dir := range inv.extraDirs {
 			args = append(args, "--add-dir", dir)
 		}
@@ -150,6 +201,19 @@ func (k Kind) args(inv invocation) []string {
 			"-c", "mcp_servers.tickbox.command=" + string(command),
 			"-c", "mcp_servers.tickbox.args=" + string(mcpArgs),
 		}
+		if m := strings.TrimSpace(inv.settings.Model); m != "" {
+			args = append(args, "-m", m)
+		}
+		if effort, ok := model.NormalizeAgentEffort(inv.settings.Effort); ok && effort != "" {
+			if effort == "max" {
+				effort = "xhigh"
+			}
+			val, _ := json.Marshal(effort)
+			args = append(args, "-c", "model_reasoning_effort="+string(val))
+		}
+		if extra, err := model.SplitCLIArgs(inv.settings.ExtraArgs); err == nil && len(extra) > 0 {
+			args = append(args, extra...)
+		}
 		if inv.resume && inv.sessionID != "" {
 			// exec's options carry over to its resume subcommand.
 			args = append(args, "resume", inv.sessionID)
@@ -168,8 +232,23 @@ func AccessDescription(access model.AgentAccess) string {
 	return "full access: no permission prompts or sandbox; it can run any command and change any file you can"
 }
 
+// SessionDescription explains a session mode in a few words, for logs and
+// settings.
+func SessionDescription(session model.AgentSession) string {
+	if session == model.SessionSame {
+		return "same session: tasks in this project share one agent session to keep prior context"
+	}
+	return "separate session (default): each task runs in a new agent session to avoid context poisoning"
+}
+
 // Prompt is the instruction given to an agent working on task.
 func Prompt(task model.Task, project model.Project) string {
+	return PromptFor(task, project, model.AgentSettings{})
+}
+
+// PromptFor is the instruction given to an agent working on task, including
+// any global instructions configured for that agent on the Agents screen.
+func PromptFor(task model.Task, project model.Project, settings model.AgentSettings) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are working on a task from the user's tickbox task list.\n\n")
 	fmt.Fprintf(&b, "Task #%d: %s\n", task.ID, task.Title)
@@ -208,6 +287,9 @@ func Prompt(task model.Task, project model.Project) string {
 		}
 		fmt.Fprintf(&b, "You can also read them with the tickbox read_attachment tool. Don't edit or move them.\n")
 	}
+	if instructions := strings.TrimSpace(settings.Instructions); instructions != "" {
+		fmt.Fprintf(&b, "\nAgent instructions:\n%s\n", instructions)
+	}
 	if rules := strings.TrimSpace(project.AgentRules); rules != "" {
 		fmt.Fprintf(&b, "\nProject rules. Follow them strictly; they override your defaults:\n%s\n", rules)
 	}
@@ -227,6 +309,11 @@ How to work:
 // that was stopped or interrupted. The session already holds the original
 // task; this restates it as it stands now, since it may have changed.
 func ResumePrompt(task model.Task, project model.Project, prev model.AgentRun) string {
+	return ResumePromptFor(task, project, prev, model.AgentSettings{})
+}
+
+// ResumePromptFor is ResumePrompt with per-agent settings applied.
+func ResumePromptFor(task model.Task, project model.Project, prev model.AgentRun, settings model.AgentSettings) string {
 	why := "was interrupted before it finished (the agent process ended unexpectedly)"
 	if prev.Status == model.AgentCancelled {
 		why = "was stopped by the user before it finished"
@@ -241,7 +328,21 @@ func ResumePrompt(task model.Task, project model.Project, prev model.AgentRun) s
 The task as it stands now (the user may have edited it since):
 
 `)
-	b.WriteString(Prompt(task, project))
+	b.WriteString(PromptFor(task, project, settings))
+	return b.String()
+}
+
+// SharedSessionPrompt is the instruction given to an agent continuing a
+// project's shared session on a new task.
+func SharedSessionPrompt(task model.Task, project model.Project) string {
+	return SharedSessionPromptFor(task, project, model.AgentSettings{})
+}
+
+// SharedSessionPromptFor is SharedSessionPrompt with per-agent settings applied.
+func SharedSessionPromptFor(task model.Task, project model.Project, settings model.AgentSettings) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "You are continuing in this project's shared agent session on a new task. Earlier messages in this session are from previous tasks in the same project and provide context; focus on the new task below.\n\n")
+	b.WriteString(PromptFor(task, project, settings))
 	return b.String()
 }
 

@@ -26,6 +26,7 @@ export type Modal =
   | { kind: 'confirm'; title: string; text: string; confirm: string; run: () => Promise<void> }
   | { kind: 'move'; task: Task }
   | { kind: 'settings'; project: Project | null } // null: a new project
+  | { kind: 'agent-settings'; agent: AgentKind }
   | { kind: 'agent'; task: Task }
   | { kind: 'log'; runId: number; title: string }
   | { kind: 'report' }
@@ -660,6 +661,14 @@ export function confirmRemoveAttachment(att: Attachment) {
 
 export function newProject() {
   app.modal = { kind: 'settings', project: null }
+}
+
+export function openProjectSettings(project: Project) {
+  app.modal = { kind: 'settings', project }
+}
+
+export function openAgentSettings(agent: AgentKind) {
+  app.modal = { kind: 'agent-settings', agent }
 }
 
 export function renameProject(project: Project) {

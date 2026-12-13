@@ -29,7 +29,7 @@ func TestResumeStoppedAgent(t *testing.T) {
 	t.Cleanup(func() { resumeAgentRun = oldResume })
 
 	ctx := context.Background()
-	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), "", model.AccessFull); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), "", model.AccessFull, model.SessionSeparate); err != nil {
 		t.Fatal(err)
 	}
 	task := model.Task{ProjectID: 1, Title: "Fix login", Status: model.StatusInProgress}

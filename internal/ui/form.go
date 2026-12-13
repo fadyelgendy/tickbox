@@ -20,8 +20,8 @@ const (
 	formProject
 	formDue
 	formPriority
-	formTags
 	formAgent
+	formTags
 	formNotes
 	formFields
 )
@@ -39,11 +39,13 @@ type formModel struct {
 	priority int
 	tags     textinput.Model
 	// tagPick is the highlighted existing-tag suggestion.
-	tagPick  int
-	notes    textarea.Model
-	field    formField
-	editing  int64
-	original model.Task
+	tagPick int
+	notes   textarea.Model
+	// notesPreview shows rendered Markdown inside the notes box (toggled with ctrl+p).
+	notesPreview bool
+	field        formField
+	editing      int64
+	original     model.Task
 	// agents are the installed agents offered; agent is the chosen one's
 	// index plus one, or 0 for none.
 	agents []agent.Kind
@@ -103,9 +105,8 @@ func (f *formModel) setSize(width, height int) {
 	contentWidth := max(width-8, 28)
 	inputWidth := clamp(contentWidth-5, 8, 80)
 	f.title.SetWidth(inputWidth)
-	// Tags share a row with the agent selector; see formView.
-	halfWidth := max((contentWidth-2)*9/20, 14)
-	f.tags.SetWidth(max(halfWidth-5, 4))
+	// Tags span the full modal width; priority shares a row with agent.
+	f.tags.SetWidth(inputWidth)
 	// The due input is resized at render time to make room for the preview.
 	f.due.SetWidth(clamp(contentWidth/2-6, 6, 40))
 	f.notes.SetWidth(inputWidth + 1)
@@ -118,7 +119,7 @@ func (f *formModel) load(task model.Task, projects []model.Project) {
 	f.agent = 0
 	f.agents = nil
 	for _, kind := range agent.Kinds {
-		if agentInstalled(kind) {
+		if agentUsable(kind) {
 			f.agents = append(f.agents, kind)
 		}
 	}
@@ -141,6 +142,7 @@ func (f *formModel) load(task model.Task, projects []model.Project) {
 	}
 	f.tags.SetValue(strings.Join(names, " "))
 	f.notes.SetValue(model.FormatChecklist(task.Notes, task.Subtasks))
+	f.notesPreview = false
 	f.focusField(formTitle)
 }
 
@@ -168,6 +170,7 @@ func (f *formModel) reset() {
 	f.tags.Reset()
 	f.tagPick = 0
 	f.notes.Reset()
+	f.notesPreview = false
 	f.dueError = ""
 	f.project = 0
 	f.priority = 0
@@ -236,7 +239,137 @@ func (f *formModel) focusField(field formField) {
 		f.notes.Focus()
 	} else {
 		f.notes.Blur()
+		f.notesPreview = false
 	}
+}
+
+// applyNotesShortcut handles Markdown formatting shortcuts while typing in
+// the TUI notes editor. It reports whether the key was consumed.
+func (f *formModel) applyNotesShortcut(keyStr string) bool {
+	switch keyStr {
+	case "alt+b":
+		f.notes.InsertString("**bold**")
+		return true
+	case "alt+i":
+		f.notes.InsertString("*italic*")
+		return true
+	case "alt+c":
+		f.notes.InsertString("`code`")
+		return true
+	case "alt+k":
+		f.notes.InsertString("[text](https://)")
+		return true
+	case "alt+h":
+		f.toggleNotesLinePrefix("# ")
+		return true
+	case "alt+l":
+		f.toggleNotesLinePrefix("- ")
+		return true
+	case "alt+t":
+		f.toggleNotesLinePrefix("- [ ] ")
+		return true
+	case "alt+q":
+		f.toggleNotesLinePrefix("> ")
+		return true
+	case "enter":
+		return f.continueNotesList()
+	}
+	return false
+}
+
+// toggleNotesLinePrefix adds or removes a Markdown line prefix (like "# ",
+// "- ", "- [ ] ", "> ") on the textarea's current line.
+func (f *formModel) toggleNotesLinePrefix(prefix string) {
+	lines := strings.Split(f.notes.Value(), "\n")
+	row := clamp(f.notes.Line(), 0, max(len(lines)-1, 0))
+	if len(lines) == 0 {
+		lines = []string{""}
+	}
+	if strings.HasPrefix(lines[row], prefix) {
+		lines[row] = strings.TrimPrefix(lines[row], prefix)
+	} else {
+		lines[row] = prefix + lines[row]
+	}
+	f.notes.SetValue(strings.Join(lines, "\n"))
+	for f.notes.Line() > row {
+		f.notes.CursorUp()
+	}
+	for f.notes.Line() < row {
+		f.notes.CursorDown()
+	}
+	f.notes.CursorEnd()
+}
+
+// continueNotesList continues Markdown lists, checklists and blockquotes on
+// Enter, or exits the list when pressing Enter on an empty item.
+func (f *formModel) continueNotesList() bool {
+	lines := strings.Split(f.notes.Value(), "\n")
+	row := f.notes.Line()
+	if row < 0 || row >= len(lines) {
+		return false
+	}
+	line := lines[row]
+	// Only auto-continue when the cursor is at the end of the line.
+	if f.notes.Column() < len([]rune(line)) {
+		return false
+	}
+	indentLen := len(line) - len(strings.TrimLeft(line, " \t"))
+	indent := line[:indentLen]
+	rest := line[indentLen:]
+
+	var nextPrefix string
+	var emptyItem bool
+	switch {
+	case strings.HasPrefix(rest, "- [ ] ") || strings.HasPrefix(rest, "- [x] ") || strings.HasPrefix(rest, "- [X] "):
+		nextPrefix = indent + "- [ ] "
+		emptyItem = strings.TrimSpace(rest[6:]) == ""
+	case strings.HasPrefix(rest, "- ") || strings.HasPrefix(rest, "* "):
+		nextPrefix = indent + rest[:2]
+		emptyItem = strings.TrimSpace(rest[2:]) == ""
+	case strings.HasPrefix(rest, "> "):
+		nextPrefix = indent + "> "
+		emptyItem = strings.TrimSpace(rest[2:]) == ""
+	default:
+		if num, body, ok := markdownOrdered(rest); ok {
+			n := 0
+			for i := 0; i < len(num)-1; i++ {
+				n = n*10 + int(num[i]-'0')
+			}
+			sep := num[len(num)-1:]
+			nextPrefix = indent + stringInt(n+1) + sep + " "
+			emptyItem = strings.TrimSpace(body) == ""
+		} else {
+			return false
+		}
+	}
+	if emptyItem {
+		lines[row] = ""
+		f.notes.SetValue(strings.Join(lines, "\n"))
+		for f.notes.Line() > row {
+			f.notes.CursorUp()
+		}
+		for f.notes.Line() < row {
+			f.notes.CursorDown()
+		}
+		f.notes.CursorStart()
+		return true
+	}
+	f.notes.InsertString("\n" + nextPrefix)
+	return true
+}
+
+func stringInt(n int) string {
+	if n <= 0 {
+		return "1"
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	return string(buf[i:])
 }
 
 func focusToggle(input *textinput.Model, focused bool) {

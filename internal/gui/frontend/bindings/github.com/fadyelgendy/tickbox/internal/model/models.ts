@@ -97,6 +97,62 @@ export class AgentRun {
 }
 
 /**
+ * AgentSession controls how agent sessions are managed across tasks in a project.
+ */
+export enum AgentSession {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * SessionSeparate starts a fresh agent session for each task (the default),
+     * preventing context from earlier tasks from poisoning later ones.
+     */
+    SessionSeparate = "separate",
+
+    /**
+     * SessionSame reuses the project's existing agent session across tasks so
+     * the agent keeps prior conversation context and decisions.
+     */
+    SessionSame = "same",
+};
+
+/**
+ * AgentSettings stores per-agent overrides configured from the Agents
+ * screen. Empty fields defer to the agent CLI's own defaults.
+ */
+export class AgentSettings {
+    "agent_id": string;
+    "enabled": boolean;
+    "binary_path"?: string;
+    "model"?: string;
+    "effort"?: string;
+    "extra_args"?: string;
+    "instructions"?: string;
+
+    /** Creates a new AgentSettings instance. */
+    constructor($$source: Partial<AgentSettings> = {}) {
+        if (!("agent_id" in $$source)) {
+            this["agent_id"] = "";
+        }
+        if (!("enabled" in $$source)) {
+            this["enabled"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AgentSettings instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AgentSettings {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AgentSettings($$parsedSource as Partial<AgentSettings>);
+    }
+}
+
+/**
  * AgentStatus is where an AI agent run is in its life.
  */
 export enum AgentStatus {
@@ -203,6 +259,12 @@ export class Project {
      */
     "agent_access": AgentAccess;
 
+    /**
+     * AgentSession controls whether tasks run in separate agent sessions
+     * (SessionSeparate, the default) or reuse one session per agent (SessionSame).
+     */
+    "agent_session": AgentSession;
+
     /** Creates a new Project instance. */
     constructor($$source: Partial<Project> = {}) {
         if (!("id" in $$source)) {
@@ -225,6 +287,9 @@ export class Project {
         }
         if (!("agent_access" in $$source)) {
             this["agent_access"] = AgentAccess.$zero;
+        }
+        if (!("agent_session" in $$source)) {
+            this["agent_session"] = AgentSession.$zero;
         }
 
         Object.assign(this, $$source);

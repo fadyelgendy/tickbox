@@ -17,6 +17,8 @@ export class AgentKind {
     "installUrl": string;
     "installed": boolean;
     "path"?: string;
+    "detectedPath"?: string;
+    "settings": model$0.AgentSettings;
 
     /** Creates a new AgentKind instance. */
     constructor($$source: Partial<AgentKind> = {}) {
@@ -38,6 +40,9 @@ export class AgentKind {
         if (!("installed" in $$source)) {
             this["installed"] = false;
         }
+        if (!("settings" in $$source)) {
+            this["settings"] = (new model$0.AgentSettings());
+        }
 
         Object.assign(this, $$source);
     }
@@ -46,7 +51,11 @@ export class AgentKind {
      * Creates a new AgentKind instance from a string or object.
      */
     static createFrom($$source: any = {}): AgentKind {
+        const $$createField8_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("settings" in $$parsedSource) {
+            $$parsedSource["settings"] = $$createField8_0($$parsedSource["settings"]);
+        }
         return new AgentKind($$parsedSource as Partial<AgentKind>);
     }
 }
@@ -78,12 +87,60 @@ export class AgentLog {
      * Creates a new AgentLog instance from a string or object.
      */
     static createFrom($$source: any = {}): AgentLog {
-        const $$createField0_0 = $$createType0;
+        const $$createField0_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("run" in $$parsedSource) {
             $$parsedSource["run"] = $$createField0_0($$parsedSource["run"]);
         }
         return new AgentLog($$parsedSource as Partial<AgentLog>);
+    }
+}
+
+/**
+ * AgentSettingsInput holds per-agent settings submitted from the Agents screen.
+ */
+export class AgentSettingsInput {
+    "agentId": string;
+    "enabled": boolean;
+    "binaryPath": string;
+    "model": string;
+    "effort": string;
+    "extraArgs": string;
+    "instructions": string;
+
+    /** Creates a new AgentSettingsInput instance. */
+    constructor($$source: Partial<AgentSettingsInput> = {}) {
+        if (!("agentId" in $$source)) {
+            this["agentId"] = "";
+        }
+        if (!("enabled" in $$source)) {
+            this["enabled"] = false;
+        }
+        if (!("binaryPath" in $$source)) {
+            this["binaryPath"] = "";
+        }
+        if (!("model" in $$source)) {
+            this["model"] = "";
+        }
+        if (!("effort" in $$source)) {
+            this["effort"] = "";
+        }
+        if (!("extraArgs" in $$source)) {
+            this["extraArgs"] = "";
+        }
+        if (!("instructions" in $$source)) {
+            this["instructions"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AgentSettingsInput instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AgentSettingsInput {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AgentSettingsInput($$parsedSource as Partial<AgentSettingsInput>);
     }
 }
 
@@ -154,8 +211,8 @@ export class Charts {
      * Creates a new Charts instance from a string or object.
      */
     static createFrom($$source: any = {}): Charts {
-        const $$createField0_0 = $$createType2;
-        const $$createField1_0 = $$createType3;
+        const $$createField0_0 = $$createType3;
+        const $$createField1_0 = $$createType4;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("days" in $$parsedSource) {
             $$parsedSource["days"] = $$createField0_0($$parsedSource["days"]);
@@ -235,7 +292,7 @@ export class Preview {
      * Creates a new Preview instance from a string or object.
      */
     static createFrom($$source: any = {}): Preview {
-        const $$createField0_0 = $$createType4;
+        const $$createField0_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("attachment" in $$parsedSource) {
             $$parsedSource["attachment"] = $$createField0_0($$parsedSource["attachment"]);
@@ -501,14 +558,14 @@ export class Snapshot {
      * Creates a new Snapshot instance from a string or object.
      */
     static createFrom($$source: any = {}): Snapshot {
-        const $$createField0_0 = $$createType6;
-        const $$createField1_0 = $$createType8;
-        const $$createField2_0 = $$createType10;
-        const $$createField4_0 = $$createType11;
-        const $$createField5_0 = $$createType12;
-        const $$createField6_0 = $$createType14;
-        const $$createField7_0 = $$createType10;
-        const $$createField8_0 = $$createType16;
+        const $$createField0_0 = $$createType7;
+        const $$createField1_0 = $$createType9;
+        const $$createField2_0 = $$createType11;
+        const $$createField4_0 = $$createType12;
+        const $$createField5_0 = $$createType13;
+        const $$createField6_0 = $$createType15;
+        const $$createField7_0 = $$createType11;
+        const $$createField8_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("projects" in $$parsedSource) {
             $$parsedSource["projects"] = $$createField0_0($$parsedSource["projects"]);
@@ -691,20 +748,21 @@ export class UpdateInfo {
 }
 
 // Private type creation functions
-const $$createType0 = model$0.AgentRun.createFrom;
-const $$createType1 = ChartDay.createFrom;
-const $$createType2 = $Create.Array($$createType1);
-const $$createType3 = $Create.Array($Create.Any);
-const $$createType4 = model$0.Attachment.createFrom;
-const $$createType5 = model$0.Project.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = model$0.Tag.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = model$0.Task.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = Stats.createFrom;
-const $$createType12 = Charts.createFrom;
-const $$createType13 = Running.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = AgentKind.createFrom;
-const $$createType16 = $Create.Array($$createType15);
+const $$createType0 = model$0.AgentSettings.createFrom;
+const $$createType1 = model$0.AgentRun.createFrom;
+const $$createType2 = ChartDay.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = $Create.Array($Create.Any);
+const $$createType5 = model$0.Attachment.createFrom;
+const $$createType6 = model$0.Project.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = model$0.Tag.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = model$0.Task.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = Stats.createFrom;
+const $$createType13 = Charts.createFrom;
+const $$createType14 = Running.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = AgentKind.createFrom;
+const $$createType17 = $Create.Array($$createType16);

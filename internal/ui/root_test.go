@@ -295,8 +295,12 @@ func TestShiftTabMovesBackward(t *testing.T) {
 	app = applyUpdate(t, app, keyPress("a", 'a'))
 	app.form.focusField(formTags)
 	app = applyUpdate(t, app, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
+	if app.form.field != formAgent {
+		t.Fatalf("field after shift+tab from tags = %v, want agent", app.form.field)
+	}
+	app = applyUpdate(t, app, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
 	if app.form.field != formPriority {
-		t.Fatalf("field after shift+tab = %v, want priority", app.form.field)
+		t.Fatalf("field after second shift+tab = %v, want priority", app.form.field)
 	}
 }
 
@@ -563,7 +567,8 @@ func TestSidebarProjectManagement(t *testing.T) {
 	app = typeText(t, app, dir)
 	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // source -> access
 	app = applyUpdate(t, app, specialKey(tea.KeyRight))
-	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // access -> rules
+	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // access -> session
+	app = applyUpdate(t, app, specialKey(tea.KeyEnter)) // session -> rules
 	app = typeText(t, app, "Run tests")
 	app, cmd := appUpdate(t, app, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	app, _ = appUpdate(t, app, cmd())
@@ -575,8 +580,8 @@ func TestSidebarProjectManagement(t *testing.T) {
 	if project.Name != "Quarterly" {
 		t.Fatalf("selected project = %q, want new project selected", project.Name)
 	}
-	if project.SourcePath != dir || project.AgentRules != "Run tests" || project.AgentAccess != model.AccessGuarded {
-		t.Fatalf("new project settings = %q %q %q", project.SourcePath, project.AgentRules, project.AgentAccess)
+	if project.SourcePath != dir || project.AgentRules != "Run tests" || project.AgentAccess != model.AccessGuarded || project.AgentSession != model.SessionSeparate {
+		t.Fatalf("new project settings = %q %q %q %q", project.SourcePath, project.AgentRules, project.AgentAccess, project.AgentSession)
 	}
 
 	// A duplicate name is refused in the dialog.

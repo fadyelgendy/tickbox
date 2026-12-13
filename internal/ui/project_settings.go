@@ -27,15 +27,17 @@ type projectSettings struct {
 	nameInput  textinput.Model
 	source     textinput.Model
 	access     model.AgentAccess
+	session    model.AgentSession
 	rules      textarea.Model
 	field      settingsField
 	confirming bool // asking whether to discard unsaved changes
 	errorText  string
 	browser    folderBrowser // choosing the source folder
 
-	origSource string
-	origAccess model.AgentAccess
-	origRules  string
+	origSource  string
+	origAccess  model.AgentAccess
+	origSession model.AgentSession
+	origRules   string
 }
 
 type settingsField int
@@ -44,6 +46,7 @@ const (
 	settingsName settingsField = iota // only while creating a project
 	settingsSource
 	settingsAccess
+	settingsSession
 	settingsRules
 	settingsFields
 )
@@ -59,7 +62,8 @@ func newProjectSettings() projectSettings {
 
 func (p projectSettings) dirty() bool {
 	return strings.TrimSpace(p.source.Value()) != p.origSource || p.access != p.origAccess ||
-		strings.TrimSpace(p.rules.Value()) != p.origRules || strings.TrimSpace(p.nameInput.Value()) != ""
+		p.session != p.origSession || strings.TrimSpace(p.rules.Value()) != p.origRules ||
+		strings.TrimSpace(p.nameInput.Value()) != ""
 }
 
 // firstField is the top field: the name while creating, else the source.
@@ -116,6 +120,8 @@ func (a App) openNewProject() (tea.Model, tea.Cmd) {
 	s.creating = true
 	s.access = model.ParseAgentAccess("")
 	s.origAccess = s.access
+	s.session = model.ParseAgentSession("")
+	s.origSession = s.session
 	a.settings = s
 	a.sizeProjectSettings()
 	a.settings.focus(settingsName)
@@ -135,6 +141,8 @@ func (a App) openProjectSettings() (tea.Model, tea.Cmd) {
 	s.origSource, s.origRules = project.SourcePath, project.AgentRules
 	s.access = model.ParseAgentAccess(string(project.AgentAccess))
 	s.origAccess = s.access
+	s.session = model.ParseAgentSession(string(project.AgentSession))
+	s.origSession = s.session
 	s.source.SetValue(project.SourcePath)
 	s.source.CursorEnd()
 	s.rules.SetValue(project.AgentRules)
@@ -157,7 +165,7 @@ func (a App) settingsWidth() int      { return a.formWidth() }
 func (a App) settingsInnerWidth() int { return max(a.settingsWidth()-8, 28) }
 
 // settingsChrome is how many rows the dialog needs besides the rules text.
-const settingsChrome = 21
+const settingsChrome = 30
 
 // settingsRulesHeight gives the rules box what's left above the status bar
 // once the rest of the dialog fits, keeping a row of backdrop above and
@@ -165,14 +173,18 @@ const settingsChrome = 21
 func (a App) settingsRulesHeight() int {
 	backdrop := a.height - 2 - 2*a.verticalMargin()
 	chrome := a.settingsChromeRows()
-	return clamp(backdrop-chrome-2, 3, 10)
+	return clamp(backdrop-chrome-2, 2, 10)
 }
 
 // settingsTight reports whether the dialog drops its subject line and
-// spacing to fit a short terminal; only the longer new project dialog does.
+// spacing to fit a short terminal.
 func (a App) settingsTight() bool {
 	backdrop := a.height - 2 - 2*a.verticalMargin()
-	return a.settings.creating && backdrop < settingsChrome+settingsNameRows+3+2
+	needed := settingsChrome
+	if a.settings.creating {
+		needed += settingsNameRows
+	}
+	return backdrop < needed+3+2
 }
 
 func (a App) settingsChromeRows() int {
@@ -181,14 +193,22 @@ func (a App) settingsChromeRows() int {
 		chrome += settingsNameRows
 	}
 	if a.settingsTight() {
-		chrome -= settingsTightRows
+		if a.settings.creating {
+			chrome -= settingsTightCreateRows
+		} else {
+			chrome -= settingsTightRows
+		}
 	}
 	return chrome
 }
 
 // settingsTightRows is what the tight layout saves: the subject line and
-// the blank line after each section above the rules.
+// the blank lines between sections.
 const settingsTightRows = 5
+
+// settingsTightCreateRows also trims outer vertical padding and non-error
+// helper captions when creating a project on a short terminal.
+const settingsTightCreateRows = 10
 
 // settingsNameRows is what the name field adds while creating a project.
 const settingsNameRows = 6
@@ -259,6 +279,16 @@ func (a App) updateProjectSettings(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return a, nil
+	case s.field == settingsSession:
+		switch keyMsg.String() {
+		case "left", "right", "h", "l", "space", " ":
+			if s.session == model.SessionSeparate {
+				s.session = model.SessionSame
+			} else {
+				s.session = model.SessionSeparate
+			}
+		}
+		return a, nil
 	}
 	var cmd tea.Cmd
 	switch s.field {
@@ -298,7 +328,7 @@ func (a App) saveProjectSettings() (tea.Model, tea.Cmd) {
 		a.settings.focus(settingsSource)
 		return a, nil
 	}
-	source, rules, access := s.source.Value(), s.rules.Value(), s.access
+	source, rules, access, session := s.source.Value(), s.rules.Value(), s.access, s.session
 	if s.creating {
 		return a, func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -307,7 +337,7 @@ func (a App) saveProjectSettings() (tea.Model, tea.Cmd) {
 			if err != nil {
 				return projectSettingsSavedMsg{err: err}
 			}
-			if _, err := currentStore.UpdateProjectSettings(ctx, project.ID, source, rules, access); err != nil {
+			if _, err := currentStore.UpdateProjectSettings(ctx, project.ID, source, rules, access, session); err != nil {
 				return projectSettingsSavedMsg{id: project.ID, created: true, err: err}
 			}
 			return projectSettingsSavedMsg{id: project.ID, created: true, message: "✓ Created project " + project.Name}
@@ -317,7 +347,7 @@ func (a App) saveProjectSettings() (tea.Model, tea.Cmd) {
 	return a, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		if _, err := currentStore.UpdateProjectSettings(ctx, id, source, rules, access); err != nil {
+		if _, err := currentStore.UpdateProjectSettings(ctx, id, source, rules, access, session); err != nil {
 			return projectSettingsSavedMsg{id: id, err: err}
 		}
 		return projectSettingsSavedMsg{id: id, message: "✓ Saved agent settings for " + name}
@@ -382,8 +412,10 @@ func (a App) projectSettingsView() string {
 		content = append(content,
 			label("Name", s.field == settingsName),
 			box(s.field == settingsName).Render(s.nameInput.View()),
-			nameHelp,
 		)
+		if !tight || (s.errorText != "" && s.field == settingsName) {
+			content = append(content, nameHelp)
+		}
 		content = append(content, gap()...)
 	}
 	content = append(content,
@@ -399,15 +431,27 @@ func (a App) projectSettingsView() string {
 	)
 	content = append(content, gap()...)
 	content = append(content,
+		label("Agent session", s.field == settingsSession),
+		box(s.field == settingsSession).Render(a.sessionChoice(s.session, s.field == settingsSession, inner-5)),
+	)
+	content = append(content, sessionHelp(s.session, inner)...)
+	content = append(content, gap()...)
+	content = append(content,
 		label("Agent rules", s.field == settingsRules),
 		box(s.field == settingsRules).Render(s.rules.View()),
-		rulesHelp,
 	)
+	if !(tight && s.creating) {
+		content = append(content, rulesHelp)
+	}
 	if s.confirming {
 		content = append(content, confirmBox("Discard unsaved changes?  y yes  n no", inner))
 	}
 	body := lipgloss.JoinVertical(lipgloss.Left, content...)
-	modal := lipgloss.NewStyle().Padding(1, 3).Width(width - 2).Render(a.fixedWidth(body, inner))
+	padY := 1
+	if tight && s.creating {
+		padY = 0
+	}
+	modal := lipgloss.NewStyle().Padding(padY, 3).Width(width - 2).Render(a.fixedWidth(body, inner))
 	return paint(formModalStyle.Render(modal), colorPalette.Surface)
 }
 
@@ -439,4 +483,41 @@ func accessHelp(access model.AgentAccess, width int) string {
 // warningStyle is for cautions, in the palette's current amber.
 func warningStyle() lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(c(colorPalette.Medium))
+}
+
+// infoStyle is for informational notices, in the palette's info colour.
+func infoStyle() lipgloss.Style {
+	return lipgloss.NewStyle().Foreground(c(colorPalette.Info))
+}
+
+// sessionChoice draws the two session modes with the chosen one marked;
+// ←/→ or space switches while the field is focused.
+func (a App) sessionChoice(session model.AgentSession, focused bool, width int) string {
+	option := func(name string, on bool) string {
+		if on {
+			return brightStyle.Render("● " + name)
+		}
+		return mutedStyle.Render("○ " + name)
+	}
+	choice := option("Separate session (default)", session == model.SessionSeparate) + "   " + option("Same session", session == model.SessionSame)
+	if focused {
+		arrows := accentStyle.Render("‹ ›")
+		return padRight(choice, max(width-3, lipgloss.Width(choice)+1)) + arrows
+	}
+	return choice
+}
+
+// sessionHelp describes the functionality of both session modes and notifies
+// the user that separate session is the default.
+func sessionHelp(session model.AgentSession, width int) []string {
+	sepStyle, sameStyle := faintStyle, faintStyle
+	if session == model.SessionSeparate {
+		sepStyle = infoStyle()
+	} else {
+		sameStyle = mutedStyle
+	}
+	return []string{
+		sepStyle.Render(truncate("Separate: new session per task; avoids context poisoning.", width)),
+		sameStyle.Render(truncate("Same: shares one session across tasks to keep context.", width)),
+	}
 }

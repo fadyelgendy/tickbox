@@ -32,7 +32,17 @@ func Start(ctx context.Context, db *store.Store, dbPath string, taskID int64, ki
 	if !ok {
 		return model.AgentRun{}, fmt.Errorf("unknown agent %q", kindID)
 	}
-	if !kind.Installed() {
+	cfg, err := db.AgentSettings(ctx, kind.ID)
+	if err != nil {
+		cfg = model.DefaultAgentSettings(kind.ID)
+	}
+	if !cfg.Enabled {
+		return model.AgentRun{}, fmt.Errorf("%s is disabled in Agents settings", kind.Name)
+	}
+	if kind.ResolvePath(cfg.BinaryPath) == "" {
+		if cfg.BinaryPath != "" {
+			return model.AgentRun{}, fmt.Errorf("%s binary %q was not found", kind.Name, cfg.BinaryPath)
+		}
 		return model.AgentRun{}, fmt.Errorf("%s isn't installed: %q was not found on PATH", kind.Name, kind.Binary)
 	}
 	exe, err := executable()
@@ -64,7 +74,17 @@ func Resume(ctx context.Context, db *store.Store, dbPath string, prev model.Agen
 	if !ok {
 		return model.AgentRun{}, fmt.Errorf("unknown agent %q", prev.Agent)
 	}
-	if !kind.Installed() {
+	cfg, err := db.AgentSettings(ctx, kind.ID)
+	if err != nil {
+		cfg = model.DefaultAgentSettings(kind.ID)
+	}
+	if !cfg.Enabled {
+		return model.AgentRun{}, fmt.Errorf("%s is disabled in Agents settings", kind.Name)
+	}
+	if kind.ResolvePath(cfg.BinaryPath) == "" {
+		if cfg.BinaryPath != "" {
+			return model.AgentRun{}, fmt.Errorf("%s binary %q was not found", kind.Name, cfg.BinaryPath)
+		}
 		return model.AgentRun{}, fmt.Errorf("%s isn't installed: %q was not found on PATH", kind.Name, kind.Binary)
 	}
 	exe, err := executable()

@@ -15,6 +15,8 @@
   // svelte-ignore state_referenced_locally
   let access = $state<'full' | 'guarded'>(project?.agent_access === 'guarded' ? 'guarded' : 'full')
   // svelte-ignore state_referenced_locally
+  let session = $state<'separate' | 'same'>(project?.agent_session === 'same' ? 'same' : 'separate')
+  // svelte-ignore state_referenced_locally
   let rules = $state(project?.agent_rules ?? '')
   let nameError = $state('')
   let error = $state('')
@@ -40,7 +42,7 @@
       }
       saving = true
       try {
-        const created = await api.CreateProjectWithSettings(trimmed, source, rules, access)
+        const created = await api.CreateProjectWithSettings(trimmed, source, rules, access, session)
         app.modal = null
         toast('✓ Created ' + created.name)
         selectProject(created.id)
@@ -56,7 +58,7 @@
     if (!project) return
     saving = true
     try {
-      toast(await api.SaveProjectSettings(project.id, source, rules, access))
+      toast(await api.SaveProjectSettings(project.id, source, rules, access, session))
       app.modal = null
       await reload()
     } catch (err) {
@@ -142,11 +144,60 @@
       {/if}
     </div>
     <div>
+      <span class="label" id="session-label">Agent session</span>
+      <div class="session-options" role="radiogroup" aria-labelledby="session-label">
+        <button
+          type="button"
+          class="session-card"
+          role="radio"
+          aria-checked={session === 'separate'}
+          class:on={session === 'separate'}
+          onclick={() => (session = 'separate')}
+        >
+          <div class="session-card-head">
+            <span class="radio-dot" aria-hidden="true"></span>
+            <strong>Separate session</strong>
+            <span class="default-pill">Default</span>
+          </div>
+          <p>
+            Starts a fresh agent session for each task so earlier tasks don't leak into or poison the context of new
+            ones. Stopped or interrupted tasks still resume their own session.
+          </p>
+        </button>
+        <button
+          type="button"
+          class="session-card"
+          role="radio"
+          aria-checked={session === 'same'}
+          class:on={session === 'same'}
+          onclick={() => (session = 'same')}
+        >
+          <div class="session-card-head">
+            <span class="radio-dot" aria-hidden="true"></span>
+            <strong>Same session</strong>
+          </div>
+          <p>
+            Reuses one shared session per agent across tasks in this project so the agent retains previous conversation
+            context and decisions (may accumulate or drift context over time).
+          </p>
+        </button>
+      </div>
+      {#if session === 'separate'}
+        <p class="info-notice access-note">
+          <Icon name="info" size={15} />
+          <span>
+            Session separation is enabled by default so every task starts with clean context and avoids context
+            poisoning.
+          </span>
+        </p>
+      {/if}
+    </div>
+    <div>
       <label class="label" for="rules">Rules for agents</label>
       <textarea
         id="rules"
         class="input"
-        rows={creating ? 6 : 9}
+        rows={creating ? 4 : 6}
         bind:value={rules}
         placeholder={'Run the tests before finishing.\nDon\'t touch the migrations folder.'}
       ></textarea>
@@ -179,6 +230,69 @@
   }
   .access-note {
     margin: 8px 0 0;
+  }
+  .session-options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .session-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.14s ease, background 0.14s ease;
+  }
+  .session-card:hover {
+    border-color: var(--border-strong);
+  }
+  .session-card.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  }
+  .session-card-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--bright);
+  }
+  .radio-dot {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--muted);
+  }
+  .session-card.on .radio-dot {
+    border-color: var(--accent);
+    background: var(--accent);
+    box-shadow: inset 0 0 0 2px var(--surface);
+  }
+  .default-pill {
+    margin-left: auto;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--info);
+    background: color-mix(in srgb, var(--info) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--info) 35%, transparent);
+  }
+  .session-card p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--muted);
+  }
+  .session-card.on p {
+    color: var(--text);
   }
   .error {
     padding: 8px 12px;

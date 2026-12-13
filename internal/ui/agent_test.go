@@ -67,7 +67,7 @@ func TestAssignAgentFlow(t *testing.T) {
 	if app.agentDialog.open || !strings.Contains(app.errorText, "source location") {
 		t.Fatalf("no source: open=%v err=%q", app.agentDialog.open, app.errorText)
 	}
-	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), "", model.AccessFull); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, 1, t.TempDir(), "", model.AccessFull, model.SessionSeparate); err != nil {
 		t.Fatal(err)
 	}
 	app = settle(t, app)
@@ -77,7 +77,7 @@ func TestAssignAgentFlow(t *testing.T) {
 		t.Fatal("A did not open the agent dialog")
 	}
 	view := ansi.Strip(app.View().Content)
-	if !strings.Contains(view, "Assign an agent") || !strings.Contains(view, "Claude Code") || !strings.Contains(view, "not installed") {
+	if !strings.Contains(view, "Assign an agent") || !strings.Contains(view, "Claude Code") || !strings.Contains(view, "not installed") || !strings.Contains(view, "Separate session (default)") {
 		t.Fatalf("dialog view:\n%s", view)
 	}
 	// Codex isn't installed: choosing it is refused.
@@ -116,6 +116,9 @@ func TestAssignAgentFlow(t *testing.T) {
 	}
 	if !strings.Contains(app.toast, "Claude Code is working on it") {
 		t.Fatalf("toast = %q", app.toast)
+	}
+	if !strings.Contains(app.toast, "separate session") {
+		t.Fatalf("toast didn't notify separate session default: %q", app.toast)
 	}
 	selected := app.selectedTask()
 	if selected.AgentRun == nil || selected.AgentRun.Status != model.AgentRunning || selected.Status != model.StatusInProgress || selected.PendingAgent != "" {

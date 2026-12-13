@@ -9,6 +9,7 @@ export {
 export {
     AgentKind,
     AgentLog,
+    AgentSettingsInput,
     ChartDay,
     Charts,
     Due,

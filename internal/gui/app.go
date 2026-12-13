@@ -143,6 +143,38 @@ func (s *Service) ChooseFolder(start string) (string, error) {
 	return path, nil
 }
 
+// ChooseBinary opens the system file picker to choose an agent executable.
+// It returns "" if the user cancels.
+func (s *Service) ChooseBinary(start string) (string, error) {
+	app := application.Get()
+	if app == nil {
+		return "", nil
+	}
+	dir := expandHome(strings.TrimSpace(start))
+	if dir != "" {
+		if info, err := os.Stat(dir); err == nil && !info.IsDir() {
+			dir = filepath.Dir(dir)
+		}
+	}
+	if info, err := os.Stat(dir); dir == "" || err != nil || !info.IsDir() {
+		dir, _ = os.UserHomeDir()
+	}
+	dialog := app.Dialog.OpenFile().
+		CanChooseFiles(true).
+		CanChooseDirectories(false).
+		SetTitle("Choose agent executable").
+		SetButtonText("Choose").
+		SetDirectory(dir)
+	if window := app.Window.Current(); window != nil {
+		dialog = dialog.AttachToWindow(window)
+	}
+	path, err := dialog.PromptForSingleSelection()
+	if err != nil || path == "" {
+		return "", err
+	}
+	return path, nil
+}
+
 // ChooseFiles opens the system file picker to choose files to attach.
 // It returns nothing if the user cancels.
 func (s *Service) ChooseFiles() ([]string, error) {

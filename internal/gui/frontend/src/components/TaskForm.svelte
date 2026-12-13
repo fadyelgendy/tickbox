@@ -4,6 +4,7 @@
   import { priorities, agentStatusText } from '../lib/format'
   import Modal from './Modal.svelte'
   import Calendar from './Calendar.svelte'
+  import MarkdownEditor from './MarkdownEditor.svelte'
   import Icon from './Icon.svelte'
 
   let { input, agentLocked }: { input: TaskInput; agentLocked: string } = $props()
@@ -42,6 +43,7 @@
   const project = $derived(projects.find((p) => p.id === form.projectId))
   const noSource = $derived(!!form.agent && !project?.source_path)
   const fullAccess = $derived(project?.agent_access !== 'guarded')
+  const sameSession = $derived(project?.agent_session === 'same')
   // Agents only work on started tasks; on others the agent waits.
   const startsNow = editing ? task?.status === 'in_progress' : form.status === 'in_progress'
   const startsWhen = $derived(form.agent === input.agent && !!input.agent ? 'Queued: starts when you start the task' : startsNow ? 'Starts when you save' : 'Starts when you start the task')
@@ -134,7 +136,7 @@
     saving = true
     error = ''
     try {
-      const res = await api.SaveTask(new TaskInput(form))
+      const res = await api.SaveTask(new TaskInput({ ...form, priority: Number(form.priority) }))
       app.modal = null
       app.selectedId = res.taskId
       if (!app.query.tag && app.query.projectId !== form.projectId) app.query.projectId = form.projectId
@@ -170,7 +172,7 @@
   }
 </script>
 
-<Modal title={editing ? 'Edit task' : 'New task'} subtitle={newSubtitle} width={600} {close}>
+<Modal title={editing ? 'Edit task' : 'New task'} subtitle={newSubtitle} width={680} {close}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="form" onkeydown={onKey}>
     <div class="field">
@@ -235,56 +237,18 @@
       </div>
     </div>
 
-    <div class="field">
-      <span class="label">Priority</span>
-      <div class="segmented">
-        {#each priorities as p}
-          <button class:on={form.priority === p.value} onclick={() => (form.priority = p.value)}>
-            <span class="mono p{p.value}">{p.marker}</span>
-            {p.label}
-          </button>
-        {/each}
-      </div>
-    </div>
-
     <div class="row">
       <div class="field">
-        <label class="label" for="task-tags">Tags</label>
-        <div class="tags-input">
-          <input
-            id="task-tags"
-            class="input"
-            bind:value={form.tags}
-            placeholder="#work #home"
-            autocomplete="off"
-            role="combobox"
-            aria-expanded={tagsOpen}
-            aria-controls="task-tags-list"
-            onfocus={() => (tagsFocused = true)}
-            onblur={() => (tagsFocused = false)}
-            onkeydown={onTagsKey}
-          />
-          {#if tagsOpen}
-            <ul class="tag-pop" id="task-tags-list" role="listbox">
-              {#each tagSuggestions as t, i (t.id)}
-                <li role="option" aria-selected={i === tagActive}>
-                  <button
-                    class:active={i === tagActive}
-                    tabindex="-1"
-                    onmousedown={(e) => {
-                      e.preventDefault()
-                      addTag(t.name)
-                    }}
-                    onmouseenter={() => (tagActive = i)}
-                  >
-                    <span class="tag" style:--tag={t.color}>#{t.name}</span>
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
+        <label class="label" for="task-priority">Priority</label>
+        <div class="prio-select-wrap">
+          <span class="prio-marker mono p{form.priority}" aria-hidden="true">{priorities[form.priority]?.marker ?? '·'}</span>
+          <select id="task-priority" class="input prio-select" bind:value={form.priority}>
+            {#each priorities as p}
+              <option value={p.value}>{p.label}</option>
+            {/each}
+          </select>
         </div>
-        <div class="hint">{tagsOpen ? '↑↓ pick · enter adds · or type a new tag' : ' '}</div>
+        <div class="hint">{' '}</div>
       </div>
       <div class="field">
         <label class="label" for="task-agent">Agent</label>
@@ -296,13 +260,16 @@
               Task is done
             {/if}
           </div>
-        {:else if !agents.some((a) => a.installed)}
-          <div class="input locked">None installed</div>
+        {:else if !agents.some((a) => a.installed && a.settings?.enabled !== false)}
+          <div class="input locked">{agents.some((a) => a.installed) ? 'All agents disabled' : 'None installed'}</div>
         {:else}
           <select id="task-agent" class="input" class:invalid={noSource} bind:value={form.agent}>
             <option value="">None</option>
             {#each agents as a}
-              <option value={a.id} disabled={!a.installed}>{a.name}{a.installed ? '' : ' (not installed)'}</option>
+              {@const disabled = !a.installed || a.settings?.enabled === false}
+              <option value={a.id} {disabled}>
+                {a.name}{!a.installed ? ' (not installed)' : a.settings?.enabled === false ? ' (disabled)' : ''}
+              </option>
             {/each}
           </select>
         {/if}
@@ -310,11 +277,15 @@
           {#if noSource}
             {project?.name} has no source folder yet
           {:else if form.agent && fullAccess}
-            <span title="Agents run with no permission prompts or sandbox. Change this in the project's agent settings."
-              >⚠ {startsWhen}, with full access</span
+            <span
+              title="Agents run with no permission prompts or sandbox, and each task uses a separate session by default to avoid context poisoning. Change either in the project's agent settings."
+              >⚠ {startsWhen}, with full access · {sameSession ? 'same session' : 'separate session (default)'}</span
             >
           {:else if form.agent}
-            {startsWhen}
+            <span
+              title="Session separation is the default to avoid context poisoning across tasks. Change this in the project's agent settings."
+              >{startsWhen} · {sameSession ? 'same session' : 'separate session (default)'}</span
+            >
           {:else}
             {' '}
           {/if}
@@ -323,8 +294,47 @@
     </div>
 
     <div class="field">
+      <label class="label" for="task-tags">Tags</label>
+      <div class="tags-input">
+        <input
+          id="task-tags"
+          class="input"
+          bind:value={form.tags}
+          placeholder="#work #home"
+          autocomplete="off"
+          role="combobox"
+          aria-expanded={tagsOpen}
+          aria-controls="task-tags-list"
+          onfocus={() => (tagsFocused = true)}
+          onblur={() => (tagsFocused = false)}
+          onkeydown={onTagsKey}
+        />
+        {#if tagsOpen}
+          <ul class="tag-pop" id="task-tags-list" role="listbox">
+            {#each tagSuggestions as t, i (t.id)}
+              <li role="option" aria-selected={i === tagActive}>
+                <button
+                  class:active={i === tagActive}
+                  tabindex="-1"
+                  onmousedown={(e) => {
+                    e.preventDefault()
+                    addTag(t.name)
+                  }}
+                  onmouseenter={() => (tagActive = i)}
+                >
+                  <span class="tag" style:--tag={t.color}>#{t.name}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+      <div class="hint">{tagsOpen ? '↑↓ pick · enter adds · or type a new tag' : ' '}</div>
+    </div>
+
+    <div class="field">
       <label class="label" for="task-notes">Notes</label>
-      <textarea id="task-notes" class="input" rows="6" bind:value={form.notes} placeholder="Details, links, a checklist (- [ ] item)…"></textarea>
+      <MarkdownEditor bind:value={form.notes} placeholder="Details, Markdown (**bold**, `code`, # heading), checklists (- [ ] item)…" />
     </div>
 
     {#if error}<div class="error">{error}</div>{/if}
@@ -433,9 +443,22 @@
     color: var(--muted);
     background: var(--surface);
   }
-  .segmented button {
-    display: inline-flex;
-    gap: 6px;
+  .prio-select-wrap {
+    position: relative;
+  }
+  .prio-marker {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    min-width: 20px;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+    pointer-events: none;
+  }
+  .prio-select {
+    padding-left: 36px;
   }
   .error {
     padding: 8px 12px;

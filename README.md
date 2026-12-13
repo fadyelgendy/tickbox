@@ -11,6 +11,7 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 ## Features
 
 - Projects, tasks, colored tags, priorities, notes, and subtasks (ticking the last open subtask marks the task done)
+- Notes are Markdown: edit them in a rich editor with a formatting toolbar in the desktop app, with Markdown shortcuts and a live preview in the terminal, and read them rendered everywhere
 - All / Today / Upcoming / Done views with live counts
 - Kanban board (`To do`, `In progress`, `Done`) across all projects or a single project, with drag-and-drop, filters, sorting, inline quick-add, and keyboard navigation
 - Sidebar project filtering and tag filtering
@@ -155,6 +156,28 @@ source never check.
 | `enter` on Due | Open the calendar (type dates like `fri 3pm` directly, too) |
 | `↑` / `↓`, `enter` on Tags | Pick one of your existing tags shown after the cursor and add it (`→` at the end adds it too); new tags can still be typed |
 
+#### Notes and Markdown
+
+Notes are Markdown, so they stay readable everywhere (the terminal app, the
+desktop app, the agent prompt, and the MCP server). `- [ ] item` lines become
+the task's checklist, exactly as before.
+
+- **Desktop app**: the Notes field is a rich editor with a formatting toolbar
+  (headings, bold, italic, strike, code, lists, checklists, quotes, links,
+  rules). Markdown shortcuts work as you type (`#`, `-`, `1.`, `>`, `**bold**`,
+  `` `code` ``), and the **Rich / Markdown** switch shows the raw source, with
+  a live preview as you type. `ctrl+b`/`ctrl+i`/`ctrl+e`/`ctrl+k` format text,
+  and `ctrl+z`/`ctrl+shift+z` undo and redo.
+- **Terminal app**: type Markdown directly. `ctrl+p` toggles a live preview
+  inside the Notes box, `alt+b`/`alt+i`/`alt+c`/`alt+k` insert bold, italic,
+  code and links, and `alt+h`/`alt+l`/`alt+t`/`alt+q` turn the current line
+  into a heading, bullet, checklist or quote. `enter` continues lists and
+  checklists (press it again on an empty item to leave the list).
+
+Notes are rendered as Markdown in the task details pane and the Task details
+screen, with headings, lists, code and inline styles; links open in your
+browser.
+
 #### Attachments
 
 Press `f` on a task to open its attachments: the files on the left, a preview
@@ -292,6 +315,28 @@ an **Install** button (`enter` or `i` in the terminal) that opens that agent's
 installation webpage in your browser. Press `r` (or **Check again** in the
 desktop app) after installing an agent to refresh its status.
 
+### Agent settings
+
+Manage each agent without leaving the Agents screen: press `s` on an agent in
+the terminal (or click **Settings** on its card in the desktop app) to open its
+settings, and change any of these:
+
+- **Enabled**: turn the agent off to hide it from the task form and the assign
+  picker until you turn it back on.
+- **Binary path**: point at a different executable when it isn't on `PATH` or
+  you want a specific version (leave blank to auto-detect).
+- **Model** and **reasoning effort**: the model and effort level every run of
+  that agent uses (`--model`/`--effort` for Claude Code, `-m`/
+  `model_reasoning_effort` for Codex). Blank keeps the CLI's own default.
+- **Extra CLI flags**: any other arguments to pass, for example
+  `--max-budget-usd 5`.
+- **Default instructions**: guidance for this agent on every project; project
+  rules still apply on top.
+
+`ctrl+s` saves, `ctrl+r` resets the agent to its defaults, and `esc` cancels.
+Cards on the Agents screen summarise what's configured (model, effort, custom
+binary, instructions).
+
 ### Project agent settings
 
 Set these when you create a project (`n`), or later: select a project in the
@@ -304,6 +349,9 @@ sidebar and press `e` to set:
   marked, and folders starting with a dot show when you type a dot.
 - **Agent access**: **Full access** (the default) or **Guarded**, switched
   with `←`/`→` or `space`. See [Agent access](#agent-access) below.
+- **Agent session**: **Separate session** (the default) or **Same session**,
+  switched with `←`/`→` or `space`. See [Agent sessions](#agent-sessions)
+  below.
 - **Agent rules**: instructions the agent must follow on the project's tasks,
   for example "Run `go test ./...` before finishing" or "Never push to main".
 
@@ -378,6 +426,29 @@ Each project chooses how much its agents may do unasked, in its agent settings
 
 The agent picker and the task form's **Agent** field warn when the agent
 will get full access, and the agent's log records which level it ran with.
+
+### Agent sessions
+
+> [!NOTE]
+> **Session separation is enabled by default.** Each task executes in its own
+> separate agent session to avoid context poisoning across tasks.
+
+Each project chooses how its agents manage sessions across tasks, in its agent
+settings (`e` on the project in the sidebar):
+
+- **Separate session** (default): every task starts a fresh agent session
+  with clean context, preventing instructions or decisions from earlier tasks
+  from leaking into or poisoning later ones. Stopped or interrupted tasks still
+  resume their own session where they left off.
+- **Same session**: tasks in the same project reuse one shared session per
+  agent (`claude --resume` / `codex exec resume`), keeping earlier conversation
+  context and decisions across sequential tasks (context can accumulate or
+  drift over time). If another run for the same agent is already active in the
+  project, TickBox starts a separate session for the concurrent task to avoid
+  corrupting the live session.
+
+The agent settings dialog, the Agents screen, the agent picker, the task form,
+the start toast and the agent log all show the active session mode.
 
 Logs are kept in `agent-logs/` next to the database.
 

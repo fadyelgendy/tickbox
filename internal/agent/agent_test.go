@@ -82,7 +82,7 @@ func newFixture(t *testing.T, scripts map[string]string) fixture {
 	if err := os.Mkdir(source, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.UpdateProjectSettings(ctx, project.ID, source, "Never push to main.", model.AccessFull); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, project.ID, source, "Never push to main.", model.AccessFull, model.SessionSeparate); err != nil {
 		t.Fatal(err)
 	}
 	task := model.Task{ProjectID: project.ID, Title: "Fix login", Notes: "Token refresh fails.", Status: model.StatusTodo,
@@ -144,7 +144,7 @@ func TestRunClaudeSuccess(t *testing.T) {
 	if got.Status != model.AgentNeedsReview || got.Summary != "Fixed the refresh race." || got.ExitCode == nil || *got.ExitCode != 0 || got.EndedAt == nil {
 		t.Fatalf("run = %+v", got)
 	}
-	for _, want := range []string{"model test-model", "Looking at auth.go", "→ Bash go test ./...", "✗ FAIL auth_test.go", "not json at all", "1m1s, 3 turns, $0.12", "ready for review", "permissions: full access"} {
+	for _, want := range []string{"model test-model", "Looking at auth.go", "→ Bash go test ./...", "✗ FAIL auth_test.go", "not json at all", "1m1s, 3 turns, $0.12", "ready for review", "permissions: full access", "session: separate session (default)"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("log is missing %q:\n%s", want, log)
 		}
@@ -429,5 +429,92 @@ func TestKindsMetadataAndPath(t *testing.T) {
 	}
 	if codex.Installed() || codex.Path() != "" {
 		t.Fatalf("codex Installed=%v Path=%q", codex.Installed(), codex.Path())
+	}
+}
+
+func TestAgentSettingsAppliedToArgsPromptAndRun(t *testing.T) {
+	claude, _ := Lookup("claude")
+	codex, _ := Lookup("codex")
+	cfg := model.AgentSettings{
+		AgentID:      "claude",
+		Enabled:      true,
+		Model:        "opus",
+		Effort:       "high",
+		ExtraArgs:    `--max-budget-usd 5 --append-system-prompt "stay concise"`,
+		Instructions: "Prefer small focused patches.",
+	}
+
+	claudeArgs := strings.Join(claude.args(invocation{prompt: "p", settings: cfg}), " ")
+	for _, want := range []string{"--model opus", "--effort high", "--max-budget-usd 5", "--append-system-prompt stay concise"} {
+		if !strings.Contains(claudeArgs, want) {
+			t.Errorf("claude args missing %q: %s", want, claudeArgs)
+		}
+	}
+
+	codexCfg := cfg
+	codexCfg.AgentID = "codex"
+	codexCfg.Model = "gpt-5.4"
+	codexCfg.Effort = "max"
+	codexCfg.ExtraArgs = `--profile work`
+	codexArgs := strings.Join(codex.args(invocation{prompt: "p", workdir: "/w", settings: codexCfg}), " ")
+	for _, want := range []string{"-m gpt-5.4", `model_reasoning_effort="xhigh"`, "--profile work"} {
+		if !strings.Contains(codexArgs, want) {
+			t.Errorf("codex args missing %q: %s", want, codexArgs)
+		}
+	}
+
+	prompt := PromptFor(model.Task{ID: 1, Title: "Work"}, model.Project{Name: "P", SourcePath: "/w", AgentRules: "Run tests."}, cfg)
+	if !strings.Contains(prompt, "Agent instructions:\nPrefer small focused patches.") {
+		t.Errorf("prompt missing agent instructions:\n%s", prompt)
+	}
+	if strings.Index(prompt, "Agent instructions:") > strings.Index(prompt, "Project rules.") {
+		t.Errorf("agent instructions should appear before project rules:\n%s", prompt)
+	}
+
+	// End-to-end run using a custom binary outside PATH and custom model/effort.
+	f := newFixture(t, map[string]string{})
+	customBin := filepath.Join(t.TempDir(), "my-claude")
+	if err := os.WriteFile(customBin, []byte("#!/bin/sh\n"+claudeSuccess), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.UpdateAgentSettings(context.Background(), model.AgentSettings{
+		AgentID:    "claude",
+		Enabled:    true,
+		BinaryPath: customBin,
+		Model:      "sonnet",
+		Effort:     "medium",
+		ExtraArgs:  "--max-budget-usd 2",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	t.Setenv("TICKBOX_TEST_OUT", out)
+	run := f.newRun(t, "claude")
+	if err := Run(context.Background(), f.db, f.dbPath, run.ID); err != nil {
+		t.Fatalf("Run() with custom binary error = %v", err)
+	}
+	got, log := f.finished(t, run.ID)
+	if got.Status != model.AgentNeedsReview {
+		t.Fatalf("status = %s, want needs_review; log:\n%s", got.Status, log)
+	}
+	for _, want := range []string{"configured model: sonnet", "reasoning effort: medium", "extra flags: --max-budget-usd 2"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("log missing %q:\n%s", want, log)
+		}
+	}
+	invOut, _ := os.ReadFile(out)
+	if !strings.Contains(string(invOut), "--model\nsonnet\n") || !strings.Contains(string(invOut), "--effort\nmedium\n") {
+		t.Errorf("custom binary did not receive model/effort flags:\n%s", string(invOut))
+	}
+
+	// Disabling the agent blocks assignment and start.
+	if _, err := f.db.UpdateAgentSettings(context.Background(), model.AgentSettings{
+		AgentID: "claude",
+		Enabled: false,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Assign(context.Background(), f.db, f.dbPath, f.task.ID, "claude", Start); err == nil || !strings.Contains(err.Error(), "disabled") {
+		t.Fatalf("Assign() on disabled agent = %v, want disabled error", err)
 	}
 }

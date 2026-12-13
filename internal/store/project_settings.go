@@ -50,9 +50,9 @@ func CleanSourcePath(path string) (string, error) {
 }
 
 // UpdateProjectSettings sets where a project's source code lives, the
-// rules AI agents must follow on its tasks, and how much they may do
-// unasked. It returns the cleaned source path that was stored.
-func (s *Store) UpdateProjectSettings(ctx context.Context, id int64, sourcePath, agentRules string, access model.AgentAccess) (string, error) {
+// rules AI agents must follow on its tasks, how much they may do unasked,
+// and whether tasks run in separate or shared agent sessions.
+func (s *Store) UpdateProjectSettings(ctx context.Context, id int64, sourcePath, agentRules string, access model.AgentAccess, session model.AgentSession) (string, error) {
 	source, err := CleanSourcePath(sourcePath)
 	if err != nil {
 		return "", err
@@ -62,7 +62,8 @@ func (s *Store) UpdateProjectSettings(ctx context.Context, id int64, sourcePath,
 		return "", fmt.Errorf("agent rules are longer than %d characters", MaxAgentRules)
 	}
 	access = model.ParseAgentAccess(string(access))
-	res, err := s.DB.ExecContext(ctx, `UPDATE projects SET source_path=?, agent_rules=?, agent_access=? WHERE id=?`, source, agentRules, string(access), id)
+	session = model.ParseAgentSession(string(session))
+	res, err := s.DB.ExecContext(ctx, `UPDATE projects SET source_path=?, agent_rules=?, agent_access=?, agent_session=? WHERE id=?`, source, agentRules, string(access), string(session), id)
 	if err != nil {
 		return "", err
 	}

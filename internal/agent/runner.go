@@ -59,8 +59,18 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 	if !ok {
 		return fail(fmt.Sprintf("unknown agent %q", run.Agent), nil)
 	}
-	binary, err := lookPath(kind.Binary)
+	cfg, err := db.AgentSettings(ctx, kind.ID)
 	if err != nil {
+		cfg = model.DefaultAgentSettings(kind.ID)
+	}
+	if !cfg.Enabled {
+		return fail(fmt.Sprintf("%s is disabled in Agents settings", kind.Name), nil)
+	}
+	binary := kind.ResolvePath(cfg.BinaryPath)
+	if binary == "" {
+		if cfg.BinaryPath != "" {
+			return fail(fmt.Sprintf("%s binary %q was not found", kind.Name, cfg.BinaryPath), nil)
+		}
 		return fail(fmt.Sprintf("%s isn't installed: %q was not found on PATH", kind.Name, kind.Binary), nil)
 	}
 	if info, err := os.Stat(run.Workdir); err != nil || !info.IsDir() {
@@ -78,15 +88,44 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 	// Resuming continues the agent's earlier session with a prompt that
 	// tells it to pick up where it stopped. A fresh Claude run gets its
 	// session ID up front, so even a run killed early can be resumed.
+	// When a project uses separate sessions (the default), each task gets
+	// its own session to avoid context poisoning. When configured to use
+	// the same session, a fresh run continues the project's latest session
+	// for this agent unless another run is already active on it.
+	sessionMode := model.ParseAgentSession(string(project.AgentSession))
 	resume := run.ResumedFrom > 0 && run.SessionID != ""
-	prompt := Prompt(task, project)
-	if resume {
+	sharedSession := false
+	var activeConflictRunID int64
+	prompt := PromptFor(task, project, cfg)
+	switch {
+	case resume:
 		prev, err := db.AgentRun(ctx, run.ResumedFrom)
 		if err != nil {
 			return fail("couldn't load the run to resume: "+err.Error(), nil)
 		}
-		prompt = ResumePrompt(task, project, prev)
-	} else if kind.ID == "claude" {
+		prompt = ResumePromptFor(task, project, prev, cfg)
+	case sessionMode == model.SessionSame:
+		prevSession, activeID, err := db.ProjectAgentSession(ctx, project.ID, kind.ID, run.Workdir, runID)
+		if err != nil {
+			return fail("couldn't look up project session: "+err.Error(), nil)
+		}
+		if activeID > 0 {
+			activeConflictRunID = activeID
+		} else if prevSession != "" {
+			run.SessionID = prevSession
+			sharedSession = true
+			prompt = SharedSessionPromptFor(task, project, cfg)
+			if err := db.SetAgentRunSession(ctx, runID, run.SessionID); err != nil {
+				return fail("couldn't record the session: "+err.Error(), nil)
+			}
+		}
+		if !sharedSession && kind.ID == "claude" {
+			run.SessionID = newSessionID()
+			if err := db.SetAgentRunSession(ctx, runID, run.SessionID); err != nil {
+				return fail("couldn't record the session: "+err.Error(), nil)
+			}
+		}
+	case kind.ID == "claude":
 		run.SessionID = newSessionID()
 		if err := db.SetAgentRunSession(ctx, runID, run.SessionID); err != nil {
 			return fail("couldn't record the session: "+err.Error(), nil)
@@ -104,9 +143,10 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 		dbPath:      dbPath,
 		summaryPath: summaryPath,
 		access:      model.ParseAgentAccess(string(project.AgentAccess)),
+		settings:    cfg,
 		extraDirs:   extraDirs,
 		sessionID:   run.SessionID,
-		resume:      resume,
+		resume:      resume || sharedSession,
 	})...)
 	cmd.Dir = run.Workdir
 	// Codex prints its session ID in the header it writes; watch for it.
@@ -131,7 +171,31 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 	}
 	logf(log, "tickbox: working in %s", run.Workdir)
 	logf(log, "tickbox: permissions: %s", AccessDescription(model.ParseAgentAccess(string(project.AgentAccess))))
+	switch {
+	case resume:
+		logf(log, "tickbox: session: %s (resuming this task's session %s)", SessionDescription(sessionMode), run.SessionID)
+	case sharedSession:
+		logf(log, "tickbox: session: same session (continuing project session %s)", run.SessionID)
+	case sessionMode == model.SessionSame && activeConflictRunID > 0:
+		logf(log, "tickbox: session: same session is set, but run #%d is currently active for %s in this project; starting a separate session to avoid conflict", activeConflictRunID, kind.Name)
+	case sessionMode == model.SessionSame:
+		logf(log, "tickbox: session: same session (starting a new shared project session)")
+	default:
+		logf(log, "tickbox: session: %s", SessionDescription(sessionMode))
+	}
+	if cfg.Model != "" {
+		logf(log, "tickbox: configured model: %s", cfg.Model)
+	}
+	if cfg.Effort != "" {
+		logf(log, "tickbox: reasoning effort: %s", cfg.Effort)
+	}
+	if cfg.ExtraArgs != "" {
+		logf(log, "tickbox: extra flags: %s", cfg.ExtraArgs)
+	}
 	if err := cmd.Start(); err != nil {
+		if !resume && !sharedSession && run.SessionID != "" {
+			_ = db.SetAgentRunSession(ctx, runID, "")
+		}
 		return fail("couldn't start "+kind.Name+": "+err.Error(), nil)
 	}
 	if err := db.MarkAgentRunRunning(ctx, runID, os.Getpid()); err != nil {

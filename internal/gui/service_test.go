@@ -183,11 +183,14 @@ func TestSaveTaskStartsAgent(t *testing.T) {
 	if snap, _ := s.Snapshot(Query{ProjectID: project}); snap.Projects[len(snap.Projects)-1].AgentAccess != model.AccessFull {
 		t.Fatal("projects don't default to full access")
 	}
-	if _, err := s.SaveProjectSettings(project, t.TempDir(), "Be careful.", "guarded"); err != nil {
+	if snap, _ := s.Snapshot(Query{ProjectID: project}); snap.Projects[len(snap.Projects)-1].AgentSession != model.SessionSeparate {
+		t.Fatal("projects don't default to separate session")
+	}
+	if _, err := s.SaveProjectSettings(project, t.TempDir(), "Be careful.", "guarded", "same"); err != nil {
 		t.Fatal(err)
 	}
-	if p, _ := s.db.ProjectByID(context.Background(), project); p.AgentAccess != model.AccessGuarded {
-		t.Fatalf("access = %q, want guarded", p.AgentAccess)
+	if p, _ := s.db.ProjectByID(context.Background(), project); p.AgentAccess != model.AccessGuarded || p.AgentSession != model.SessionSame {
+		t.Fatalf("access=%q session=%q, want guarded, same", p.AgentAccess, p.AgentSession)
 	}
 	res, err := s.SaveTask(TaskInput{ProjectID: project, Title: "Agent task", Agent: "claude"})
 	if err != nil {
@@ -206,7 +209,7 @@ func TestSaveTaskStartsAgent(t *testing.T) {
 		t.Fatalf("err = %v, started = %v", err, *started)
 	}
 	msg, err := s.ToggleTimer(res.TaskID)
-	if err != nil || !strings.Contains(msg, "Claude Code is working on it") || len(*started) != 1 {
+	if err != nil || !strings.Contains(msg, "Claude Code is working on it") || !strings.Contains(msg, "same session") || len(*started) != 1 {
 		t.Fatalf("ToggleTimer = %q, %v; started = %v", msg, err, *started)
 	}
 	if task, _ := db.Task(context.Background(), res.TaskID); task.PendingAgent != "" {
@@ -443,15 +446,23 @@ func TestDoneEventWhenTaskIsDone(t *testing.T) {
 func TestCreateProjectWithSettings(t *testing.T) {
 	s, db := newTestService(t)
 	dir := t.TempDir()
-	project, err := s.CreateProjectWithSettings("Website", dir, "Run the tests", "guarded")
+	project, err := s.CreateProjectWithSettings("Website", dir, "Run the tests", "guarded", "same")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if project.Name != "Website" || project.SourcePath != dir || project.AgentRules != "Run the tests" || project.AgentAccess != model.AccessGuarded {
+	if project.Name != "Website" || project.SourcePath != dir || project.AgentRules != "Run the tests" || project.AgentAccess != model.AccessGuarded || project.AgentSession != model.SessionSame {
 		t.Fatalf("project = %+v", project)
 	}
+	// Omitting session defaults to separate session.
+	sepProject, err := s.CreateProjectWithSettings("Mobile", dir, "", "full", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sepProject.AgentSession != model.SessionSeparate {
+		t.Fatalf("default session = %q, want separate", sepProject.AgentSession)
+	}
 	// A bad folder is refused before anything is made.
-	if _, err := s.CreateProjectWithSettings("Other", filepath.Join(dir, "missing"), "", "full"); err == nil {
+	if _, err := s.CreateProjectWithSettings("Other", filepath.Join(dir, "missing"), "", "full", "separate"); err == nil {
 		t.Fatal("missing folder accepted")
 	}
 	projects, _ := db.Projects(context.Background())
@@ -511,7 +522,7 @@ func TestTaskLoadsFullDetails(t *testing.T) {
 	project := inbox(t, s)
 	ctx := context.Background()
 	dir := t.TempDir()
-	if _, err := db.UpdateProjectSettings(ctx, project, dir, "", model.AccessFull); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, project, dir, "", model.AccessFull, model.SessionSeparate); err != nil {
 		t.Fatal(err)
 	}
 	task := model.Task{
@@ -558,7 +569,7 @@ func TestKanbanSnapshotAllProjectsAndSetStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if _, err := db.UpdateProjectSettings(ctx, p1, dir, "", model.AccessFull); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, p1, dir, "", model.AccessFull, model.SessionSeparate); err != nil {
 		t.Fatal(err)
 	}
 
@@ -654,5 +665,91 @@ func TestKanbanSnapshotAllProjectsAndSetStatus(t *testing.T) {
 	}
 	if _, err := s.SetStatus(r1.TaskID, "invalid"); err == nil {
 		t.Fatal("SetStatus accepted invalid status")
+	}
+}
+
+func TestAgentSettingsService(t *testing.T) {
+	s, _ := newTestService(t)
+	stubAgents(t) // claude is installed; codex is not installed on PATH
+	snap, err := s.Snapshot(Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codex AgentKind
+	for _, a := range snap.Agents {
+		if a.ID == "codex" {
+			codex = a
+		}
+	}
+	if codex.Installed || !codex.Settings.Enabled {
+		t.Fatalf("initial codex = %+v, want not installed & enabled", codex)
+	}
+
+	// Configuring a custom binary path marks codex installed in Snapshot.
+	bin := filepath.Join(t.TempDir(), "codex-custom")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := s.SaveAgentSettings(AgentSettingsInput{
+		AgentID:      "codex",
+		Enabled:      true,
+		BinaryPath:   bin,
+		Model:        "gpt-5.4",
+		Effort:       "high",
+		ExtraArgs:    "--profile dev",
+		Instructions: "Keep diffs minimal.",
+	})
+	if err != nil || !strings.Contains(msg, "Saved Codex settings") {
+		t.Fatalf("SaveAgentSettings() = %q, %v", msg, err)
+	}
+	snap, err = s.Snapshot(Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range snap.Agents {
+		if a.ID == "codex" {
+			codex = a
+		}
+	}
+	if !codex.Installed || codex.Path != bin || codex.Settings.Model != "gpt-5.4" || codex.Settings.Effort != "high" {
+		t.Fatalf("updated codex = %+v", codex)
+	}
+
+	// Invalid agent or invalid effort returns an error.
+	if _, err := s.SaveAgentSettings(AgentSettingsInput{AgentID: "unknown", Enabled: true}); err == nil {
+		t.Fatal("SaveAgentSettings accepted unknown agent")
+	}
+	if _, err := s.SaveAgentSettings(AgentSettingsInput{AgentID: "codex", Enabled: true, Effort: "bogus"}); err == nil {
+		t.Fatal("SaveAgentSettings accepted invalid effort")
+	}
+
+	// Reset restores defaults.
+	msg, err = s.ResetAgentSettings("codex")
+	if err != nil || !strings.Contains(msg, "Reset Codex settings") {
+		t.Fatalf("ResetAgentSettings() = %q, %v", msg, err)
+	}
+	snap, err = s.Snapshot(Query{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range snap.Agents {
+		if a.ID == "codex" {
+			codex = a
+		}
+	}
+	if codex.Installed || !codex.Settings.IsDefault() {
+		t.Fatalf("after reset codex = %+v", codex)
+	}
+
+	// OpenExternalURL delegates to openURL hook.
+	oldOpen := openURL
+	var opened string
+	openURL = func(raw string) error {
+		opened = raw
+		return nil
+	}
+	t.Cleanup(func() { openURL = oldOpen })
+	if err := s.OpenExternalURL("https://example.com"); err != nil || opened != "https://example.com" {
+		t.Fatalf("OpenExternalURL = %v, opened=%q", err, opened)
 	}
 }

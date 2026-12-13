@@ -4,6 +4,8 @@
 export {
     AgentAccess,
     AgentRun,
+    AgentSession,
+    AgentSettings,
     AgentStatus,
     Attachment,
     Priority,

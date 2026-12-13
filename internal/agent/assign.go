@@ -22,6 +22,9 @@ func Assign(ctx context.Context, db *store.Store, dbPath string, taskID int64, k
 	if !ok {
 		return false, fmt.Errorf("unknown agent %q", kindID)
 	}
+	if cfg, err := db.AgentSettings(ctx, kind.ID); err == nil && !cfg.Enabled {
+		return false, fmt.Errorf("%s is disabled in Agents settings", kind.Name)
+	}
 	task, err := db.Task(ctx, taskID)
 	if err != nil {
 		return false, err

@@ -91,6 +91,7 @@ type savedMsg struct {
 	title    string
 	agent    string
 	queued   bool // the agent waits for the task to be started
+	session  model.AgentSession
 	agentErr error
 }
 
@@ -189,6 +190,7 @@ type App struct {
 	picker      projectPicker
 	calendar    calendar
 	settings    projectSettings
+	agentCfg    agentSettings
 	agentDialog agentDialog
 	logView     logViewer
 	taskDetail  taskDetailScreen
@@ -414,6 +416,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if a.settings.open {
 			a.sizeProjectSettings()
 		}
+		if a.agentCfg.open {
+			a.sizeAgentSettings()
+		}
 		if a.logView.open {
 			a.sizeLogViewer()
 		}
@@ -475,6 +480,15 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		a.settings = projectSettings{}
+		cmd := a.showToast(msg.message)
+		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
+
+	case agentSettingsSavedMsg:
+		if msg.err != nil {
+			a.agentCfg.errorText = msg.err.Error()
+			return a, nil
+		}
+		a.agentCfg = agentSettings{}
 		cmd := a.showToast(msg.message)
 		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
 
@@ -581,9 +595,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case msg.agentErr != nil:
 			a.errorAfterLoad = "Saved, but " + msg.agent + " didn't start: " + msg.agentErr.Error()
 		case msg.queued:
-			text += " · ◇ " + msg.agent + " starts when you start the task"
+			text += " · ◇ " + msg.agent + " starts when you start the task (" + sessionLabel(msg.session) + ")"
 		case msg.agent != "":
-			text += " · ▶ " + msg.agent + " is working on it"
+			text += " · ▶ " + msg.agent + " is working on it (" + sessionLabel(msg.session) + ")"
 		}
 		expire := a.showToast(text)
 		return a, tea.Batch(expire, loadSnapshot(a.currentFilter()))
@@ -624,6 +638,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if a.settings.open {
 		return a.updateProjectSettings(msg)
 	}
+	if a.agentCfg.open {
+		return a.updateAgentSettings(msg)
+	}
 	if a.files.open {
 		return a.updateFiles(msg)
 	}
@@ -657,7 +674,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a App) overlayOpen() bool {
 	return a.confirmText != "" || a.helpOpen || a.report.open || a.logView.open ||
-		a.picker.open || a.agentDialog.open || a.updateVisible() ||
+		a.picker.open || a.agentDialog.open || a.agentCfg.open || a.updateVisible() ||
 		a.projectEdit != projectEditNone || a.filtering || a.kanban.filtering
 }
 
@@ -1080,7 +1097,7 @@ func (a App) toggleTimer() (tea.Model, tea.Cmd) {
 			return actionDoneMsg{message: message}
 		}
 	}
-	dbPath := a.dbPath
+	dbPath, session := a.dbPath, a.projectSession(task.ProjectID)
 	return a, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -1097,7 +1114,7 @@ func (a App) toggleTimer() (tea.Model, tea.Cmd) {
 		case resumed:
 			message += " · " + name + " is resuming where it left off"
 		case name != "":
-			message += " · " + name + " is working on it"
+			message += " · " + name + " is working on it (" + sessionLabel(session) + ")"
 		}
 		return actionDoneMsg{message: message}
 	}
@@ -1313,6 +1330,8 @@ func (a App) View() tea.View {
 		view = a.overlay(a.folderBrowserView())
 	} else if a.settings.open {
 		view = a.overlay(a.projectSettingsView())
+	} else if a.agentCfg.open {
+		view = a.overlay(a.agentSettingsView())
 	} else if a.updateVisible() {
 		view = a.overlay(a.updateDialogView())
 	} else if a.agentDialog.open {

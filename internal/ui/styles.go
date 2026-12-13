@@ -370,15 +370,3 @@ func priorityStyle(priority int) lipgloss.Style {
 func tagColor(color string) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(c(themedTagColor(color)))
 }
-
-func priorityPill(label string, selected bool, foreground string) string {
-	style := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(c(colorPalette.Border)).
-		Foreground(c(foreground)).
-		Padding(0, 1)
-	if !selected {
-		return style.Render(label)
-	}
-	return tintedBox(lipgloss.NewStyle().Foreground(c(foreground)).Bold(true).Render(label), foreground, 1)
-}

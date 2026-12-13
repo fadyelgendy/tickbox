@@ -83,7 +83,7 @@ func TestTaskDetailsTwoColumnsAndRealtimeAgentStream(t *testing.T) {
 	logDir := t.TempDir()
 	stubAgents(t, logDir)
 	workDir := t.TempDir()
-	if _, err := db.UpdateProjectSettings(ctx, 1, workDir, "", model.AccessFull); err != nil {
+	if _, err := db.UpdateProjectSettings(ctx, 1, workDir, "", model.AccessFull, model.SessionSeparate); err != nil {
 		t.Fatalf("UpdateProjectSettings() error = %v", err)
 	}
 	task := model.Task{
