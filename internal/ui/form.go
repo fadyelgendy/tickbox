@@ -22,6 +22,7 @@ const (
 	formPriority
 	formAgent
 	formTags
+	formSkills
 	formNotes
 	formFields
 )
@@ -50,13 +51,17 @@ type formModel struct {
 	// index plus one, or 0 for none.
 	agents []agent.Kind
 	agent  int
+	// skills are the agent skills picked for the task; skillPick picks
+	// them, opened with enter on the Skills field.
+	skills    []string
+	skillPick skillPicker
 }
 
 func newForm() formModel {
 	title := newFormInput("What needs doing?")
 	title.Focus()
 	due := newFormInput("today 9am")
-	tags := newFormInput("#urgent space-separated…")
+	tags := newFormInput("#urgent #home")
 	notes := newFormTextarea("Optional details, links, checklist (- [ ] item)…")
 	return formModel{title: title, due: due, tags: tags, notes: notes}
 }
@@ -106,7 +111,8 @@ func (f *formModel) setSize(width, height int) {
 	inputWidth := clamp(contentWidth-5, 8, 80)
 	f.title.SetWidth(inputWidth)
 	// Tags span the full modal width; priority shares a row with agent.
-	f.tags.SetWidth(inputWidth)
+	// Tags share their row with skills.
+	f.tags.SetWidth(clamp(contentWidth/2-6, 6, 40))
 	// The due input is resized at render time to make room for the preview.
 	f.due.SetWidth(clamp(contentWidth/2-6, 6, 40))
 	f.notes.SetWidth(inputWidth + 1)
@@ -124,6 +130,8 @@ func (f *formModel) load(task model.Task, projects []model.Project) {
 		}
 	}
 	f.agent = f.pendingIndex()
+	f.skills = append([]string(nil), task.Skills...)
+	f.skillPick = skillPicker{}
 	f.title.SetValue(task.Title)
 	f.project = projectIndexByName(projects, task.ProjectName)
 	if f.project < 0 {
@@ -175,6 +183,8 @@ func (f *formModel) reset() {
 	f.project = 0
 	f.priority = 0
 	f.agent = 0
+	f.skills = nil
+	f.skillPick = skillPicker{}
 	f.focusField(formTitle)
 }
 
@@ -383,7 +393,7 @@ func focusToggle(input *textinput.Model, focused bool) {
 func (f formModel) dirty() bool {
 	return f.editing == 0 || f.title.Value() != f.original.Title || f.due.Value() != dueInput(f.original.DueAt) ||
 		f.tags.Value() != tagInput(f.original.Tags) || f.notes.Value() != model.FormatChecklist(f.original.Notes, f.original.Subtasks) || int(f.original.Priority) != f.priority ||
-		f.agent != f.pendingIndex()
+		f.agent != f.pendingIndex() || skillsText(f.skills) != skillsText(f.original.Skills)
 }
 
 func dueInput(t *time.Time) string {
@@ -420,5 +430,6 @@ func (f *formModel) task(projectID int64) (model.Task, []string, error) {
 		Status:    status,
 		DueAt:     dueAt,
 		Subtasks:  subtasks,
+		Skills:    model.NormalizeSkills(f.skills),
 	}, strings.Fields(f.tags.Value()), nil
 }

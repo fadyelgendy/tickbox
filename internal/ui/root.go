@@ -1324,6 +1324,9 @@ func (a App) View() tea.View {
 		if a.calendar.open {
 			view = a.placeOver(view, a.calendarView())
 		}
+		if a.form.skillPick.open {
+			view = a.placeOver(view, a.form.skillPick.view(a, "Skills for the agent", firstNonEmpty(a.form.title.Value(), "New task")))
+		}
 	} else if a.confirmText != "" {
 		view = a.overlay(confirmDialog(a.confirmText, a.width))
 	} else if a.settings.browser.open {

@@ -90,6 +90,7 @@ func (s *Server) toolList() []tool {
 				"priority": enum("Priority (default none).", "none", "low", "medium", "high"),
 				"due":      str(`Due date in natural language, e.g. "today 5pm", "fri", "in 3d", "dec 20".`),
 				"tags":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Tag names, without the #."},
+				"skills":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Agent skill names (e.g. frontend-engineer) the agent working on the task should use."},
 			}),
 			Run: s.createTask,
 		},
@@ -184,13 +185,16 @@ type attachmentOut struct {
 }
 
 type taskOut struct {
-	ID       int64        `json:"id"`
-	Title    string       `json:"title"`
-	Project  string       `json:"project"`
-	Status   string       `json:"status"`
-	Priority string       `json:"priority"`
-	Due      string       `json:"due,omitempty"`
-	Tags     []string     `json:"tags,omitempty"`
+	ID       int64    `json:"id"`
+	Title    string   `json:"title"`
+	Project  string   `json:"project"`
+	Status   string   `json:"status"`
+	Priority string   `json:"priority"`
+	Due      string   `json:"due,omitempty"`
+	Tags     []string `json:"tags,omitempty"`
+	// Skills are agent skills the user picked for the task; load and
+	// follow them when working on it.
+	Skills   []string     `json:"skills,omitempty"`
 	Notes    string       `json:"notes,omitempty"`
 	Subtasks []subtaskOut `json:"subtasks,omitempty"`
 	// Attachments are files attached to the task; read them at path or
@@ -213,6 +217,7 @@ func toTaskOut(t model.Task, full bool) taskOut {
 		out.Tags = append(out.Tags, tag.Name)
 	}
 	if full {
+		out.Skills = t.Skills
 		out.Notes = t.Notes
 		for _, sub := range t.Subtasks {
 			out.Subtasks = append(out.Subtasks, subtaskOut{ID: sub.ID, Title: sub.Title, Done: sub.Done})
@@ -380,6 +385,7 @@ func (s *Server) createTask(ctx context.Context, args json.RawMessage) (any, err
 		Priority string   `json:"priority"`
 		Due      string   `json:"due"`
 		Tags     []string `json:"tags"`
+		Skills   []string `json:"skills"`
 	}
 	if err := decode(args, &in); err != nil {
 		return nil, err
@@ -431,6 +437,7 @@ func (s *Server) createTask(ctx context.Context, args json.RawMessage) (any, err
 		Status:    model.StatusTodo,
 		DueAt:     due,
 		Subtasks:  subtasks,
+		Skills:    model.NormalizeSkills(in.Skills),
 	}
 	if err := s.store.CreateTask(ctx, &task, tags); err != nil {
 		return nil, err

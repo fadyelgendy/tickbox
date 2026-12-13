@@ -413,6 +413,12 @@ export class Task {
     "pending_agent"?: string;
 
     /**
+     * Skills are the agent skills (by name, like "frontend-engineer") the
+     * user picked for the agent working on the task to use.
+     */
+    "skills"?: string[];
+
+    /**
      * AgentRun is the task's most recent AI agent run, if any.
      */
     "agent_run"?: AgentRun | null;
@@ -461,7 +467,8 @@ export class Task {
         const $$createField12_0 = $$createType3;
         const $$createField13_0 = $$createType5;
         const $$createField14_0 = $$createType7;
-        const $$createField16_0 = $$createType9;
+        const $$createField16_0 = $$createType8;
+        const $$createField17_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tags" in $$parsedSource) {
             $$parsedSource["tags"] = $$createField11_0($$parsedSource["tags"]);
@@ -475,8 +482,11 @@ export class Task {
         if ("attachments" in $$parsedSource) {
             $$parsedSource["attachments"] = $$createField14_0($$parsedSource["attachments"]);
         }
+        if ("skills" in $$parsedSource) {
+            $$parsedSource["skills"] = $$createField16_0($$parsedSource["skills"]);
+        }
         if ("agent_run" in $$parsedSource) {
-            $$parsedSource["agent_run"] = $$createField16_0($$parsedSource["agent_run"]);
+            $$parsedSource["agent_run"] = $$createField17_0($$parsedSource["agent_run"]);
         }
         return new Task($$parsedSource as Partial<Task>);
     }
@@ -527,5 +537,6 @@ const $$createType4 = TimeEntry.createFrom;
 const $$createType5 = $Create.Array($$createType4);
 const $$createType6 = Attachment.createFrom;
 const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = AgentRun.createFrom;
-const $$createType9 = $Create.Nullable($$createType8);
+const $$createType8 = $Create.Array($Create.Any);
+const $$createType9 = AgentRun.createFrom;
+const $$createType10 = $Create.Nullable($$createType9);

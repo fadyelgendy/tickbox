@@ -13,8 +13,27 @@
   import AttachmentPreview from './AttachmentPreview.svelte'
   import Icon from './Icon.svelte'
   import UpdateDialog from './UpdateDialog.svelte'
+  import SkillPicker from './SkillPicker.svelte'
 
   const close = () => (app.modal = null)
+
+  // Skills picked in the assign dialog; saved on the task when an agent is
+  // chosen.
+  let agentSkills = $state<string[]>([])
+  let agentSkillsFor = 0
+  $effect(() => {
+    const m = app.modal
+    if (m?.kind === 'agent' && m.task.id !== agentSkillsFor) {
+      agentSkillsFor = m.task.id
+      agentSkills = [...(m.task.skills ?? [])]
+    } else if (m?.kind !== 'agent') {
+      agentSkillsFor = 0
+    }
+  })
+
+  function sameSkills(a: string[], b: string[] | undefined): boolean {
+    return JSON.stringify(a) === JSON.stringify(b ?? [])
+  }
 
   // The agents to offer, led by resuming the last run when it was stopped
   // or interrupted part way.
@@ -78,8 +97,13 @@
       placeholder="Choose an agent…"
       pick={(a: AgentChoice) => {
         const id = m.task.id // read before closing clears the dialog state
+        const skills = [...agentSkills]
+        const changed = !sameSkills(skills, m.task.skills)
         close()
-        act(() => (a.resume ? api.ResumeAgent(id) : api.StartAgent(id, a.id)))
+        act(async () => {
+          if (changed) await api.SetTaskSkills(id, skills)
+          return a.resume ? api.ResumeAgent(id) : api.StartAgent(id, a.id)
+        })
       }}
       {close}
     >
@@ -90,6 +114,10 @@
       {/snippet}
       {#snippet note()}
         {@const project = app.snap?.projects.find((p) => p.id === m.task.project_id)}
+        <div class="skills-field">
+          <label class="label" for="agent-skills">Skills</label>
+          <SkillPicker bind:value={agentSkills} projectId={m.task.project_id} id="agent-skills" />
+        </div>
         {#if m.task.status !== 'in_progress'}
           <p class="muted small">Starts when you start the task, so you can still edit it first.</p>
         {/if}
@@ -148,6 +176,9 @@
   }
   .small {
     font-size: 12px;
+  }
+  .skills-field {
+    margin-bottom: 10px;
   }
   .session-note {
     margin: 8px 0 0;

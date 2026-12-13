@@ -230,7 +230,7 @@ SELECT 1 FROM task_tags tt JOIN tags tg ON tg.id=tt.tag_id WHERE tt.task_id=t.id
 	return "SELECT " + taskColumns + " FROM tasks t JOIN projects p ON p.id=t.project_id WHERE " + strings.Join(where, " AND ") + " " + orderBy, args
 }
 
-const taskColumns = `t.id, t.project_id, p.name, t.title, t.notes, t.priority, t.status, t.due_at, t.created_at, t.updated_at, t.completed_at, t.pending_agent`
+const taskColumns = `t.id, t.project_id, p.name, t.title, t.notes, t.priority, t.status, t.due_at, t.created_at, t.updated_at, t.completed_at, t.pending_agent, t.agent_skills`
 
 type View string
 
@@ -294,9 +294,11 @@ func scanTask(r rowScanner) (model.Task, error) {
 	var priority int
 	var status string
 	var due, created, updated, completed any
-	if err := r.Scan(&t.ID, &t.ProjectID, &t.ProjectName, &t.Title, &t.Notes, &priority, &status, &due, &created, &updated, &completed, &t.PendingAgent); err != nil {
+	var skills string
+	if err := r.Scan(&t.ID, &t.ProjectID, &t.ProjectName, &t.Title, &t.Notes, &priority, &status, &due, &created, &updated, &completed, &t.PendingAgent, &skills); err != nil {
 		return t, err
 	}
+	t.Skills = splitSkills(skills)
 	t.Priority = model.Priority(priority)
 	t.Status = model.Status(status)
 	var err error
@@ -545,8 +547,8 @@ func (s *Store) CreateTask(ctx context.Context, t *model.Task, tagNames []string
 	if t.Status == model.StatusDone && t.CompletedAt == nil {
 		t.CompletedAt = &ts
 	}
-	res, err := s.DB.ExecContext(ctx, `INSERT INTO tasks(project_id,title,notes,priority,status,due_at,created_at,updated_at,completed_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-		projectID, t.Title, t.Notes, int(t.Priority), string(t.Status), nullableTimeString(t.DueAt), timeString(ts), timeString(ts), nullableTimeString(t.CompletedAt))
+	res, err := s.DB.ExecContext(ctx, `INSERT INTO tasks(project_id,title,notes,priority,status,due_at,created_at,updated_at,completed_at,agent_skills) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		projectID, t.Title, t.Notes, int(t.Priority), string(t.Status), nullableTimeString(t.DueAt), timeString(ts), timeString(ts), nullableTimeString(t.CompletedAt), joinSkills(t.Skills))
 	if err != nil {
 		return err
 	}
@@ -698,8 +700,8 @@ func (s *Store) RestoreTask(ctx context.Context, original model.Task) error {
 	if err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, `UPDATE tasks SET project_id=?, title=?, notes=?, priority=?, status=?, due_at=?, created_at=?, updated_at=?, completed_at=?, pending_agent=? WHERE id=?`,
-		projectID, original.Title, original.Notes, int(original.Priority), string(original.Status), nullableTimeString(original.DueAt), timeString(original.CreatedAt), timeString(original.UpdatedAt), nullableTimeString(original.CompletedAt), original.PendingAgent, original.ID)
+	res, err := tx.ExecContext(ctx, `UPDATE tasks SET project_id=?, title=?, notes=?, priority=?, status=?, due_at=?, created_at=?, updated_at=?, completed_at=?, pending_agent=?, agent_skills=? WHERE id=?`,
+		projectID, original.Title, original.Notes, int(original.Priority), string(original.Status), nullableTimeString(original.DueAt), timeString(original.CreatedAt), timeString(original.UpdatedAt), nullableTimeString(original.CompletedAt), original.PendingAgent, joinSkills(original.Skills), original.ID)
 	if err != nil {
 		_ = tx.Rollback()
 		return err
@@ -708,8 +710,8 @@ func (s *Store) RestoreTask(ctx context.Context, original model.Task) error {
 		// The task was deleted: recreate it along with its time log. A
 		// session that was running when it was deleted is restored stopped
 		// at the moment of deletion rather than left running.
-		if _, err := tx.ExecContext(ctx, `INSERT INTO tasks(id,project_id,title,notes,priority,status,due_at,created_at,updated_at,completed_at,pending_agent) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-			original.ID, projectID, original.Title, original.Notes, int(original.Priority), string(original.Status), nullableTimeString(original.DueAt), timeString(original.CreatedAt), timeString(original.UpdatedAt), nullableTimeString(original.CompletedAt), original.PendingAgent); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO tasks(id,project_id,title,notes,priority,status,due_at,created_at,updated_at,completed_at,pending_agent,agent_skills) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+			original.ID, projectID, original.Title, original.Notes, int(original.Priority), string(original.Status), nullableTimeString(original.DueAt), timeString(original.CreatedAt), timeString(original.UpdatedAt), nullableTimeString(original.CompletedAt), original.PendingAgent, joinSkills(original.Skills)); err != nil {
 			_ = tx.Rollback()
 			return err
 		}

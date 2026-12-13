@@ -85,6 +85,7 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 	if len(task.Attachments) > 0 {
 		extraDirs = append(extraDirs, filepath.Dir(task.Attachments[0].Path))
 	}
+	extraDirs = append(extraDirs, skillDirs(task.Skills, run.Workdir)...)
 	// Resuming continues the agent's earlier session with a prompt that
 	// tells it to pick up where it stopped. A fresh Claude run gets its
 	// session ID up front, so even a run killed early can be resumed.
@@ -191,6 +192,9 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 	}
 	if cfg.ExtraArgs != "" {
 		logf(log, "tickbox: extra flags: %s", cfg.ExtraArgs)
+	}
+	if len(task.Skills) > 0 {
+		logf(log, "tickbox: skills: %s", strings.Join(task.Skills, ", "))
 	}
 	if err := cmd.Start(); err != nil {
 		if !resume && !sharedSession && run.SessionID != "" {

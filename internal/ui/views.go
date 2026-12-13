@@ -497,6 +497,9 @@ func detailContent(task model.Task, width int, now time.Time) string {
 		detailLabel("Tags") + styledTags(task.Tags, max(width-10, 4)),
 		keyValue("Created", createdText, width, colorPalette.Muted),
 	}
+	if len(task.Skills) > 0 {
+		rows = append(rows, keyValue("Skills", skillsText(task.Skills), width, colorPalette.Accent))
+	}
 	divider := faintStyle.Render(strings.Repeat("╌", max(width, 4)))
 	noteBody := renderNotes(task.Notes, width)
 	if strings.TrimSpace(task.Notes) == "" {
@@ -786,7 +789,10 @@ func (a App) helpView() string {
 		line = hint([2]string{"type", "filter"}, [2]string{"enter/→", "open"}, [2]string{"←", "up"}, [2]string{"~", "home"}, [2]string{"ctrl+s", "choose"}, [2]string{"esc", "back"})
 	}
 	if a.agentDialog.open {
-		line = hint([2]string{"↑/↓", "choose"}, [2]string{"enter", "confirm"}, [2]string{"esc", "cancel"})
+		line = hint([2]string{"↑/↓", "choose"}, [2]string{"enter", "confirm"}, [2]string{"s", "skills"}, [2]string{"esc", "cancel"})
+		if a.agentDialog.skillPick.open {
+			line = hint([2]string{"↑/↓", "choose"}, [2]string{"enter/space", "toggle"}, [2]string{"type", "to filter"}, [2]string{"esc", "done"})
+		}
 	}
 	if a.picker.open {
 		line = hint(
@@ -796,7 +802,14 @@ func (a App) helpView() string {
 			[2]string{"esc", "cancel"},
 		)
 	}
-	if a.screen == screenForm && a.calendar.open {
+	if a.screen == screenForm && a.form.skillPick.open {
+		line = hint(
+			[2]string{"↑/↓", "choose"},
+			[2]string{"enter/space", "toggle"},
+			[2]string{"type", "to filter"},
+			[2]string{"esc", "done"},
+		)
+	} else if a.screen == screenForm && a.calendar.open {
 		line = hint(
 			[2]string{"←→↑↓", "day"},
 			[2]string{"[ ]", "month"},
@@ -805,6 +818,14 @@ func (a App) helpView() string {
 			[2]string{"enter", "set"},
 			[2]string{"⌫", "clear"},
 			[2]string{"esc", "back"},
+		)
+	} else if a.screen == screenForm && a.form.field == formSkills {
+		line = hint(
+			[2]string{"enter", "pick skills"},
+			[2]string{"⌫", "remove last"},
+			[2]string{"tab", "next field"},
+			[2]string{"ctrl+s", "save"},
+			[2]string{"esc", "cancel"},
 		)
 	} else if a.screen == screenForm && a.form.field == formDue {
 		line = hint(

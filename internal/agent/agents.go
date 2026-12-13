@@ -287,6 +287,9 @@ func PromptFor(task model.Task, project model.Project, settings model.AgentSetti
 		}
 		fmt.Fprintf(&b, "You can also read them with the tickbox read_attachment tool. Don't edit or move them.\n")
 	}
+	if len(task.Skills) > 0 {
+		writeSkills(&b, task.Skills, Skills(project.SourcePath))
+	}
 	if instructions := strings.TrimSpace(settings.Instructions); instructions != "" {
 		fmt.Fprintf(&b, "\nAgent instructions:\n%s\n", instructions)
 	}
@@ -344,6 +347,51 @@ func SharedSessionPromptFor(task model.Task, project model.Project, settings mod
 	fmt.Fprintf(&b, "You are continuing in this project's shared agent session on a new task. Earlier messages in this session are from previous tasks in the same project and provide context; focus on the new task below.\n\n")
 	b.WriteString(PromptFor(task, project, settings))
 	return b.String()
+}
+
+// writeSkills tells the agent which skills the user picked for the task and
+// where to find them.
+func writeSkills(b *strings.Builder, names []string, available []Skill) {
+	if len(names) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "\nSkills. The user picked these agent skills for this task. Load and follow each one before you start and while you work (with the Skill tool if you have it, otherwise by reading its SKILL.md):\n")
+	for _, name := range names {
+		skill, ok := FindSkill(available, name)
+		if !ok {
+			fmt.Fprintf(b, "- %s (tickbox couldn't find it installed; use it if you have it)\n", name)
+			continue
+		}
+		line := "- " + skill.Name
+		if d := oneLine(skill.Description, 240); d != "" {
+			line += ": " + d
+		}
+		fmt.Fprintf(b, "%s (%s)\n", line, skill.Path)
+	}
+}
+
+// skillDirs are the folders of the task's picked skills, so an agent may
+// read them even when they live outside its working folder.
+func skillDirs(names []string, workdir string) []string {
+	var dirs []string
+	if len(names) == 0 {
+		return nil
+	}
+	available := Skills(workdir)
+	for _, name := range names {
+		if skill, ok := FindSkill(available, name); ok && skill.Scope != "project" {
+			dirs = append(dirs, filepath.Dir(skill.Path))
+		}
+	}
+	return dirs
+}
+
+func oneLine(s string, limit int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > limit {
+		s = strings.TrimSpace(string(r[:limit-1])) + "…"
+	}
+	return s
 }
 
 func humanSize(n int64) string {

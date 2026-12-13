@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -99,6 +100,10 @@ type agentDialog struct {
 	task    model.Task
 	options []agentOption
 	cursor  int
+	// skills are the agent skills to save on the task when an agent is
+	// chosen; skillPick edits them, opened with s.
+	skills    []string
+	skillPick skillPicker
 }
 
 type agentOption struct {
@@ -130,7 +135,7 @@ func (a App) openAgentDialog() (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 	run := task.AgentRun
-	d := agentDialog{open: true, task: *task}
+	d := agentDialog{open: true, task: *task, skills: append([]string(nil), task.Skills...)}
 	switch {
 	case run != nil && run.Status.Active():
 		d.options = []agentOption{{label: "Stop " + agent.Name(run.Agent), meta: "running"}}
@@ -230,7 +235,20 @@ func sessionFieldLabel(session model.AgentSession, width int) string {
 
 func (a App) updateAgentDialog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := &a.agentDialog
+	if d.skillPick.open {
+		closed, cmd := d.skillPick.update(msg)
+		if closed {
+			d.skills = d.skillPick.selected
+		}
+		return a, cmd
+	}
 	switch msg.String() {
+	case "s":
+		if run := d.task.AgentRun; run != nil && run.Status.Active() {
+			return a, nil
+		}
+		d.skillPick = newSkillPicker(a.projectSource(d.task.ProjectID), d.skills)
+		return a, textinput.Blink
 	case "esc", "A":
 		a.agentDialog = agentDialog{}
 		return a, nil
@@ -247,7 +265,16 @@ func (a App) updateAgentDialog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		task := d.task
+		skills := d.skills
 		a.agentDialog = agentDialog{}
+		if (option.kindID != "" || option.resume) && skillsText(model.NormalizeSkills(skills)) != skillsText(task.Skills) {
+			// Save the picked skills first so the agent's prompt has them.
+			if err := saveTaskSkills(task.ID, skills); err != nil {
+				a.errorText = err.Error()
+				return a, nil
+			}
+			task.Skills = model.NormalizeSkills(skills)
+		}
 		if option.unassign {
 			return a, unassignAgentCmd(task)
 		}
@@ -260,6 +287,13 @@ func (a App) updateAgentDialog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a, startAgentCmd(a.dbPath, task, option.kindID, a.projectSession(task.ProjectID))
 	}
 	return a, nil
+}
+
+// saveTaskSkills stores the skills picked for a task.
+func saveTaskSkills(taskID int64, skills []string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	return currentStore.SetTaskSkills(ctx, taskID, skills)
 }
 
 func startAgentCmd(dbPath string, task model.Task, kindID string, session model.AgentSession) tea.Cmd {
@@ -309,6 +343,9 @@ func stopAgentCmd(run model.AgentRun) tea.Cmd {
 
 func (a App) agentDialogView() string {
 	d := a.agentDialog
+	if d.skillPick.open {
+		return d.skillPick.view(a, "Skills for the agent", d.task.Title)
+	}
 	width := a.pickerWidth()
 	inner := width - 8
 	heading := brightStyle.Render("Assign an agent")
@@ -346,7 +383,16 @@ func (a App) agentDialogView() string {
 	if a.projectSession(d.task.ProjectID) == model.SessionSame {
 		session = faintStyle.Render(truncate("Same session: shares context across tasks", inner))
 	}
-	body := lipgloss.JoinVertical(lipgloss.Left, header, subject, "", strings.Join(rows, "\n"), "", where, access, session)
+	lines := []string{header, subject, "", strings.Join(rows, "\n"), ""}
+	if run := d.task.AgentRun; run == nil || !run.Status.Active() {
+		skills := mutedStyle.Render("None")
+		if len(d.skills) > 0 {
+			skills = accentStyle.Render(truncate(skillsText(d.skills), max(inner-22, 6)))
+		}
+		lines = append(lines, inputLabelStyle.Render("SKILLS ")+skills+"  "+keyStyle.Render("s")+mutedStyle.Render(" pick"), "")
+	}
+	lines = append(lines, where, access, session)
+	body := lipgloss.JoinVertical(lipgloss.Left, lines...)
 	content := lipgloss.NewStyle().Padding(1, 3).Width(width - 2).Render(a.fixedWidth(body, inner))
 	return paint(formModalStyle.Render(content), colorPalette.Surface)
 }

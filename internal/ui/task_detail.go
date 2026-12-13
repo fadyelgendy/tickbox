@@ -466,6 +466,9 @@ func taskDetailLeftContent(task model.Task, width int, now time.Time) string {
 		detailLabel("Tags") + styledTags(task.Tags, max(width-10, 4)),
 		keyValue("Created", createdText, width, colorPalette.Muted),
 	}
+	if len(task.Skills) > 0 {
+		rows = append(rows, keyValue("Skills", skillsText(task.Skills), width, colorPalette.Accent))
+	}
 	if name := runningAgentName(task); name != "" {
 		rows = append(rows, keyValue("Agent", name, width, colorPalette.Info))
 	} else if task.AgentRun != nil {

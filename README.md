@@ -396,6 +396,27 @@ it right away if the task is already in progress; choosing **None** drops a
 queued agent. While an agent is working on the task the field shows it
 instead; stop it with `A` first.
 
+### Agent skills
+
+Point the agent at skills you have installed, such as a `frontend-engineer`
+skill for a UI task. tickbox finds skills (folders with a `SKILL.md`) in
+`~/.claude/skills`, `~/.agents/skills` and `~/.codex/skills`, and in the
+project's own `.claude/skills`, `.agents/skills` and `.codex/skills`.
+
+- In the task form, the **Skills** field (next to Tags) opens a filterable
+  checklist with `enter`: `↑`/`↓` choose, `enter`/`space` toggle, `esc` done;
+  `⌫` on the field removes the last skill. Type a name that isn't listed and
+  press `enter` to add it anyway.
+- In the **Assign an agent** dialog (`A`), press `s` to pick skills before
+  choosing the agent; they are saved on the task.
+- The desktop app has a **Skills** box with suggestions in the task form and
+  the assign dialog.
+
+The agent's instructions list the picked skills with their description and
+where their `SKILL.md` is, and tell it to load and follow them (with Claude
+Code's Skill tool, or by reading the file). The task details show the picked
+skills, and the MCP `create_task` tool accepts `skills` too.
+
 Agents work on tasks in parallel, one agent per task: start several tasks of
 the same project and each gets its own agent. They share the project's folder,
 so each agent is told to leave the others' changes alone and to commit only its

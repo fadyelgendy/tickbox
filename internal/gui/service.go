@@ -328,8 +328,10 @@ type TaskInput struct {
 	Due       string `json:"due"`
 	Tags      string `json:"tags"`
 	Notes     string `json:"notes"`
-	Agent     string `json:"agent"`  // agent to start once saved, or ""
-	Status    string `json:"status"` // optional status on create: todo, in_progress, done
+	Agent     string `json:"agent"` // agent to start once saved, or ""
+	// Skills are the agent skills picked for the task, by name.
+	Skills []string `json:"skills"`
+	Status string   `json:"status"` // optional status on create: todo, in_progress, done
 }
 
 // EditInput fills the form for an existing task.
@@ -347,7 +349,8 @@ func (s *Service) EditInput(id int64) (TaskInput, error) {
 		Priority:  int(task.Priority),
 		Notes:     model.FormatChecklist(task.Notes, task.Subtasks),
 		// The agent queued for when the task is started, if any.
-		Agent: task.PendingAgent,
+		Agent:  task.PendingAgent,
+		Skills: append([]string{}, task.Skills...),
 	}
 	if task.DueAt != nil {
 		in.Due = dateparse.FormatShort(time.Now(), task.DueAt.Local())
@@ -423,6 +426,7 @@ func (s *Service) SaveTask(in TaskInput) (SaveResult, error) {
 		Status:    status,
 		DueAt:     due,
 		Subtasks:  subtasks,
+		Skills:    model.NormalizeSkills(in.Skills),
 	}
 	tags := strings.Fields(in.Tags)
 	assign := in.Agent != ""
@@ -444,6 +448,9 @@ func (s *Service) SaveTask(in TaskInput) (SaveResult, error) {
 		}
 		task.Status, task.CompletedAt = before.Status, before.CompletedAt
 		if err := s.db.UpdateTask(c, &task, tags); err != nil {
+			return SaveResult{}, err
+		}
+		if err := s.db.SetTaskSkills(c, task.ID, task.Skills); err != nil {
 			return SaveResult{}, err
 		}
 	} else if err := s.db.CreateTask(c, &task, tags); err != nil {
@@ -1065,4 +1072,42 @@ func (s *Service) ResetAgentSettings(agentID string) (string, error) {
 // task notes) in the user's default browser.
 func (s *Service) OpenExternalURL(rawURL string) error {
 	return openURL(rawURL)
+}
+
+// Skills lists the agent skills installed for the user and, when projectID
+// names a project with a source folder, inside that project.
+func (s *Service) Skills(projectID int64) ([]agent.Skill, error) {
+	dir := ""
+	if projectID != 0 {
+		c, cancel := ctx()
+		defer cancel()
+		project, err := s.db.ProjectByID(c, projectID)
+		if err != nil {
+			return nil, err
+		}
+		dir = project.SourcePath
+	}
+	skills := agent.Skills(dir)
+	if skills == nil {
+		skills = []agent.Skill{}
+	}
+	return skills, nil
+}
+
+// SetTaskSkills replaces the agent skills picked for a task.
+func (s *Service) SetTaskSkills(taskID int64, skills []string) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	task, err := s.db.Task(c, taskID)
+	if err != nil {
+		return "", err
+	}
+	skills = model.NormalizeSkills(skills)
+	if err := s.db.SetTaskSkills(c, taskID, skills); err != nil {
+		return "", err
+	}
+	if len(skills) == 0 {
+		return "✓ Cleared skills on " + quote(task.Title), nil
+	}
+	return fmt.Sprintf("✓ %d %s on %s", len(skills), plural(len(skills), "skill", "skills"), quote(task.Title)), nil
 }

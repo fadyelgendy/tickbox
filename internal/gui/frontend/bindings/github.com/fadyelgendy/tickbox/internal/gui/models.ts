@@ -665,6 +665,11 @@ export class TaskInput {
     "agent": string;
 
     /**
+     * Skills are the agent skills picked for the task, by name.
+     */
+    "skills": string[];
+
+    /**
      * optional status on create: todo, in_progress, done
      */
     "status": string;
@@ -695,6 +700,9 @@ export class TaskInput {
         if (!("agent" in $$source)) {
             this["agent"] = "";
         }
+        if (!("skills" in $$source)) {
+            this["skills"] = [];
+        }
         if (!("status" in $$source)) {
             this["status"] = "";
         }
@@ -706,7 +714,11 @@ export class TaskInput {
      * Creates a new TaskInput instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskInput {
+        const $$createField8_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("skills" in $$parsedSource) {
+            $$parsedSource["skills"] = $$createField8_0($$parsedSource["skills"]);
+        }
         return new TaskInput($$parsedSource as Partial<TaskInput>);
     }
 }
@@ -766,3 +778,4 @@ const $$createType14 = Running.createFrom;
 const $$createType15 = $Create.Array($$createType14);
 const $$createType16 = AgentKind.createFrom;
 const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = $Create.Array($Create.Any);

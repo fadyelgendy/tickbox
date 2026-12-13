@@ -13,6 +13,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as agent$0 from "../agent/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as model$0 from "../model/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -259,6 +262,23 @@ export function SetSubtaskDone(taskID: number, subtaskID: number, done: boolean)
 }
 
 /**
+ * SetTaskSkills replaces the agent skills picked for a task.
+ */
+export function SetTaskSkills(taskID: number, skills: string[]): $CancellablePromise<string> {
+    return $Call.ByID(241289857, taskID, skills);
+}
+
+/**
+ * Skills lists the agent skills installed for the user and, when projectID
+ * names a project with a source folder, inside that project.
+ */
+export function Skills(projectID: number): $CancellablePromise<agent$0.Skill[]> {
+    return $Call.ByID(2067712076, projectID).then(($result: any) => {
+        return $$createType10($result);
+    });
+}
+
+/**
  * SkipUpdate stops the update prompt for version until a later release.
  */
 export function SkipUpdate(version: string): $CancellablePromise<void> {
@@ -267,7 +287,7 @@ export function SkipUpdate(version: string): $CancellablePromise<void> {
 
 export function Snapshot(q: $models.Query): $CancellablePromise<$models.Snapshot> {
     return $Call.ByID(2115976274, q).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType11($result);
     });
 }
 
@@ -299,7 +319,7 @@ export function StopTimer(): $CancellablePromise<string> {
  */
 export function Task(id: number): $CancellablePromise<model$0.Task> {
     return $Call.ByID(3718086003, id).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType12($result);
     });
 }
 
@@ -309,7 +329,7 @@ export function Task(id: number): $CancellablePromise<model$0.Task> {
  */
 export function TimeReport(period: string): $CancellablePromise<$models.ReportRow[]> {
     return $Call.ByID(4254353625, period).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType14($result);
     });
 }
 
@@ -349,7 +369,9 @@ const $$createType5 = model$0.Project.createFrom;
 const $$createType6 = $models.TaskInput.createFrom;
 const $$createType7 = $models.Due.createFrom;
 const $$createType8 = $models.SaveResult.createFrom;
-const $$createType9 = $models.Snapshot.createFrom;
-const $$createType10 = model$0.Task.createFrom;
-const $$createType11 = $models.ReportRow.createFrom;
-const $$createType12 = $Create.Array($$createType11);
+const $$createType9 = agent$0.Skill.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = $models.Snapshot.createFrom;
+const $$createType12 = model$0.Task.createFrom;
+const $$createType13 = $models.ReportRow.createFrom;
+const $$createType14 = $Create.Array($$createType13);

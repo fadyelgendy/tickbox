@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -26,6 +27,25 @@ func (a App) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if a.calendar.open {
 		return a.updateCalendar(keyMsg)
+	}
+	if a.form.skillPick.open {
+		closed, cmd := a.form.skillPick.update(keyMsg)
+		if closed {
+			a.form.skills = a.form.skillPick.selected
+		}
+		return a, cmd
+	}
+	if a.form.field == formSkills && a.confirmText == "" {
+		switch keyMsg.String() {
+		case "enter", "space":
+			a.form.skillPick = newSkillPicker(a.projectSource(a.formProjectID()), a.form.skills)
+			return a, textinput.Blink
+		case "backspace", "delete":
+			if n := len(a.form.skills); n > 0 {
+				a.form.skills = a.form.skills[:n-1]
+			}
+			return a, nil
+		}
 	}
 	if a.form.field == formDue && keyMsg.String() == "enter" && a.confirmText == "" {
 		a.openCalendar()
@@ -157,6 +177,11 @@ func (a App) saveForm() (App, tea.Cmd) {
 		}
 		if err != nil {
 			return errorMsg{err}
+		}
+		if editing {
+			if err := currentStore.SetTaskSkills(ctx, task.ID, task.Skills); err != nil {
+				return errorMsg{err}
+			}
 		}
 		saved := savedMsg{title: title, session: session}
 		switch {
@@ -353,8 +378,8 @@ func (a App) formView() string {
 		field("Priority", a.formPriorityBody(bodyWidth(priorityWidth)), f.field == formPriority, priorityWidth), "  ",
 		field(agentLabel, a.formAgentBody(bodyWidth(agentWidth)), f.field == formAgent, agentWidth))
 
-	// Full-width tags field. Colourise known tags when the field isn't focused.
-	tagsWidth := innerWidth
+	// Tags and skills share a row. Colourise known tags when the field isn't focused.
+	tagsWidth := halfWidth
 	tagsBody := f.tags.View()
 	if f.field != formTags && strings.TrimSpace(f.tags.Value()) != "" {
 		tagsBody = a.colorTags(f.tags.Value(), bodyWidth(tagsWidth))
@@ -415,7 +440,9 @@ func (a App) formView() string {
 		field("Title", f.title.View(), f.field == formTitle, innerWidth),
 		projectDue,
 		priorityAgent,
-		field("Tags", tagsBody, f.field == formTags, tagsWidth),
+		lipgloss.JoinHorizontal(lipgloss.Top,
+			field("Tags", tagsBody, f.field == formTags, tagsWidth), "  ",
+			field("Skills", a.formSkillsBody(bodyWidth(dueWidth)), f.field == formSkills, dueWidth)),
 		notesField,
 		buttons,
 	}
@@ -563,4 +590,26 @@ func (a App) formAgentBody(width int) string {
 		}
 	}
 	return padRight(style.Render(truncate(name, width-4)), width-3) + arrows
+}
+
+// formProjectID is the ID of the project picked in the form, or 0.
+func (a App) formProjectID() int64 {
+	if a.form.project >= 0 && a.form.project < len(a.projects) {
+		return a.projects[a.form.project].ID
+	}
+	return 0
+}
+
+// formSkillsBody draws the Skills field: the picked skills, or a hint to
+// pick some with enter.
+func (a App) formSkillsBody(width int) string {
+	f := a.form
+	if len(f.skills) == 0 {
+		text := "None"
+		if f.field == formSkills {
+			text = "enter to pick"
+		}
+		return mutedStyle.Render(truncate(text, width))
+	}
+	return accentStyle.Render(truncate(skillsText(f.skills), width))
 }

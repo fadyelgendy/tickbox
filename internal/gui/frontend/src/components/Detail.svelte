@@ -143,6 +143,10 @@
         <dd class="tags">
           {#each task.tags ?? [] as tag}<span class="tag" style:--tag={tag.color}>#{tag.name}</span>{:else}<span class="muted">None</span>{/each}
         </dd>
+        <dt>Skills</dt>
+        <dd class="tags">
+          {#each task.skills ?? [] as skill}<span class="skill-chip">{skill}</span>{:else}<span class="muted">None</span>{/each}
+        </dd>
         <dt>Created</dt>
         <dd class="muted">{createdLabel(task.created_at)}</dd>
         <dt>Time</dt>
@@ -598,5 +602,14 @@
     margin: auto;
     padding: 20px;
     text-align: center;
+  }
+  .skill-chip {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
   }
 </style>

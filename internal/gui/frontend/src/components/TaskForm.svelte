@@ -6,13 +6,14 @@
   import Calendar from './Calendar.svelte'
   import MarkdownEditor from './MarkdownEditor.svelte'
   import Icon from './Icon.svelte'
+  import SkillPicker from './SkillPicker.svelte'
 
   let { input, agentLocked }: { input: TaskInput; agentLocked: string } = $props()
 
   // svelte-ignore state_referenced_locally
-  const original = JSON.stringify(input)
+  const original = JSON.stringify({ ...input, skills: [...(input.skills ?? [])] })
   // svelte-ignore state_referenced_locally
-  let form = $state({ ...input })
+  let form = $state({ ...input, skills: [...(input.skills ?? [])] })
   let error = $state('')
   let saving = $state(false)
   let confirmDiscard = $state(false)
@@ -330,6 +331,12 @@
         {/if}
       </div>
       <div class="hint">{tagsOpen ? '↑↓ pick · enter adds · or type a new tag' : ' '}</div>
+    </div>
+
+    <div class="field">
+      <label class="label" for="task-skills">Skills</label>
+      <SkillPicker bind:value={form.skills} projectId={form.projectId} />
+      <div class="hint">{form.skills.length ? 'The agent is told to load and follow these skills' : 'Optional: agent skills to use on this task, like frontend-engineer'}</div>
     </div>
 
     <div class="field">

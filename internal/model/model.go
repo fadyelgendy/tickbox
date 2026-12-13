@@ -231,6 +231,9 @@ type Task struct {
 	// PendingAgent is the agent queued to start once the task is started,
 	// giving the user a chance to edit the task first. Empty when none.
 	PendingAgent string `json:"pending_agent,omitempty"`
+	// Skills are the agent skills (by name, like "frontend-engineer") the
+	// user picked for the agent working on the task to use.
+	Skills []string `json:"skills,omitempty"`
 	// AgentRun is the task's most recent AI agent run, if any.
 	AgentRun *AgentRun `json:"agent_run,omitempty"`
 }
@@ -357,6 +360,7 @@ func (t Task) Clone() Task {
 	out.Tags = append([]Tag(nil), t.Tags...)
 	out.Subtasks = append([]Subtask(nil), t.Subtasks...)
 	out.Attachments = append([]Attachment(nil), t.Attachments...)
+	out.Skills = append([]string(nil), t.Skills...)
 	out.TimeEntries = make([]TimeEntry, len(t.TimeEntries))
 	for i, e := range t.TimeEntries {
 		out.TimeEntries[i] = e
@@ -429,4 +433,23 @@ func FormatChecklist(notes string, subtasks []Subtask) string {
 		lines = append(lines, box+sub.Title)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// NormalizeSkills cleans a list of skill names: trims spaces and a leading
+// "/" or "$" (how agents invoke skills), drops blanks and duplicates
+// (case-insensitively), keeping the first spelling and order.
+func NormalizeSkills(names []string) []string {
+	var out []string
+	seen := make(map[string]bool, len(names))
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		name = strings.TrimLeft(name, "/$")
+		name = strings.TrimSpace(name)
+		if name == "" || seen[strings.ToLower(name)] {
+			continue
+		}
+		seen[strings.ToLower(name)] = true
+		out = append(out, name)
+	}
+	return out
 }
