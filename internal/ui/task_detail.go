@@ -138,7 +138,7 @@ func (a App) updateTaskDetailLog(msg taskDetailLogMsg) (tea.Model, tea.Cmd) {
 	if !a.taskDetail.open || a.taskDetail.task.AgentRun == nil || msg.runID != a.taskDetail.task.AgentRun.ID {
 		return a, nil
 	}
-	content := msg.content
+	content := highlightLog(strings.TrimRight(msg.content, "\n"))
 	if msg.err != nil {
 		if os.IsNotExist(msg.err) {
 			content = "The log is empty so far."

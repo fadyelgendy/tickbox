@@ -379,6 +379,9 @@ file. It keeps working if you quit tickbox.
 - The detail pane shows the agent's status and, once it finishes, its summary
   of what it changed. Review the work yourself, then mark the task done.
 - `L` shows the agent's log live. `A` on a working task stops the agent.
+  The log is syntax highlighted in both apps: tickbox's notes, tool calls and
+  shell commands, errors and warnings, diffs and code each get their own
+  colour, and bulky tool output is dimmed so the agent's own words stand out.
 - If an agent is stopped, or interrupted (it crashed, or the computer
   restarted), `A` offers **Resume**: the agent continues its earlier session,
   with everything it had already read and done, and picks up where it left off

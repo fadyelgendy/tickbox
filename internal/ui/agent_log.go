@@ -65,7 +65,7 @@ func (a App) updateLogLoaded(msg logLoadedMsg) (tea.Model, tea.Cmd) {
 	if !a.logView.open || msg.runID != a.logView.run.ID {
 		return a, nil
 	}
-	content := msg.content
+	content := highlightLog(strings.TrimRight(msg.content, "\n"))
 	if msg.err != nil {
 		if os.IsNotExist(msg.err) {
 			content = "The log is empty so far."

@@ -16,6 +16,7 @@ import (
 	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/alert"
 	"github.com/fadyelgendy/tickbox/internal/dateparse"
+	"github.com/fadyelgendy/tickbox/internal/logsyntax"
 	"github.com/fadyelgendy/tickbox/internal/model"
 	"github.com/fadyelgendy/tickbox/internal/openfile"
 	"github.com/fadyelgendy/tickbox/internal/store"
@@ -996,6 +997,8 @@ type AgentLog struct {
 	Run     model.AgentRun `json:"run"`
 	Name    string         `json:"name"`
 	Content string         `json:"content"`
+	// Spans is Content split into highlighted runs; "\n" runs separate lines.
+	Spans []logsyntax.Span `json:"spans"`
 }
 
 func (s *Service) AgentLog(runID int64) (AgentLog, error) {
@@ -1012,6 +1015,8 @@ func (s *Service) AgentLog(runID int64) (AgentLog, error) {
 		content = "The log is empty so far."
 	case err != nil:
 		content = "Couldn't read the log: " + err.Error()
+	default:
+		out.Spans = logsyntax.Flatten(logsyntax.Highlight(strings.TrimRight(content, "\n")))
 	}
 	out.Content = strings.TrimRight(content, "\n")
 	return out, nil

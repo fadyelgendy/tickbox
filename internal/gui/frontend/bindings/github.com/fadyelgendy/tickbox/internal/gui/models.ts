@@ -7,6 +7,9 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as logsyntax$0 from "../logsyntax/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as model$0 from "../model/models.js";
 
 export class AgentKind {
@@ -68,6 +71,11 @@ export class AgentLog {
     "name": string;
     "content": string;
 
+    /**
+     * Spans is Content split into highlighted runs; "\n" runs separate lines.
+     */
+    "spans": logsyntax$0.Span[];
+
     /** Creates a new AgentLog instance. */
     constructor($$source: Partial<AgentLog> = {}) {
         if (!("run" in $$source)) {
@@ -79,6 +87,9 @@ export class AgentLog {
         if (!("content" in $$source)) {
             this["content"] = "";
         }
+        if (!("spans" in $$source)) {
+            this["spans"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -88,9 +99,13 @@ export class AgentLog {
      */
     static createFrom($$source: any = {}): AgentLog {
         const $$createField0_0 = $$createType1;
+        const $$createField3_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("run" in $$parsedSource) {
             $$parsedSource["run"] = $$createField0_0($$parsedSource["run"]);
+        }
+        if ("spans" in $$parsedSource) {
+            $$parsedSource["spans"] = $$createField3_0($$parsedSource["spans"]);
         }
         return new AgentLog($$parsedSource as Partial<AgentLog>);
     }
@@ -211,8 +226,8 @@ export class Charts {
      * Creates a new Charts instance from a string or object.
      */
     static createFrom($$source: any = {}): Charts {
-        const $$createField0_0 = $$createType3;
-        const $$createField1_0 = $$createType4;
+        const $$createField0_0 = $$createType5;
+        const $$createField1_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("days" in $$parsedSource) {
             $$parsedSource["days"] = $$createField0_0($$parsedSource["days"]);
@@ -292,7 +307,7 @@ export class Preview {
      * Creates a new Preview instance from a string or object.
      */
     static createFrom($$source: any = {}): Preview {
-        const $$createField0_0 = $$createType5;
+        const $$createField0_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("attachment" in $$parsedSource) {
             $$parsedSource["attachment"] = $$createField0_0($$parsedSource["attachment"]);
@@ -558,14 +573,14 @@ export class Snapshot {
      * Creates a new Snapshot instance from a string or object.
      */
     static createFrom($$source: any = {}): Snapshot {
-        const $$createField0_0 = $$createType7;
-        const $$createField1_0 = $$createType9;
-        const $$createField2_0 = $$createType11;
-        const $$createField4_0 = $$createType12;
-        const $$createField5_0 = $$createType13;
-        const $$createField6_0 = $$createType15;
-        const $$createField7_0 = $$createType11;
-        const $$createField8_0 = $$createType17;
+        const $$createField0_0 = $$createType9;
+        const $$createField1_0 = $$createType11;
+        const $$createField2_0 = $$createType13;
+        const $$createField4_0 = $$createType14;
+        const $$createField5_0 = $$createType15;
+        const $$createField6_0 = $$createType17;
+        const $$createField7_0 = $$createType13;
+        const $$createField8_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("projects" in $$parsedSource) {
             $$parsedSource["projects"] = $$createField0_0($$parsedSource["projects"]);
@@ -714,7 +729,7 @@ export class TaskInput {
      * Creates a new TaskInput instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskInput {
-        const $$createField8_0 = $$createType18;
+        const $$createField8_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("skills" in $$parsedSource) {
             $$parsedSource["skills"] = $$createField8_0($$parsedSource["skills"]);
@@ -762,20 +777,22 @@ export class UpdateInfo {
 // Private type creation functions
 const $$createType0 = model$0.AgentSettings.createFrom;
 const $$createType1 = model$0.AgentRun.createFrom;
-const $$createType2 = ChartDay.createFrom;
+const $$createType2 = logsyntax$0.Span.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = model$0.Attachment.createFrom;
-const $$createType6 = model$0.Project.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = model$0.Tag.createFrom;
+const $$createType4 = ChartDay.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = model$0.Attachment.createFrom;
+const $$createType8 = model$0.Project.createFrom;
 const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = model$0.Task.createFrom;
+const $$createType10 = model$0.Tag.createFrom;
 const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = Stats.createFrom;
-const $$createType13 = Charts.createFrom;
-const $$createType14 = Running.createFrom;
-const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = AgentKind.createFrom;
+const $$createType12 = model$0.Task.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = Stats.createFrom;
+const $$createType15 = Charts.createFrom;
+const $$createType16 = Running.createFrom;
 const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = $Create.Array($Create.Any);
+const $$createType18 = AgentKind.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = $Create.Array($Create.Any);

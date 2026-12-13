@@ -42,6 +42,7 @@
   } from '../lib/format'
   import Icon from './Icon.svelte'
   import MarkdownView from './MarkdownView.svelte'
+  import LogText from './LogText.svelte'
 
   const task = $derived(selectedTask())
   const project = $derived(task ? app.snap?.projects.find((p) => p.id === task.project_id) : undefined)
@@ -454,7 +455,7 @@
             {#if logError}
               <div class="stream-error danger-text">{logError}</div>
             {:else}
-              <pre bind:this={logEl} class="stream" onscroll={onLogScroll} tabindex="-1">{log?.content ?? 'Loading agent stream…'}</pre>
+              <pre bind:this={logEl} class="stream" onscroll={onLogScroll} tabindex="-1"><LogText {log} placeholder="Loading agent stream…" /></pre>
               {#if !autoFollow}
                 <button class="follow-btn" onclick={jumpToLatest} title="Scroll to latest output">
                   <Icon name="arrow-down" size={13} /> Jump to latest

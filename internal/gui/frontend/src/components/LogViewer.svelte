@@ -6,6 +6,7 @@
   import { api, type AgentLog } from '../lib/api'
   import { agentStatusText } from '../lib/format'
   import Modal from './Modal.svelte'
+  import LogText from './LogText.svelte'
 
   let { runId, title }: { runId: number; title: string } = $props()
   let log = $state<AgentLog | null>(null)
@@ -39,7 +40,7 @@
   {#if error}
     <p class="danger-text">{error}</p>
   {:else}
-    <pre bind:this={pre} class="log" tabindex="-1">{log?.content ?? 'Loading…'}</pre>
+    <pre bind:this={pre} class="log" tabindex="-1"><LogText {log} placeholder="Loading…" /></pre>
     {#if log?.run.workdir}<div class="where muted">Working in <span class="mono">{log.run.workdir}</span></div>{/if}
   {/if}
 </Modal>
