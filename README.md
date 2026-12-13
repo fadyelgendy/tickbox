@@ -4,6 +4,8 @@
 Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 `modernc.org/sqlite` driver, so the installed program has no C dependency.
 
+**Website:** [fadyelgendy.github.io/tickbox](https://fadyelgendy.github.io/tickbox/)
+
 ![tickbox main view in a terminal with an Omarchy theme](docs/screenshot.png)
 
 <sub>Colours follow your terminal theme. Shown here in foot with an Omarchy theme.</sub>
