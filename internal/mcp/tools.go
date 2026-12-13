@@ -122,7 +122,7 @@ func (s *Server) toolList() []tool {
 		},
 		{
 			Name:        "set_subtask_done",
-			Description: "Tick or untick a subtask. Ticking the last open subtask marks the task done.",
+			Description: "Tick or untick a subtask. Ticking the last open subtask marks the task done, or, while an agent is running on it, once the agent finishes.",
 			Schema: object([]string{"task_id", "subtask_id", "done"}, map[string]any{
 				"task_id":    integer("Task ID."),
 				"subtask_id": integer("Subtask ID, from get_task."),
@@ -458,6 +458,17 @@ func (s *Server) setTaskStatus(ctx context.Context, args json.RawMessage) (any, 
 	}
 	if _, err := s.store.TaskOrNotFound(ctx, in.ID); err != nil {
 		return nil, err
+	}
+	// A task is done only once its agent has finished: tickbox completes it
+	// when the run ends, so an agent can't mark its own task done mid-run.
+	if status == model.StatusDone {
+		busy, err := s.store.AgentActive(ctx, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		if busy {
+			return nil, fmt.Errorf("task %d has an agent still running on it; it is marked done when the agent finishes, not before", in.ID)
+		}
 	}
 	if err := s.store.SetStatus(ctx, in.ID, status); err != nil {
 		return nil, err

@@ -97,14 +97,17 @@ func (s *Store) SetSubtaskDone(ctx context.Context, taskID, subtaskID int64, don
 }
 
 // completeIfSubtasksDone marks a task done when it has subtasks and every one
-// of them is ticked. It reports whether the task changed.
+// of them is ticked. It reports whether the task changed. A task whose agent
+// is still starting or running stays open: it is completed when the run
+// finishes (see settleTaskAfterRun), not while the agent is still at work.
 func (s *Store) completeIfSubtasksDone(ctx context.Context, taskID int64) (bool, error) {
 	ts := timeString(now())
 	res, err := s.DB.ExecContext(ctx, `
 UPDATE tasks SET status='done', updated_at=?, completed_at=?, pending_agent=''
 WHERE id=? AND status<>'done'
   AND EXISTS(SELECT 1 FROM subtasks WHERE task_id=tasks.id)
-  AND NOT EXISTS(SELECT 1 FROM subtasks WHERE task_id=tasks.id AND done=0)`, ts, ts, taskID)
+  AND NOT EXISTS(SELECT 1 FROM subtasks WHERE task_id=tasks.id AND done=0)
+  AND NOT EXISTS(SELECT 1 FROM agent_runs WHERE task_id=tasks.id AND status IN ('starting', 'running'))`, ts, ts, taskID)
 	if err != nil {
 		return false, err
 	}
@@ -112,6 +115,14 @@ WHERE id=? AND status<>'done'
 		return false, nil
 	}
 	return true, s.stopTaskTimer(ctx, taskID)
+}
+
+// AgentActive reports whether an agent run on the task is starting or running.
+func (s *Store) AgentActive(ctx context.Context, taskID int64) (bool, error) {
+	var busy int
+	err := s.DB.QueryRowContext(ctx, `
+SELECT EXISTS(SELECT 1 FROM agent_runs WHERE task_id=? AND status IN ('starting', 'running'))`, taskID).Scan(&busy)
+	return busy == 1, err
 }
 
 // allSubtasksDone reports whether a task has subtasks and all are ticked.

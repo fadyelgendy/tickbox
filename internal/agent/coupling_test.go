@@ -127,3 +127,40 @@ func TestStopAndStartTaskStopsAndResumesAgent(t *testing.T) {
 		t.Fatalf("StopAllTasks = %d, %v, %v", n, names, err)
 	}
 }
+
+// Ticking every subtask while the agent is still running leaves the task
+// open; it is marked done only once the run finishes.
+func TestTaskNotDoneWhileAgentRunning(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, nil)
+	run := f.newRun(t, "claude")
+	if err := f.db.MarkAgentRunRunning(ctx, run.ID, os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	for _, sub := range f.task.Subtasks {
+		completed, err := f.db.SetSubtaskDone(ctx, f.task.ID, sub.ID, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if completed {
+			t.Fatal("task completed while its agent is still running")
+		}
+	}
+	task, _ := f.db.Task(ctx, f.task.ID)
+	if task.Status == model.StatusDone {
+		t.Fatal("task done while its agent is still running")
+	}
+	// Saving an edit with everything ticked doesn't finish it either.
+	if err := f.db.UpdateTask(ctx, &task, nil); err != nil {
+		t.Fatal(err)
+	}
+	if task, _ := f.db.Task(ctx, f.task.ID); task.Status == model.StatusDone {
+		t.Fatal("edited task done while its agent is still running")
+	}
+	if err := f.db.FinishAgentRun(ctx, run.ID, model.AgentNeedsReview, "done", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if task, _ := f.db.Task(ctx, f.task.ID); task.Status != model.StatusDone {
+		t.Fatalf("task status = %s after the agent finished, want done", task.Status)
+	}
+}

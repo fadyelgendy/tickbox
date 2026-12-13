@@ -595,12 +595,18 @@ func (s *Store) UpdateTask(ctx context.Context, t *model.Task, tagNames []string
 	}
 	// Ticking the last open subtask in an edit finishes the task, but a task
 	// reopened with everything already ticked stays open.
+	// While an agent is still working on the task it stays open; the run
+	// completes it when it finishes.
 	if t.Status != model.StatusDone && allDone(t.Subtasks) {
 		wasDone, err := s.allSubtasksDone(ctx, t.ID)
 		if err != nil {
 			return err
 		}
-		if !wasDone {
+		busy, err := s.AgentActive(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		if !wasDone && !busy {
 			t.Status = model.StatusDone
 		}
 	}
