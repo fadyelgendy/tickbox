@@ -67,8 +67,20 @@ type Server struct {
 	version string
 	tools   map[string]tool
 
-	mu  sync.Mutex
-	out io.Writer
+	// taskID and runID are the task and agent run this server was started
+	// for, when tickbox started it for an agent run; 0 otherwise.
+	taskID, runID int64
+
+	mu       sync.Mutex
+	out      io.Writer
+	inflight sync.WaitGroup
+}
+
+// ForRun ties the server to the agent run working on a task, so questions
+// the agent asks go to that task by default.
+func (s *Server) ForRun(taskID, runID int64) *Server {
+	s.taskID, s.runID = taskID, runID
+	return s
 }
 
 // NewServer returns a server for db. version is reported to clients.
@@ -81,9 +93,13 @@ func NewServer(db *store.Store, version string) *Server {
 }
 
 // Serve reads requests from in and writes responses to out until in ends
-// or ctx is cancelled. Requests are handled one at a time, in order.
+// or ctx is cancelled. Requests are handled one at a time, in order,
+// except tools that wait for the user, which run alongside.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	s.out = out
+	ctx, cancel := context.WithCancel(ctx)
+	defer s.inflight.Wait()
+	defer cancel()
 	reader := bufio.NewReaderSize(in, 64*1024)
 	for {
 		if err := ctx.Err(); err != nil {
@@ -117,6 +133,23 @@ func (s *Server) handleLine(ctx context.Context, line []byte) {
 		}
 		return
 	}
+	if req.Method == "tools/call" && len(req.ID) > 0 {
+		var params struct {
+			Name string `json:"name"`
+		}
+		if json.Unmarshal(req.Params, &params) == nil && blockingTools[params.Name] {
+			s.inflight.Add(1)
+			go func() {
+				defer s.inflight.Done()
+				s.respond(ctx, req)
+			}()
+			return
+		}
+	}
+	s.respond(ctx, req)
+}
+
+func (s *Server) respond(ctx context.Context, req request) {
 	result, err := s.dispatch(ctx, req)
 	if len(req.ID) == 0 {
 		return // a notification: never answered

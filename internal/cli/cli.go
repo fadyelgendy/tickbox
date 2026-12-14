@@ -21,6 +21,8 @@ import (
 func RunMCP(args []string, version string) error {
 	flags := flag.NewFlagSet("tickbox mcp", flag.ContinueOnError)
 	dbPath := flags.String("db", "", "SQLite database path (default follows XDG_DATA_HOME)")
+	taskID := flags.Int64("task", 0, "the task an agent run works on; questions the agent asks go to it")
+	runID := flags.Int64("run", 0, "the agent run this server serves")
 	flags.Usage = func() {
 		fmt.Fprintln(flags.Output(), "Usage: tickbox mcp [--db path]\n\nServes tickbox tasks to AI agents (Claude Code, Codex, …) over MCP on stdin/stdout.")
 		flags.PrintDefaults()
@@ -41,7 +43,7 @@ func RunMCP(args []string, version string) error {
 	defer func() { _ = db.Close() }()
 	// The server stops when the agent closes stdin; Ctrl+C exits at once,
 	// which SQLite's WAL journal handles safely.
-	return mcp.NewServer(db, version).Serve(context.Background(), os.Stdin, os.Stdout)
+	return mcp.NewServer(db, version).ForRun(*taskID, *runID).Serve(context.Background(), os.Stdin, os.Stdout)
 }
 
 // RunAgent supervises one AI agent run. tickbox starts it, detached, when

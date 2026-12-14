@@ -142,6 +142,8 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 		workdir:     run.Workdir,
 		exe:         exe,
 		dbPath:      dbPath,
+		taskID:      task.ID,
+		runID:       runID,
 		summaryPath: summaryPath,
 		access:      model.ParseAgentAccess(string(project.AgentAccess)),
 		settings:    cfg,
@@ -150,6 +152,9 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 		resume:      resume || sharedSession,
 	})...)
 	cmd.Dir = run.Workdir
+	// Claude Code gives up on MCP calls after its tool timeout; ask_user
+	// may wait hours for the user.
+	cmd.Env = append(os.Environ(), fmt.Sprintf("MCP_TOOL_TIMEOUT=%d", QuestionTimeout.Milliseconds()))
 	// Codex prints its session ID in the header it writes; watch for it.
 	output := io.Writer(log)
 	if kind.ID == "codex" {

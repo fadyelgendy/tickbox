@@ -60,7 +60,9 @@ type snapshotMsg struct {
 	active []model.Task
 	// completions summarises finished work, to ring when it changes.
 	completions store.Completions
-	err         error
+	// questions are new questions agents are waiting on the user for.
+	questions []store.QuestionAlert
+	err       error
 }
 
 // runningTimer is a work session currently being timed, which may belong
@@ -348,7 +350,11 @@ func loadSnapshot(filter store.TaskFilter) tea.Cmd {
 				return errorMsg{err}
 			}
 		}
-		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats, charts: charts, running: running, active: active, completions: completions}
+		var questions []store.QuestionAlert
+		if currentStore != nil {
+			questions = questionWatcher.Check(ctx, currentStore)
+		}
+		return snapshotMsg{tasks: tasks, projects: projects, tags: tags, stats: stats, charts: charts, running: running, active: active, completions: completions, questions: questions}
 	}
 }
 
@@ -440,6 +446,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := a.showToast("✓ Unassigned " + msg.name)
 		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
 
+	case answeredMsg:
+		cmd := a.showToast(answeredToast(msg))
+		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
+
 	case agentStoppedMsg:
 		cmd := a.showToast("■ Stopped " + msg.name)
 		return a, tea.Batch(cmd, loadSnapshot(a.currentFilter()))
@@ -526,6 +536,14 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if Notifications {
 				tick = tea.Batch(tick, notifyFinished(n))
+			}
+		}
+		if len(msg.questions) > 0 {
+			if SoundAlerts {
+				tick = tea.Batch(tick, playAlert)
+			}
+			if Notifications {
+				tick = tea.Batch(tick, notifyQuestions(msg.questions))
 			}
 		}
 		if a.follow != nil {

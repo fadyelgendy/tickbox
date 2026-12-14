@@ -60,6 +60,8 @@ type Service struct {
 	// frontend's toggle turns it on and off through SetNotifications.
 	osNotify      func(title, body string) bool
 	notifications atomic.Bool
+	// questions spots agents that start waiting for the user.
+	questions alert.QuestionWatcher
 }
 
 type undoStep struct {
@@ -77,6 +79,7 @@ func NewService(db *store.Store, dbPath, version string) *Service {
 // notification, if a task was done or an agent finished since the last
 // check.
 func (s *Service) checkDone(c context.Context) {
+	s.checkQuestions(c)
 	n := s.done.CheckCount(c, s.db)
 	if n == 0 {
 		return
@@ -86,6 +89,21 @@ func (s *Service) checkDone(c context.Context) {
 	}
 	if s.osNotify != nil && s.notifications.Load() {
 		s.osNotify(alert.Message(c, s.db, n))
+	}
+}
+
+// checkQuestions rings and shows an OS notification when an agent starts
+// waiting for the user to answer a question or approve an action.
+func (s *Service) checkQuestions(c context.Context) {
+	list := s.questions.Check(c, s.db)
+	if len(list) == 0 {
+		return
+	}
+	if s.notifyDone != nil {
+		s.notifyDone()
+	}
+	if s.osNotify != nil && s.notifications.Load() {
+		s.osNotify(alert.QuestionMessage(list))
 	}
 }
 
@@ -989,6 +1007,34 @@ func (s *Service) StopAgent(taskID int64) (string, error) {
 		return "", err
 	}
 	return "■ Stopped " + agent.Name(run.Agent), nil
+}
+
+// AnswerQuestion sends the user's answer to a question an agent is
+// waiting on: one of its choices (Allow or Deny for an approval) or their
+// own words.
+func (s *Service) AnswerQuestion(questionID int64, answer string) (string, error) {
+	c, cancel := ctx()
+	defer cancel()
+	q, err := s.db.Question(c, questionID)
+	if err != nil {
+		return "", err
+	}
+	if err := s.db.AnswerQuestion(c, questionID, answer); err != nil {
+		return "", err
+	}
+	name := "the agent"
+	if q.Agent != "" {
+		name = agent.Name(q.Agent)
+	}
+	return fmt.Sprintf("▶ Sent “%s” to %s", clipText(strings.TrimSpace(answer), 40), name), nil
+}
+
+func clipText(s string, limit int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > limit {
+		s = string(r[:limit-1]) + "…"
+	}
+	return s
 }
 
 // ResumeAgent continues the task's last agent run, which was stopped or

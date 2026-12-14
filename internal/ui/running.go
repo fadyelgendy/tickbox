@@ -343,6 +343,10 @@ func (a App) runningRow(task model.Task, now time.Time) runningRow {
 	} else if run := task.AgentRun; run != nil && run.Status.Active() {
 		row.marker = lipgloss.NewStyle().Foreground(c(colorPalette.Info)).Bold(true).Render("⟳")
 	}
+	if task.Question != nil {
+		row.marker = lipgloss.NewStyle().Foreground(c(colorPalette.Medium)).Bold(true).Render("?")
+		row.desc = "Needs you (A): " + strings.Join(strings.Fields(task.Question.Question), " ")
+	}
 	if total := len(task.Subtasks); total > 0 {
 		done := 0
 		for _, sub := range task.Subtasks {

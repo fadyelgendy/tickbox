@@ -49,7 +49,7 @@ func enum(description string, values ...string) map[string]any {
 const projectArg = "Project name (case-insensitive) or numeric ID."
 
 func (s *Server) toolList() []tool {
-	return []tool{
+	return append([]tool{
 		{
 			Name:        "list_projects",
 			Description: "List projects with their open task count, source folder, and whether they have agent rules.",
@@ -139,7 +139,7 @@ func (s *Server) toolList() []tool {
 			}),
 			Run: s.readAttachment,
 		},
-	}
+	}, s.questionTools()...)
 }
 
 func decode(args json.RawMessage, into any) error {

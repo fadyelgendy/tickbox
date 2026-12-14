@@ -661,7 +661,12 @@
                     </span>
                   {/if}
 
-                  {#if active && task.agent_run}
+                  {#if task.question}
+                    <span class="meta-chip needs-you" title="An agent is waiting for you: {task.question.question}">
+                      <Icon name="alert" size={11} />
+                      needs you
+                    </span>
+                  {:else if active && task.agent_run}
                     <span class="meta-chip agent-active" title="{agentName(task.agent_run.agent)} · {agentStatusText(task.agent_run.status)}">
                       <Icon name="bot" size={11} />
                       {agentName(task.agent_run.agent)}
@@ -781,6 +786,10 @@
 {/if}
 
 <style>
+  .meta-chip.needs-you {
+    color: var(--medium);
+    border-color: color-mix(in srgb, var(--medium) 45%, transparent);
+  }
   .kanban {
     display: flex;
     flex-direction: column;

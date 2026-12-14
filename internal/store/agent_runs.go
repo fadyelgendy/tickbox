@@ -255,6 +255,9 @@ WHERE id=? AND status IN ('starting', 'running')`,
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrRunFinished
 	}
+	if err := s.cancelRunQuestions(ctx, id); err != nil {
+		return err
+	}
 	return s.settleTaskAfterRun(ctx, id, status)
 }
 

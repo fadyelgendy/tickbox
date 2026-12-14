@@ -893,7 +893,9 @@ func (a App) kanbanCardLines(task model.Task, width int, now time.Time, selected
 	} else if tracked := task.TrackedTime(now); tracked >= time.Second {
 		meta = append(meta, mutedStyle.Render("⏱"+formatDuration(tracked)))
 	}
-	if agentBadge := runningAgentName(task); agentBadge != "" {
+	if task.Question != nil {
+		meta = append(meta, lipgloss.NewStyle().Foreground(c(colorPalette.Medium)).Bold(true).Render("? needs you"))
+	} else if agentBadge := runningAgentName(task); agentBadge != "" {
 		meta = append(meta, agentBadge)
 	} else if task.PendingAgent != "" && task.Status != model.StatusDone {
 		meta = append(meta, accentStyle.Render("◇"+agent.Name(task.PendingAgent)))

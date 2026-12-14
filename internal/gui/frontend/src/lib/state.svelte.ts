@@ -581,6 +581,11 @@ export async function resumeAgent(task: Task | null = selectedTask()) {
   if (task) await act(() => api.ResumeAgent(task.id))
 }
 
+/** Sends an answer to the question the task's agent is waiting on. */
+export async function answerQuestion(questionId: number, answer: string) {
+  if (answer.trim()) await act(() => api.AnswerQuestion(questionId, answer))
+}
+
 export async function unassignAgent(task: Task | null = selectedTask()) {
   if (task) await act(() => api.UnassignAgent(task.id))
 }

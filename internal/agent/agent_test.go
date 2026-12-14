@@ -351,15 +351,29 @@ func TestPromptAndArgs(t *testing.T) {
 	if j := strings.Join(args, " "); !strings.Contains(j, "--permission-mode bypassPermissions") {
 		t.Errorf("default claude args = %s, want bypassPermissions", j)
 	}
-	if j := strings.Join(claude.args(invocation{prompt: "p", access: model.AccessGuarded}), " "); !strings.Contains(j, "--permission-mode auto") {
-		t.Errorf("guarded claude args = %s, want auto", j)
+	if j := strings.Join(claude.args(invocation{prompt: "p", access: model.AccessGuarded}), " "); !strings.Contains(j, "--permission-mode auto") || !strings.Contains(j, "--permission-prompt-tool mcp__tickbox__approve_action") {
+		t.Errorf("guarded claude args = %s, want auto with tickbox answering permission prompts", j)
+	}
+	if strings.Contains(strings.Join(args, " "), "--permission-prompt-tool") {
+		t.Error("full-access claude has no permission prompts to answer")
+	}
+	// In a run, the MCP server knows its task and run, so questions reach them.
+	for i, arg := range claude.args(invocation{prompt: "p", exe: "/bin/tickbox", dbPath: "/data/t.db", taskID: 7, runID: 3}) {
+		if arg == "--mcp-config" {
+			if !strings.Contains(claude.args(invocation{taskID: 7, runID: 3, exe: "x", dbPath: "d"})[i+1], `"--task","7","--run","3"`) {
+				t.Errorf("mcp config for a run doesn't name its task and run")
+			}
+		}
+	}
+	if !strings.Contains(prompt, "ask_user") {
+		t.Error("prompt doesn't tell the agent how to ask the user")
 	}
 	codex, _ := Lookup("codex")
 	joined := strings.Join(codex.args(invocation{prompt: "p", workdir: "/w", exe: `/bin/tick "box"`, dbPath: "/d.db", summaryPath: "/s"}), " ")
 	if strings.Contains(joined, "--sandbox") || strings.Contains(joined, "--approve-for-me") {
 		t.Error("full-access codex must not be sandboxed")
 	}
-	for _, want := range []string{"--dangerously-bypass-approvals-and-sandbox", "-C /w", "-o /s", `mcp_servers.tickbox.command="/bin/tick \"box\""`, `mcp_servers.tickbox.args=["mcp","--db","/d.db"]`} {
+	for _, want := range []string{"--dangerously-bypass-approvals-and-sandbox", "-C /w", "-o /s", `mcp_servers.tickbox.command="/bin/tick \"box\""`, `mcp_servers.tickbox.args=["mcp","--db","/d.db"]`, "mcp_servers.tickbox.tool_timeout_sec=86400"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("codex args missing %q in %s", want, joined)
 		}

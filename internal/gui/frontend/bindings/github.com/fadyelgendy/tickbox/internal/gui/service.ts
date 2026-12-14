@@ -29,6 +29,15 @@ export function AgentLog(runID: number): $CancellablePromise<$models.AgentLog> {
 }
 
 /**
+ * AnswerQuestion sends the user's answer to a question an agent is
+ * waiting on: one of its choices (Allow or Deny for an approval) or their
+ * own words.
+ */
+export function AnswerQuestion(questionID: number, answer: string): $CancellablePromise<string> {
+    return $Call.ByID(2036555012, questionID, answer);
+}
+
+/**
  * AttachData attaches a file dropped on the window, sent as base64.
  */
 export function AttachData(taskID: number, name: string, data: string): $CancellablePromise<string> {

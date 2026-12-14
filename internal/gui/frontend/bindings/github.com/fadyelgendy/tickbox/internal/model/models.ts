@@ -28,6 +28,83 @@ export enum AgentAccess {
 };
 
 /**
+ * AgentQuestion is something an agent working on a task needs from the
+ * user: an answer to a question, a choice between options, or an approval.
+ * The agent waits until the user answers it.
+ */
+export class AgentQuestion {
+    "id": number;
+    "task_id": number;
+
+    /**
+     * 0 when asked outside a tickbox run
+     */
+    "run_id"?: number;
+
+    /**
+     * the run's agent, if any
+     */
+    "agent"?: string;
+    "kind": QuestionKind;
+    "question": string;
+
+    /**
+     * context, or the action to approve
+     */
+    "detail"?: string;
+    "options"?: string[];
+    "status": QuestionStatus;
+    "answer"?: string;
+
+    /**
+     * AllowText is set when the user may answer in their own words rather
+     * than only pick an option.
+     */
+    "allow_text": boolean;
+    "created_at": string;
+    "answered_at"?: string | null;
+
+    /** Creates a new AgentQuestion instance. */
+    constructor($$source: Partial<AgentQuestion> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("task_id" in $$source)) {
+            this["task_id"] = 0;
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = QuestionKind.$zero;
+        }
+        if (!("question" in $$source)) {
+            this["question"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = QuestionStatus.$zero;
+        }
+        if (!("allow_text" in $$source)) {
+            this["allow_text"] = false;
+        }
+        if (!("created_at" in $$source)) {
+            this["created_at"] = "0001-01-01T00:00:00.000Z";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AgentQuestion instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AgentQuestion {
+        const $$createField7_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("options" in $$parsedSource) {
+            $$parsedSource["options"] = $$createField7_0($$parsedSource["options"]);
+        }
+        return new AgentQuestion($$parsedSource as Partial<AgentQuestion>);
+    }
+}
+
+/**
  * AgentRun is one AI agent working on a task.
  */
 export class AgentRun {
@@ -304,6 +381,46 @@ export class Project {
     }
 }
 
+/**
+ * QuestionKind is what an agent asks of the user.
+ */
+export enum QuestionKind {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * QuestionAsk is a question, answered with one of its options or
+     * free text.
+     */
+    QuestionAsk = "question",
+
+    /**
+     * QuestionApproval asks the user to allow or deny an action the agent
+     * wants to take, such as running a command.
+     */
+    QuestionApproval = "approval",
+};
+
+/**
+ * QuestionStatus is where a question stands.
+ */
+export enum QuestionStatus {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    QuestionPending = "pending",
+    QuestionAnswered = "answered",
+
+    /**
+     * the agent stopped waiting
+     */
+    QuestionCancelled = "cancelled",
+};
+
 export enum Status {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -423,6 +540,12 @@ export class Task {
      */
     "agent_run"?: AgentRun | null;
 
+    /**
+     * Question is the oldest question an agent working on the task is
+     * waiting for the user to answer, if any.
+     */
+    "question"?: AgentQuestion | null;
+
     /** Creates a new Task instance. */
     constructor($$source: Partial<Task> = {}) {
         if (!("id" in $$source)) {
@@ -463,12 +586,13 @@ export class Task {
      * Creates a new Task instance from a string or object.
      */
     static createFrom($$source: any = {}): Task {
-        const $$createField11_0 = $$createType1;
-        const $$createField12_0 = $$createType3;
-        const $$createField13_0 = $$createType5;
-        const $$createField14_0 = $$createType7;
-        const $$createField16_0 = $$createType8;
+        const $$createField11_0 = $$createType2;
+        const $$createField12_0 = $$createType4;
+        const $$createField13_0 = $$createType6;
+        const $$createField14_0 = $$createType8;
+        const $$createField16_0 = $$createType0;
         const $$createField17_0 = $$createType10;
+        const $$createField18_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tags" in $$parsedSource) {
             $$parsedSource["tags"] = $$createField11_0($$parsedSource["tags"]);
@@ -487,6 +611,9 @@ export class Task {
         }
         if ("agent_run" in $$parsedSource) {
             $$parsedSource["agent_run"] = $$createField17_0($$parsedSource["agent_run"]);
+        }
+        if ("question" in $$parsedSource) {
+            $$parsedSource["question"] = $$createField18_0($$parsedSource["question"]);
         }
         return new Task($$parsedSource as Partial<Task>);
     }
@@ -529,14 +656,16 @@ export class TimeEntry {
 }
 
 // Private type creation functions
-const $$createType0 = Tag.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = Subtask.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = TimeEntry.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = Attachment.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = $Create.Array($Create.Any);
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = Tag.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = Subtask.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = TimeEntry.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = Attachment.createFrom;
+const $$createType8 = $Create.Array($$createType7);
 const $$createType9 = AgentRun.createFrom;
 const $$createType10 = $Create.Nullable($$createType9);
+const $$createType11 = AgentQuestion.createFrom;
+const $$createType12 = $Create.Nullable($$createType11);

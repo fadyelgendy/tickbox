@@ -156,7 +156,11 @@
         {#each t.tags ?? [] as tag}<span class="tag" style:--tag={tag.color}>#{tag.name}</span>{/each}
       </span>
       <span class="c-status">
-        {#if t.agent_run && agentActive(t)}
+        {#if t.question}
+          <span class="chip agent needs-you" title="An agent is waiting for you: {t.question.question}">
+            <Icon name="alert" size={12} />needs you
+          </span>
+        {:else if t.agent_run && agentActive(t)}
           <span class="chip agent {t.agent_run.status}" title="Agent: {agentStatusText(t.agent_run.status)}{timing ? ', timer running' : ''}">
             <Icon name="bot" size={12} />{agentStatusText(t.agent_run.status)}
           </span>
@@ -204,6 +208,10 @@
 {/if}
 
 <style>
+  .chip.needs-you {
+    color: var(--medium);
+    background: color-mix(in srgb, var(--medium) 14%, transparent);
+  }
   .head {
     display: flex;
     align-items: center;

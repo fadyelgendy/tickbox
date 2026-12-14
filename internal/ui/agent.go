@@ -104,6 +104,9 @@ type agentDialog struct {
 	// chosen; skillPick edits them, opened with s.
 	skills    []string
 	skillPick skillPicker
+	// answer, when set, shows the question the task's agent is waiting
+	// on instead of the options; ctrl+x switches to the options.
+	answer *answerForm
 }
 
 type agentOption struct {
@@ -136,9 +139,14 @@ func (a App) openAgentDialog() (tea.Model, tea.Cmd) {
 	}
 	run := task.AgentRun
 	d := agentDialog{open: true, task: *task, skills: append([]string(nil), task.Skills...)}
+	if task.Question != nil {
+		d.answer = newAnswerForm(*task.Question)
+	}
 	switch {
 	case run != nil && run.Status.Active():
 		d.options = []agentOption{{label: "Stop " + agent.Name(run.Agent), meta: "running"}}
+	case d.answer != nil:
+		// Asked outside a tickbox run: only the answer applies.
 	case task.Status == model.StatusDone:
 		a.errorText = "Task is done; reopen it to assign an agent"
 		return a, nil
@@ -235,6 +243,15 @@ func sessionFieldLabel(session model.AgentSession, width int) string {
 
 func (a App) updateAgentDialog(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := &a.agentDialog
+	if d.answer != nil {
+		return a.updateAnswerForm(msg)
+	}
+	if len(d.options) == 0 {
+		if msg.String() == "esc" || msg.String() == "A" {
+			a.agentDialog = agentDialog{}
+		}
+		return a, nil
+	}
 	if d.skillPick.open {
 		closed, cmd := d.skillPick.update(msg)
 		if closed {
@@ -343,6 +360,9 @@ func stopAgentCmd(run model.AgentRun) tea.Cmd {
 
 func (a App) agentDialogView() string {
 	d := a.agentDialog
+	if d.answer != nil {
+		return a.answerFormView()
+	}
 	if d.skillPick.open {
 		return d.skillPick.view(a, "Skills for the agent", d.task.Title)
 	}
@@ -400,6 +420,9 @@ func (a App) agentDialogView() string {
 // agentBadge is the marker shown before a task's title in the list while an
 // agent works on it, or when its work needs a look.
 func agentBadge(task model.Task) string {
+	if task.Question != nil {
+		return lipgloss.NewStyle().Foreground(c(colorPalette.Medium)).Bold(true).Render("?")
+	}
 	run := task.AgentRun
 	if task.PendingAgent != "" && task.Status != model.StatusDone && (run == nil || !run.Status.Active()) {
 		return lipgloss.NewStyle().Foreground(c(colorPalette.Info)).Render("◇")
@@ -434,7 +457,9 @@ func agentSection(task model.Task, width int) string {
 	}
 	if run == nil {
 		lines := []string{headingStyle.Render("AGENT")}
-		if task.Status != model.StatusDone {
+		if task.Question != nil {
+			lines = append(lines, questionSection(*task.Question, width))
+		} else if task.Status != model.StatusDone {
 			lines = append(lines, mutedStyle.Render("Press ")+keyStyle.Render("A")+mutedStyle.Render(" to assign an agent"))
 		} else {
 			lines = append(lines, mutedStyle.Render("None"))
@@ -463,6 +488,9 @@ func agentSection(task model.Task, width int) string {
 		lines = append(lines, style(colorPalette.Danger).Render("✗ Failed")+mutedStyle.Render("  at "+ended))
 	case model.AgentCancelled:
 		lines = append(lines, mutedStyle.Render("■ Stopped at "+ended))
+	}
+	if task.Question != nil {
+		lines = append(lines, "", questionSection(*task.Question, width))
 	}
 	if run.Error != "" && run.Status != model.AgentCancelled {
 		lines = append(lines, errorStyle.Render(wrapText(run.Error, width)))

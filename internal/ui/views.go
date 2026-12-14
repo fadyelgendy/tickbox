@@ -788,7 +788,20 @@ func (a App) helpView() string {
 	if a.settings.browser.open {
 		line = hint([2]string{"type", "filter"}, [2]string{"enter/→", "open"}, [2]string{"←", "up"}, [2]string{"~", "home"}, [2]string{"ctrl+s", "choose"}, [2]string{"esc", "back"})
 	}
-	if a.agentDialog.open {
+	if a.agentDialog.open && a.agentDialog.answer != nil {
+		tail := [][2]string{{"esc", "close"}}
+		if len(a.agentDialog.options) > 0 {
+			tail = [][2]string{{"ctrl+x", "stop agent"}, {"esc", "close"}}
+		}
+		switch {
+		case a.agentDialog.answer.question.Kind == model.QuestionApproval:
+			line = hint(append([][2]string{{"y", "allow"}, {"n", "deny"}, {"↑/↓", "choose"}, {"enter", "send"}}, tail...)...)
+		case len(a.agentDialog.answer.question.Choices()) > 0:
+			line = hint(append([][2]string{{"↑/↓", "choose"}, {"1-9", "pick"}, {"type", "own answer"}, {"enter", "send"}}, tail...)...)
+		default:
+			line = hint(append([][2]string{{"type", "answer"}, {"enter", "send"}}, tail...)...)
+		}
+	} else if a.agentDialog.open {
 		line = hint([2]string{"↑/↓", "choose"}, [2]string{"enter", "confirm"}, [2]string{"s", "skills"}, [2]string{"esc", "cancel"})
 		if a.agentDialog.skillPick.open {
 			line = hint([2]string{"↑/↓", "choose"}, [2]string{"enter/space", "toggle"}, [2]string{"type", "to filter"}, [2]string{"esc", "done"})

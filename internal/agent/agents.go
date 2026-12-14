@@ -122,6 +122,8 @@ type invocation struct {
 	workdir     string
 	exe         string // the tickbox binary, for the MCP server
 	dbPath      string
+	taskID      int64 // the task and run, so the agent's questions reach them
+	runID       int64
 	summaryPath string // where Codex writes its final message
 	access      model.AgentAccess
 	settings    model.AgentSettings
@@ -142,13 +144,22 @@ type invocation struct {
 // permission mode approves routine edits and commands and blocks risky
 // ones, and Codex runs commands in its workspace-write sandbox, limited to
 // the folder, reviewing approval requests itself.
-// Each gets tickbox's MCP server so it can tick subtasks.
+// Each gets tickbox's MCP server so it can tick subtasks and ask the user
+// questions (ask_user). Guarded Claude runs also send the permission
+// prompts its auto mode would raise to the user, through approve_action.
 func (k Kind) args(inv invocation) []string {
+	mcpArgs := []string{"mcp", "--db", inv.dbPath}
+	if inv.taskID > 0 {
+		mcpArgs = append(mcpArgs, "--task", fmt.Sprint(inv.taskID))
+	}
+	if inv.runID > 0 {
+		mcpArgs = append(mcpArgs, "--run", fmt.Sprint(inv.runID))
+	}
 	switch k.ID {
 	case "claude":
 		mcpConfig, _ := json.Marshal(map[string]any{
 			"mcpServers": map[string]any{
-				"tickbox": map[string]any{"type": "stdio", "command": inv.exe, "args": []string{"mcp", "--db", inv.dbPath}},
+				"tickbox": map[string]any{"type": "stdio", "command": inv.exe, "args": mcpArgs},
 			},
 		})
 		mode := "bypassPermissions"
@@ -161,6 +172,9 @@ func (k Kind) args(inv invocation) []string {
 			"--permission-mode", mode,
 			"--mcp-config", string(mcpConfig),
 			"--allowedTools", "mcp__tickbox",
+		}
+		if inv.access == model.AccessGuarded {
+			args = append(args, "--permission-prompt-tool", "mcp__tickbox__approve_action")
 		}
 		if m := strings.TrimSpace(inv.settings.Model); m != "" {
 			args = append(args, "--model", m)
@@ -183,7 +197,7 @@ func (k Kind) args(inv invocation) []string {
 		return args
 	case "codex":
 		command, _ := json.Marshal(inv.exe)
-		mcpArgs, _ := json.Marshal([]string{"mcp", "--db", inv.dbPath})
+		mcpArgsJSON, _ := json.Marshal(mcpArgs)
 		permissions := "--dangerously-bypass-approvals-and-sandbox"
 		if inv.access == model.AccessGuarded {
 			// Implies the workspace-write sandbox; Codex rejects it
@@ -199,7 +213,9 @@ func (k Kind) args(inv invocation) []string {
 			"-o", inv.summaryPath,
 			// JSON strings and arrays are valid TOML values.
 			"-c", "mcp_servers.tickbox.command=" + string(command),
-			"-c", "mcp_servers.tickbox.args=" + string(mcpArgs),
+			"-c", "mcp_servers.tickbox.args=" + string(mcpArgsJSON),
+			// ask_user waits for the user, who may take hours.
+			"-c", "mcp_servers.tickbox.tool_timeout_sec=" + fmt.Sprint(int(QuestionTimeout.Seconds())),
 		}
 		if m := strings.TrimSpace(inv.settings.Model); m != "" {
 			args = append(args, "-m", m)
@@ -223,11 +239,15 @@ func (k Kind) args(inv invocation) []string {
 	return nil
 }
 
+// QuestionTimeout is how long an agent's MCP calls may wait for the user to
+// answer a question, a little longer than the server itself waits.
+const QuestionTimeout = 24 * time.Hour
+
 // AccessDescription explains an access level in a few words, for logs and
 // settings.
 func AccessDescription(access model.AgentAccess) string {
 	if access == model.AccessGuarded {
-		return "guarded: works on its own but risky actions are blocked"
+		return "guarded: works on its own; risky actions need your approval"
 	}
 	return "full access: no permission prompts or sandbox; it can run any command and change any file you can"
 }
@@ -298,10 +318,10 @@ func PromptFor(task model.Task, project model.Project, settings model.AgentSetti
 	}
 	fmt.Fprintf(&b, `
 How to work:
-- Your working folder is %s. Work only inside it.
+- Your working folder is %[1]s. Work only inside it.
 - Other agents may be working in the same folder on other tasks at the same time. Leave changes you didn't make alone: don't revert, reformat or stash them, and stage only your own files when committing (no "git add -A" or "git commit -a").
-- Nobody is watching this run, so don't ask questions; make reasonable choices and note them in your summary.
-- The tickbox MCP server is connected. As you finish checklist items, tick them with set_subtask_done (task_id %d). Use add_subtask for extra steps you discover.
+- Work on your own and make reasonable choices, noting them in your summary. When you truly need the user (a decision only they can make, a choice between options, or approval before something risky or irreversible), call the tickbox ask_user tool (task_id %[2]d): it notifies the user and returns their answer. Ask one clear question at a time, give options when it is a choice, and don't ask about things you can decide yourself.
+- The tickbox MCP server is connected. As you finish checklist items, tick them with set_subtask_done (task_id %[2]d). Use add_subtask for extra steps you discover.
 - Don't change the task's status or append notes yourself; tickbox marks the task for review when you finish.
 - End with a short summary of what you changed and anything the user should check. tickbox saves your final message as the run summary.
 `, project.SourcePath, task.ID)

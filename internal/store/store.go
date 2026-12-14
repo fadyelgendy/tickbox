@@ -368,6 +368,9 @@ func (s *Store) loadTaskRelations(ctx context.Context, t *model.Task) error {
 		return err
 	}
 	t.AgentRun = run
+	if t.Question, err = s.PendingQuestion(ctx, t.ID); err != nil {
+		return err
+	}
 	if t.Attachments, err = s.Attachments(ctx, t.ID); err != nil {
 		return err
 	}

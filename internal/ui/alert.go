@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/fadyelgendy/tickbox/internal/alert"
+	"github.com/fadyelgendy/tickbox/internal/store"
 )
 
 // SoundAlerts turns on the sound played when a task is done or an agent
@@ -34,6 +35,18 @@ func notifyFinished(n int) tea.Cmd {
 			return nil
 		}
 		sendNotification(alert.Message(ctx, currentStore, n))
+		return nil
+	}
+}
+
+// questionWatcher spots agents that start waiting for the user.
+var questionWatcher = &alert.QuestionWatcher{}
+
+// notifyQuestions returns a command that shows an OS notification about
+// agents waiting for the user's answer or approval.
+func notifyQuestions(list []store.QuestionAlert) tea.Cmd {
+	return func() tea.Msg {
+		sendNotification(alert.QuestionMessage(list))
 		return nil
 	}
 }

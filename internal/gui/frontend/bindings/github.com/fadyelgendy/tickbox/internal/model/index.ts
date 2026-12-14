@@ -3,6 +3,7 @@
 
 export {
     AgentAccess,
+    AgentQuestion,
     AgentRun,
     AgentSession,
     AgentSettings,
@@ -10,6 +11,8 @@ export {
     Attachment,
     Priority,
     Project,
+    QuestionKind,
+    QuestionStatus,
     Status,
     Subtask,
     Tag,

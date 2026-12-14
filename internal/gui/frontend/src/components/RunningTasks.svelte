@@ -76,7 +76,9 @@
           </span>
           <span class="c-task">
             <span class="title">{t.title}</span>
-            {#if desc}<span class="desc">{desc}</span>{/if}
+            {#if t.question}
+              <span class="desc needs-you">Needs you: {t.question.question}</span>
+            {:else if desc}<span class="desc">{desc}</span>{/if}
           </span>
           <span class="c-agent">
             {#if agent}
@@ -118,6 +120,9 @@
 </section>
 
 <style>
+  .desc.needs-you {
+    color: var(--medium);
+  }
   /* Laid out like the task list: same header, rows and spacing. It fills
      what Home's stats cards leave and scrolls. */
   .running {

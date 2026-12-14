@@ -120,6 +120,10 @@ In the desktop app, the speech-bubble button next to the bell turns it on and
 off. If the terminal and desktop apps are both open, each shows its own
 notification.
 
+When an agent stops to ask you something or needs your approval (see
+[Answering agents](#answering-agents)), tickbox rings and shows "Claude Code
+needs your answer: *task*" (or "needs your approval") with the question.
+
 ### Updates
 
 When a new release is published, tickbox offers it when it starts (the
@@ -413,6 +417,29 @@ it right away if the task is already in progress; choosing **None** drops a
 queued agent. While an agent is working on the task the field shows it
 instead; stop it with `A` first.
 
+### Answering agents
+
+Agents work on their own, but when one needs you (a decision only you can
+make, a choice between options, or your approval before something risky) it
+asks through tickbox's `ask_user` MCP tool and waits for your answer:
+
+- You get a sound and an OS notification naming the agent and the task.
+- The list marks the task `?` (**needs you** in the desktop app), Home shows
+  the question in place of the task's description, and the detail pane shows
+  it with its options.
+- Press `A` on the task to answer: `↑`/`↓` and `enter` pick an option, `1`–`9`
+  pick one directly, and typing writes an answer of your own. For approvals,
+  `y` allows and `n` denies. `ctrl+x` switches to stopping the agent instead,
+  `esc` closes without answering.
+- In the desktop app the question appears in the task's agent section and the
+  Task details screen, with a button per option, **Allow**/**Deny** for
+  approvals, and a box to type your own answer.
+
+The agent carries on as soon as you answer; the question and your answer are
+written to its log. A question waits up to a day; if the agent stops first,
+the question is withdrawn. Agents you run yourself with the tickbox MCP server
+can use `ask_user` too, by passing the task's `task_id`.
+
 ### Agent skills
 
 Point the agent at skills you have installed, such as a `frontend-engineer`
@@ -455,10 +482,11 @@ Each project chooses how much its agents may do unasked, in its agent settings
   on a refused action:
   - **Claude Code**: `claude -p --permission-mode bypassPermissions`.
   - **Codex**: `codex exec --dangerously-bypass-approvals-and-sandbox`.
-- **Guarded**: agents work on their own but risky actions are blocked, so
-  some tasks may stop short:
+- **Guarded**: agents work on their own but risky actions need your say:
   - **Claude Code**: `claude -p --permission-mode auto`. A safety check
-    approves routine edits and commands and blocks risky ones.
+    approves routine edits and commands; the ones it would ask about come to
+    you as approval requests (Allow/Deny), through
+    `--permission-prompt-tool mcp__tickbox__approve_action`.
   - **Codex**: `codex exec --approve-for-me`. Commands run in Codex's
     workspace-write sandbox, limited to the folder.
 

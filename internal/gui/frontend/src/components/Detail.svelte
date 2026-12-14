@@ -37,6 +37,7 @@
   } from '../lib/format'
   import Icon from './Icon.svelte'
   import MarkdownView from './MarkdownView.svelte'
+  import AgentQuestion from './AgentQuestion.svelte'
 
   const task = $derived(selectedTask())
   const project = $derived(task ? app.snap?.projects.find((p) => p.id === task.project_id) : undefined)
@@ -187,6 +188,7 @@
               {app.snap?.agents.find((a) => a.id === r.agent)?.name ?? r.agent} · {agentStatusText(r.status)}
             </span>
           </div>
+          {#if task.question}<AgentQuestion question={task.question} compact />{/if}
           {#if r.summary}<p class="agent-text">{r.summary}</p>{/if}
           {#if r.error}<p class="agent-text danger-text">{r.error}</p>{/if}
           <div class="agent-actions">
@@ -202,6 +204,7 @@
             </button>
           </div>
         {:else}
+          {#if task.question}<AgentQuestion question={task.question} compact />{/if}
           <p class="muted small">
             {#if !project?.source_path}
               Set {project?.name}'s source folder to let an AI agent work on its tasks.

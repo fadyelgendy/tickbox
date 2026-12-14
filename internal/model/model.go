@@ -236,6 +236,66 @@ type Task struct {
 	Skills []string `json:"skills,omitempty"`
 	// AgentRun is the task's most recent AI agent run, if any.
 	AgentRun *AgentRun `json:"agent_run,omitempty"`
+	// Question is the oldest question an agent working on the task is
+	// waiting for the user to answer, if any.
+	Question *AgentQuestion `json:"question,omitempty"`
+}
+
+// QuestionKind is what an agent asks of the user.
+type QuestionKind string
+
+const (
+	// QuestionAsk is a question, answered with one of its options or
+	// free text.
+	QuestionAsk QuestionKind = "question"
+	// QuestionApproval asks the user to allow or deny an action the agent
+	// wants to take, such as running a command.
+	QuestionApproval QuestionKind = "approval"
+)
+
+// Answers to an approval request.
+const (
+	AnswerAllow = "Allow"
+	AnswerDeny  = "Deny"
+)
+
+// QuestionStatus is where a question stands.
+type QuestionStatus string
+
+const (
+	QuestionPending   QuestionStatus = "pending"
+	QuestionAnswered  QuestionStatus = "answered"
+	QuestionCancelled QuestionStatus = "cancelled" // the agent stopped waiting
+)
+
+// AgentQuestion is something an agent working on a task needs from the
+// user: an answer to a question, a choice between options, or an approval.
+// The agent waits until the user answers it.
+type AgentQuestion struct {
+	ID       int64          `json:"id"`
+	TaskID   int64          `json:"task_id"`
+	RunID    int64          `json:"run_id,omitempty"` // 0 when asked outside a tickbox run
+	Agent    string         `json:"agent,omitempty"`  // the run's agent, if any
+	Kind     QuestionKind   `json:"kind"`
+	Question string         `json:"question"`
+	Detail   string         `json:"detail,omitempty"` // context, or the action to approve
+	Options  []string       `json:"options,omitempty"`
+	Status   QuestionStatus `json:"status"`
+	Answer   string         `json:"answer,omitempty"`
+	// AllowText is set when the user may answer in their own words rather
+	// than only pick an option.
+	AllowText  bool       `json:"allow_text"`
+	CreatedAt  time.Time  `json:"created_at"`
+	AnsweredAt *time.Time `json:"answered_at,omitempty"`
+}
+
+// Choices is what the user can pick from: the options, or Allow and Deny
+// for an approval.
+func (q AgentQuestion) Choices() []string {
+	if q.Kind == QuestionApproval {
+		return []string{AnswerAllow, AnswerDeny}
+	}
+	return q.Options
 }
 
 // Attachment is a file attached to a task. tickbox keeps its own copy of
@@ -375,6 +435,11 @@ func (t Task) Clone() Task {
 	if t.AgentRun != nil {
 		run := *t.AgentRun
 		out.AgentRun = &run
+	}
+	if t.Question != nil {
+		q := *t.Question
+		q.Options = append([]string(nil), q.Options...)
+		out.Question = &q
 	}
 	return out
 }

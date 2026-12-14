@@ -418,6 +418,9 @@ func (a App) taskDetailRightPane(width, height int) string {
 		switch run.Status {
 		case model.AgentStarting, model.AgentRunning:
 			badge = lipgloss.NewStyle().Foreground(c(colorPalette.Info)).Bold(true).Render("● LIVE · " + agentStatusText(run.Status))
+			if task.Question != nil {
+				badge = lipgloss.NewStyle().Foreground(c(colorPalette.Medium)).Bold(true).Render("? NEEDS YOU · A to answer")
+			}
 		case model.AgentNeedsReview:
 			badge = lipgloss.NewStyle().Foreground(c(colorPalette.Low)).Bold(true).Render("✓ " + agentStatusText(run.Status))
 		case model.AgentFailed:

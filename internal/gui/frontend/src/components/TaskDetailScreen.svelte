@@ -43,6 +43,7 @@
   import Icon from './Icon.svelte'
   import MarkdownView from './MarkdownView.svelte'
   import LogText from './LogText.svelte'
+  import AgentQuestion from './AgentQuestion.svelte'
 
   const task = $derived(selectedTask())
   const project = $derived(task ? app.snap?.projects.find((p) => p.id === task.project_id) : undefined)
@@ -430,6 +431,12 @@
             {/if}
           </div>
         </div>
+
+        {#if task.question}
+          {#key task.question.id}
+            <div class="question-wrap"><AgentQuestion question={task.question} /></div>
+          {/key}
+        {/if}
 
         {#if agentRun?.error}
           <div class="callout error">
@@ -1009,6 +1016,10 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  .question-wrap {
+    flex: none;
+    margin: 12px 18px 0;
   }
   .callout {
     flex: none;
