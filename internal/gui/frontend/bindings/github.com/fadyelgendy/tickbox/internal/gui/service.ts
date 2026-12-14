@@ -240,6 +240,14 @@ export function SaveTask($in: $models.TaskInput): $CancellablePromise<$models.Sa
     });
 }
 
+/**
+ * SetNotifications turns the OS notifications for finished work on or off.
+ * TICKBOX_NOTIFY=off keeps them off whatever the frontend asks.
+ */
+export function SetNotifications(on: boolean): $CancellablePromise<void> {
+    return $Call.ByID(42142794, on);
+}
+
 export function SetPriority(id: number, priority: number): $CancellablePromise<string> {
     return $Call.ByID(2543770714, id, priority);
 }

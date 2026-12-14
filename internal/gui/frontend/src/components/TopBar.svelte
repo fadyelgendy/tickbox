@@ -3,6 +3,7 @@
   import { views, stopwatch } from '../lib/format'
   import { theme, cycleTheme } from '../lib/theme.svelte'
   import { sound, toggleSound } from '../lib/sound.svelte'
+  import { notifications, toggleNotifications } from '../lib/notify.svelte'
   import { api } from '../lib/api'
   import { act } from '../lib/state.svelte'
   import Icon from './Icon.svelte'
@@ -103,6 +104,14 @@
     onclick={toggleSound}
   >
     <Icon name={sound.on ? 'bell' : 'bell-off'} />
+  </button>
+  <button
+    class="icon-btn"
+    title={notifications.on ? 'Notifications on when a task is done or an agent finishes' : 'Notifications off'}
+    aria-pressed={notifications.on}
+    onclick={toggleNotifications}
+  >
+    <Icon name={notifications.on ? 'message' : 'message-off'} />
   </button>
   <button class="icon-btn" title="Theme: {theme.mode}" onclick={cycleTheme}>
     <Icon name={theme.mode === 'light' ? 'sun' : theme.mode === 'dark' ? 'moon' : 'settings'} />

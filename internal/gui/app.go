@@ -67,6 +67,7 @@ func Run(db *store.Store, dbPath, version string) error {
 	if alert.Enabled() {
 		service.notifyDone = func() { app.Event.Emit(DoneEvent) }
 	}
+	service.osNotify = alert.Notify
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "TickBox",
 		URL:              "/",

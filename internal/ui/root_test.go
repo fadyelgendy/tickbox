@@ -1138,8 +1138,13 @@ func TestTimersRunInParallel(t *testing.T) {
 
 func TestSoundWhenTaskIsDone(t *testing.T) {
 	plays := 0
+	var notes []string
 	SoundAlerts, playSound = true, func() bool { plays++; return true }
-	t.Cleanup(func() { SoundAlerts, playSound = false, alert.Play })
+	Notifications, sendNotification = true, func(title, body string) bool { notes = append(notes, title+": "+body); return true }
+	t.Cleanup(func() {
+		SoundAlerts, playSound = false, alert.Play
+		Notifications, sendNotification = false, alert.Notify
+	})
 
 	app, db := newTestApp(t)
 	ctx := context.Background()
@@ -1167,9 +1172,12 @@ func TestSoundWhenTaskIsDone(t *testing.T) {
 	if plays != 1 {
 		t.Fatalf("rang %d times after the task was done, want 1", plays)
 	}
+	if len(notes) != 1 || notes[0] != "Task done: Ring me" {
+		t.Fatalf("notifications after the task was done = %q", notes)
+	}
 	reload(app)
-	if plays != 1 {
-		t.Fatalf("rang again with nothing new: %d", plays)
+	if plays != 1 || len(notes) != 1 {
+		t.Fatalf("rang again with nothing new: %d sounds, %d notifications", plays, len(notes))
 	}
 
 	// Without a sound player, the terminal bell rings instead.

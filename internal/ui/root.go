@@ -520,8 +520,13 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.tasks, a.projects, a.tags, a.stats, a.charts = msg.tasks, msg.projects, msg.tags, msg.stats, msg.charts
 		a.running, a.active = msg.running, msg.active
 		tick := a.startTimerTicks()
-		if a.alerts.Observe(msg.completions) && SoundAlerts {
-			tick = tea.Batch(tick, playAlert)
+		if n := a.alerts.ObserveCount(msg.completions); n > 0 {
+			if SoundAlerts {
+				tick = tea.Batch(tick, playAlert)
+			}
+			if Notifications {
+				tick = tea.Batch(tick, notifyFinished(n))
+			}
 		}
 		if a.follow != nil {
 			a.restoreSelection(*a.follow)

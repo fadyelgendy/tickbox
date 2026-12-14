@@ -82,6 +82,7 @@ tickbox --seed          # seed an empty database with sample tasks
 tickbox --db ~/tasks.db # use a custom SQLite database
 tickbox --theme light   # tickbox's own light colours (or dark)
 tickbox --sound=false   # no sound when a task is done (or TICKBOX_SOUND=off)
+tickbox --notify=false  # no OS notification when a task is done (or TICKBOX_NOTIFY=off)
 tickbox --version
 ```
 
@@ -107,6 +108,17 @@ did it. The terminal app uses your system's "complete" sound (`pw-play`,
 on Windows) and rings the terminal bell if none is available. Turn it off with
 `--sound=false` or `TICKBOX_SOUND=off`. In the desktop app, the bell button in
 the top bar turns it on and off.
+
+### Notifications
+
+Along with the sound, tickbox shows an OS notification naming what finished:
+"Task done", "Agent finished: ready for review" or "Agent run failed" with the
+task's title, or a short list when several finish at once. It uses
+`notify-send` on Linux, Notification Center (through `osascript`) on macOS and
+a toast on Windows. Turn it off with `--notify=false` or `TICKBOX_NOTIFY=off`.
+In the desktop app, the speech-bubble button next to the bell turns it on and
+off. If the terminal and desktop apps are both open, each shows its own
+notification.
 
 ### Updates
 

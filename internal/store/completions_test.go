@@ -49,4 +49,9 @@ func TestCompletions(t *testing.T) {
 	if got, _ := s.Completions(ctx); got.After(finished) {
 		t.Fatalf("reopening counted as a completion: %+v", got)
 	}
+
+	recent, err := s.RecentFinished(ctx, 5)
+	if err != nil || len(recent) != 1 || recent[0] != (Finished{Title: "B", Kind: "needs_review"}) {
+		t.Fatalf("RecentFinished() = %+v, %v", recent, err)
+	}
 }

@@ -36,6 +36,7 @@ func run() error {
 		showVer    bool
 		theme      string
 		sound      bool
+		notify     bool
 	)
 	defaultTheme := os.Getenv("TICKBOX_THEME")
 	if defaultTheme == "" {
@@ -46,6 +47,7 @@ func run() error {
 	flag.BoolVar(&showVer, "version", false, "print version")
 	flag.StringVar(&theme, "theme", defaultTheme, `colour theme: "terminal" follows the terminal's colours; "light" or "dark" use tickbox's own (env TICKBOX_THEME)`)
 	flag.BoolVar(&sound, "sound", alert.Enabled(), "play a sound when a task is done or an agent finishes (env TICKBOX_SOUND=off turns it off)")
+	flag.BoolVar(&notify, "notify", alert.NotifyEnabled(), "show an OS notification when a task is done or an agent finishes (env TICKBOX_NOTIFY=off turns it off)")
 	flag.Parse()
 
 	if showVer {
@@ -55,6 +57,7 @@ func run() error {
 	ui.Version = version
 	update.Cleanup()
 	ui.SoundAlerts = sound
+	ui.Notifications = notify
 	switch theme {
 	case "terminal":
 		// Falls back to a built-in theme if the terminal doesn't answer.

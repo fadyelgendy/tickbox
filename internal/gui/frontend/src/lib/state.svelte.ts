@@ -15,6 +15,7 @@ import {
 } from './api'
 import { isOverdue, isDueToday, startOfDay } from './format'
 import { playChime } from './sound.svelte'
+import { syncNotifications } from './notify.svelte'
 
 export const KANBAN_STATUSES = ['todo', 'in_progress', 'done'] as const
 export type KanbanStatus = (typeof KANBAN_STATUSES)[number]
@@ -159,6 +160,7 @@ export async function act(call: () => Promise<string | void>, opts: { undo?: boo
 }
 
 export function startWatching() {
+  syncNotifications()
   // Another process (an agent, the terminal app) changed the database.
   Events.On('tickbox:changed', () => {
     if (!app.modal || app.modal.kind === 'log' || app.modal.kind === 'report' || app.modal.kind === 'help') reload()

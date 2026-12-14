@@ -1,5 +1,5 @@
-// Package alert plays a sound when work finishes: a task is marked done or
-// an AI agent finishes its run.
+// Package alert tells the user when work finishes (a task is marked done or
+// an AI agent finishes its run) with a sound and an OS notification.
 package alert
 
 import (
@@ -38,20 +38,34 @@ type Watcher struct {
 
 // Check reports whether something finished since the previous check.
 func (w *Watcher) Check(ctx context.Context, src Source) bool {
+	return w.CheckCount(ctx, src) > 0
+}
+
+// CheckCount is Check, but says how many things finished (0: nothing).
+func (w *Watcher) CheckCount(ctx context.Context, src Source) int {
 	c, err := src.Completions(ctx)
 	if err != nil {
-		return false
+		return 0
 	}
-	return w.Observe(c)
+	return w.ObserveCount(c)
 }
 
 // Observe is Check with the completions already loaded.
 func (w *Watcher) Observe(c store.Completions) bool {
+	return w.ObserveCount(c) > 0
+}
+
+// ObserveCount is Observe, but says how many things finished: at least 1
+// when something did, 0 when nothing did.
+func (w *Watcher) ObserveCount(c store.Completions) int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	rang := w.known && c.After(w.last)
+	n := 0
+	if w.known && c.After(w.last) {
+		n = max(1, c.Count-w.last.Count)
+	}
 	w.last, w.known = c, true
-	return rang
+	return n
 }
 
 // sounds are commands that play a short "done" sound, tried in order.
@@ -80,6 +94,7 @@ var (
 	lookPath = exec.LookPath
 	start    = func(name string, args ...string) error {
 		cmd := exec.Command(name, args...)
+		hideWindow(cmd)
 		if err := cmd.Start(); err != nil {
 			return err
 		}

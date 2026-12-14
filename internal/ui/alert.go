@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"context"
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/fadyelgendy/tickbox/internal/alert"
@@ -10,8 +13,30 @@ import (
 // finishes its run. main sets it; it is off in tests.
 var SoundAlerts bool
 
-// playSound is alert.Play, replaceable in tests.
-var playSound = alert.Play
+// Notifications turns on the OS notification shown when a task is done or
+// an agent finishes its run. main sets it; it is off in tests.
+var Notifications bool
+
+// playSound and sendNotification are alert.Play and alert.Notify,
+// replaceable in tests.
+var (
+	playSound        = alert.Play
+	sendNotification = alert.Notify
+)
+
+// notifyFinished returns a command that shows an OS notification naming
+// the n things that just finished.
+func notifyFinished(n int) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if currentStore == nil {
+			return nil
+		}
+		sendNotification(alert.Message(ctx, currentStore, n))
+		return nil
+	}
+}
 
 // playAlert plays the system's "done" sound, or rings the terminal bell if
 // there is no sound player.

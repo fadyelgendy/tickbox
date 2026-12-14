@@ -426,7 +426,9 @@ func TestDoneEventWhenTaskIsDone(t *testing.T) {
 	res, _ := s.SaveTask(TaskInput{ProjectID: project, Title: "Ring"})
 
 	rang := 0
+	var notes []string
 	s.notifyDone = func() { rang++ }
+	s.osNotify = func(title, body string) bool { notes = append(notes, title+": "+body); return true }
 	ctx := context.Background()
 	s.checkDone(ctx)
 	s.checkDone(ctx)
@@ -440,6 +442,20 @@ func TestDoneEventWhenTaskIsDone(t *testing.T) {
 	s.checkDone(ctx)
 	if rang != 1 {
 		t.Fatalf("rang %d times after the task was done, want 1", rang)
+	}
+	if len(notes) != 1 || notes[0] != "Task done: Ring" {
+		t.Fatalf("notifications = %q", notes)
+	}
+
+	// Turned off from the frontend: the sound still plays, no notification.
+	s.SetNotifications(false)
+	other, _ := s.SaveTask(TaskInput{ProjectID: project, Title: "Quiet"})
+	if _, err := s.ToggleDone(other.TaskID); err != nil {
+		t.Fatal(err)
+	}
+	s.checkDone(ctx)
+	if rang != 2 || len(notes) != 1 {
+		t.Fatalf("with notifications off: %d sounds, %d notifications", rang, len(notes))
 	}
 }
 

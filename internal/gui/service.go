@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fadyelgendy/tickbox/internal/agent"
@@ -55,6 +56,10 @@ type Service struct {
 	// frontend to play the alert.
 	done       alert.Watcher
 	notifyDone func()
+	// osNotify, when set, shows an OS notification for finished work; the
+	// frontend's toggle turns it on and off through SetNotifications.
+	osNotify      func(title, body string) bool
+	notifications atomic.Bool
 }
 
 type undoStep struct {
@@ -63,15 +68,31 @@ type undoStep struct {
 }
 
 func NewService(db *store.Store, dbPath, version string) *Service {
-	return &Service{db: db, dbPath: dbPath, version: version}
+	s := &Service{db: db, dbPath: dbPath, version: version}
+	s.notifications.Store(alert.NotifyEnabled())
+	return s
 }
 
-// checkDone tells the frontend to play the alert if a task was done or an
-// agent finished since the last check.
+// checkDone tells the frontend to play the alert, and shows an OS
+// notification, if a task was done or an agent finished since the last
+// check.
 func (s *Service) checkDone(c context.Context) {
-	if s.done.Check(c, s.db) && s.notifyDone != nil {
+	n := s.done.CheckCount(c, s.db)
+	if n == 0 {
+		return
+	}
+	if s.notifyDone != nil {
 		s.notifyDone()
 	}
+	if s.osNotify != nil && s.notifications.Load() {
+		s.osNotify(alert.Message(c, s.db, n))
+	}
+}
+
+// SetNotifications turns the OS notifications for finished work on or off.
+// TICKBOX_NOTIFY=off keeps them off whatever the frontend asks.
+func (s *Service) SetNotifications(on bool) {
+	s.notifications.Store(on && alert.NotifyEnabled())
 }
 
 func ctx() (context.Context, context.CancelFunc) {
