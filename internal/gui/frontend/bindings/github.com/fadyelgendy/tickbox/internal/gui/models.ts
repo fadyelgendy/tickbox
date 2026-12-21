@@ -240,6 +240,107 @@ export class Charts {
 }
 
 /**
+ * ChatAgentOption is an agent the user can talk with.
+ */
+export class ChatAgentOption {
+    "id": string;
+    "name": string;
+
+    /** Creates a new ChatAgentOption instance. */
+    constructor($$source: Partial<ChatAgentOption> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChatAgentOption instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ChatAgentOption {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ChatAgentOption($$parsedSource as Partial<ChatAgentOption>);
+    }
+}
+
+/**
+ * Conversation is a task's conversation with an AI agent.
+ */
+export class Conversation {
+    "task_id": number;
+    "messages": model$0.ChatMessage[];
+
+    /**
+     * Agent is who the conversation is with, or who it would be with.
+     */
+    "agent": string;
+    "agent_name": string;
+
+    /**
+     * Locked is set once the conversation started: its agent is fixed
+     * until it is cleared.
+     */
+    "locked": boolean;
+
+    /**
+     * Pending is set while the agent writes a reply.
+     */
+    "pending": boolean;
+
+    /**
+     * Agents are the agents a new conversation can be with.
+     */
+    "agents": ChatAgentOption[];
+
+    /** Creates a new Conversation instance. */
+    constructor($$source: Partial<Conversation> = {}) {
+        if (!("task_id" in $$source)) {
+            this["task_id"] = 0;
+        }
+        if (!("messages" in $$source)) {
+            this["messages"] = [];
+        }
+        if (!("agent" in $$source)) {
+            this["agent"] = "";
+        }
+        if (!("agent_name" in $$source)) {
+            this["agent_name"] = "";
+        }
+        if (!("locked" in $$source)) {
+            this["locked"] = false;
+        }
+        if (!("pending" in $$source)) {
+            this["pending"] = false;
+        }
+        if (!("agents" in $$source)) {
+            this["agents"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Conversation instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Conversation {
+        const $$createField1_0 = $$createType8;
+        const $$createField6_0 = $$createType10;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("messages" in $$parsedSource) {
+            $$parsedSource["messages"] = $$createField1_0($$parsedSource["messages"]);
+        }
+        if ("agents" in $$parsedSource) {
+            $$parsedSource["agents"] = $$createField6_0($$parsedSource["agents"]);
+        }
+        return new Conversation($$parsedSource as Partial<Conversation>);
+    }
+}
+
+/**
  * Due is how a typed due date reads back: Text is a preview such as
  * "Dec 12, 09:00", Error explains a date that doesn't parse.
  */
@@ -307,7 +408,7 @@ export class Preview {
      * Creates a new Preview instance from a string or object.
      */
     static createFrom($$source: any = {}): Preview {
-        const $$createField0_0 = $$createType7;
+        const $$createField0_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("attachment" in $$parsedSource) {
             $$parsedSource["attachment"] = $$createField0_0($$parsedSource["attachment"]);
@@ -573,14 +674,14 @@ export class Snapshot {
      * Creates a new Snapshot instance from a string or object.
      */
     static createFrom($$source: any = {}): Snapshot {
-        const $$createField0_0 = $$createType9;
-        const $$createField1_0 = $$createType11;
-        const $$createField2_0 = $$createType13;
-        const $$createField4_0 = $$createType14;
-        const $$createField5_0 = $$createType15;
-        const $$createField6_0 = $$createType17;
-        const $$createField7_0 = $$createType13;
-        const $$createField8_0 = $$createType19;
+        const $$createField0_0 = $$createType13;
+        const $$createField1_0 = $$createType15;
+        const $$createField2_0 = $$createType17;
+        const $$createField4_0 = $$createType18;
+        const $$createField5_0 = $$createType19;
+        const $$createField6_0 = $$createType21;
+        const $$createField7_0 = $$createType17;
+        const $$createField8_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("projects" in $$parsedSource) {
             $$parsedSource["projects"] = $$createField0_0($$parsedSource["projects"]);
@@ -729,7 +830,7 @@ export class TaskInput {
      * Creates a new TaskInput instance from a string or object.
      */
     static createFrom($$source: any = {}): TaskInput {
-        const $$createField8_0 = $$createType20;
+        const $$createField8_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("skills" in $$parsedSource) {
             $$parsedSource["skills"] = $$createField8_0($$parsedSource["skills"]);
@@ -782,17 +883,21 @@ const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = ChartDay.createFrom;
 const $$createType5 = $Create.Array($$createType4);
 const $$createType6 = $Create.Array($Create.Any);
-const $$createType7 = model$0.Attachment.createFrom;
-const $$createType8 = model$0.Project.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = model$0.Tag.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = model$0.Task.createFrom;
+const $$createType7 = model$0.ChatMessage.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = ChatAgentOption.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = model$0.Attachment.createFrom;
+const $$createType12 = model$0.Project.createFrom;
 const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = Stats.createFrom;
-const $$createType15 = Charts.createFrom;
-const $$createType16 = Running.createFrom;
+const $$createType14 = model$0.Tag.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = model$0.Task.createFrom;
 const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = AgentKind.createFrom;
-const $$createType19 = $Create.Array($$createType18);
-const $$createType20 = $Create.Array($Create.Any);
+const $$createType18 = Stats.createFrom;
+const $$createType19 = Charts.createFrom;
+const $$createType20 = Running.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = AgentKind.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = $Create.Array($Create.Any);

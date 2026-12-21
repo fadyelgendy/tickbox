@@ -28,6 +28,9 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 - A sound alert when a task is done or an agent finishes
 - AI agents: assign Claude Code or Codex to a task and, once you start the
   task, it works on it in the project's folder, following your rules; plus an MCP server (`tickbox mcp`)
+- Conversation mode: talk a task through with Claude Code or Codex before
+  (or while) it is worked on; the agent reads the project to answer but
+  doesn't change files, and an agent assigned later gets the conversation
 - Embedded SQLite migrations with WAL and foreign keys enabled
 - Follows your terminal's colour theme (background, text and ANSI colours)
 - `NO_COLOR` support and graceful fallback for limited-color terminals
@@ -439,6 +442,33 @@ The agent carries on as soon as you answer; the question and your answer are
 written to its log. A question waits up to a day; if the agent stops first,
 the question is withdrawn. Agents you run yourself with the tickbox MCP server
 can use `ask_user` too, by passing the task's `task_id`.
+
+### Talking with an agent
+
+Before handing a task over, you can talk it through with an agent: plan the
+approach, ask what is unclear, or have it break the work into steps. The
+conversation lives in the task details screen.
+
+- In the terminal, press `c` on a task (in a list or its details screen) to
+  open the conversation in the right column and start typing. `enter` sends,
+  `alt+enter` adds a new line, `ctrl+x` stops a reply, and `esc` stops typing.
+  When you aren't typing, `c` writes again, `C` goes back to the agent stream and
+  `ctrl+n` (pressed twice) clears the conversation to start over.
+- In the desktop app, open the **Conversation** tab of the Task details screen
+  (or press `c`). Pick the agent for a new conversation, then send with
+  `Enter` (`Shift`+`Enter` for a new line). Replies render as Markdown, and
+  while the agent works you see what it is doing (for example *Reading
+  auth.go*) with a **Stop** button. **New conversation** starts over.
+
+The agent answers in read-only mode from the project's source folder: it can
+read files and run commands that don't change anything, but can't edit files
+(Claude Code runs without its edit tools or write approvals; Codex runs in its
+`read-only` sandbox). It can still update the task through tickbox, for
+example adding the subtasks you agreed on when you ask for it. Each message
+continues the same agent session, so it remembers the conversation. Talking
+doesn't start the task or its timer, and replies keep coming if you close the
+app. When you later assign an agent to the task, its prompt includes the
+conversation, so it follows what you agreed.
 
 ### Agent skills
 

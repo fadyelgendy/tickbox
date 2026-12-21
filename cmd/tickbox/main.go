@@ -28,6 +28,8 @@ func run() error {
 			return cli.RunMCP(os.Args[2:], version)
 		case "agent-run":
 			return cli.RunAgent(os.Args[2:])
+		case "chat-run":
+			return cli.RunChat(os.Args[2:])
 		}
 	}
 	var (

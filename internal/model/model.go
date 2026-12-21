@@ -518,3 +518,45 @@ func NormalizeSkills(names []string) []string {
 	}
 	return out
 }
+
+// ChatRole says who wrote a message in a task's conversation.
+type ChatRole string
+
+const (
+	ChatUser  ChatRole = "user"
+	ChatAgent ChatRole = "agent"
+)
+
+// ChatStatus is where an agent's reply in a conversation is.
+type ChatStatus string
+
+const (
+	ChatPending   ChatStatus = "pending"
+	ChatDone      ChatStatus = "done"
+	ChatFailed    ChatStatus = "failed"
+	ChatCancelled ChatStatus = "cancelled"
+)
+
+// ChatMessage is one message in a conversation with an AI agent about a
+// task, for planning or discussing it. The agent's replies start pending
+// and get their body when the agent answers.
+type ChatMessage struct {
+	ID        int64      `json:"id"`
+	TaskID    int64      `json:"task_id"`
+	Role      ChatRole   `json:"role"`
+	Agent     string     `json:"agent"`
+	Body      string     `json:"body"`
+	Status    ChatStatus `json:"status"`
+	Error     string     `json:"error,omitempty"`
+	SessionID string     `json:"session_id,omitempty"`
+	PID       int        `json:"pid,omitempty"`
+	LogPath   string     `json:"log_path,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	EndedAt   *time.Time `json:"ended_at,omitempty"`
+	// Activity is what a pending reply's agent is doing right now, such as
+	// the file it reads; filled in by the apps, not stored.
+	Activity string `json:"activity,omitempty"`
+}
+
+// Pending reports whether the message is a reply the agent is still writing.
+func (m ChatMessage) Pending() bool { return m.Status == ChatPending }

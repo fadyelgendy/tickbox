@@ -135,6 +135,11 @@ type invocation struct {
 	// session gets.
 	sessionID string
 	resume    bool
+	// readOnly runs the agent for a conversation: it may read and research
+	// but not change files (Claude without edit tools or write approval,
+	// Codex's read-only sandbox),
+	// and it doesn't ask the user questions through tickbox.
+	readOnly bool
 }
 
 // args returns the command-line arguments for the agent. Both run without
@@ -163,7 +168,13 @@ func (k Kind) args(inv invocation) []string {
 			},
 		})
 		mode := "bypassPermissions"
-		if inv.access == model.AccessGuarded {
+		switch {
+		case inv.readOnly:
+			// Headless, the default mode runs read-only tools and commands
+			// and denies anything that would change files. (Plan mode
+			// would also block tickbox's own tools.)
+			mode = "default"
+		case inv.access == model.AccessGuarded:
 			mode = "auto"
 		}
 		args := []string{
@@ -173,7 +184,11 @@ func (k Kind) args(inv invocation) []string {
 			"--mcp-config", string(mcpConfig),
 			"--allowedTools", "mcp__tickbox",
 		}
-		if inv.access == model.AccessGuarded {
+		switch {
+		case inv.readOnly:
+			// No edits; and the user is right there in the conversation.
+			args = append(args, "--disallowedTools", "Edit,Write,NotebookEdit,mcp__tickbox__ask_user")
+		case inv.access == model.AccessGuarded:
 			args = append(args, "--permission-prompt-tool", "mcp__tickbox__approve_action")
 		}
 		if m := strings.TrimSpace(inv.settings.Model); m != "" {
@@ -203,6 +218,10 @@ func (k Kind) args(inv invocation) []string {
 			// Implies the workspace-write sandbox; Codex rejects it
 			// together with a --sandbox flag.
 			permissions = "--approve-for-me"
+		}
+		if inv.readOnly {
+			// A config value, unlike --sandbox, also applies on resume.
+			permissions = `--config=sandbox_mode="read-only"`
 		}
 		args := []string{
 			"exec",

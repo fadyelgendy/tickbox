@@ -41,6 +41,7 @@
         ['t', 'Time report'],
         ['A', 'Assign / stop an AI agent'],
         ['L', "Agent's log"],
+        ['c', 'Talk with an agent about the task'],
       ],
     },
     {

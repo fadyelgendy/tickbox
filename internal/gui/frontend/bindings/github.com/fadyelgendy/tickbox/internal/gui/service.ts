@@ -103,9 +103,25 @@ export function ChooseFolder(start: string): $CancellablePromise<string> {
     return $Call.ByID(3691412291, start);
 }
 
+/**
+ * ClearChat deletes a task's conversation so the next message starts over.
+ */
+export function ClearChat(taskID: number): $CancellablePromise<string> {
+    return $Call.ByID(1603754945, taskID);
+}
+
+/**
+ * Conversation returns a task's conversation with an AI agent.
+ */
+export function Conversation(taskID: number): $CancellablePromise<$models.Conversation> {
+    return $Call.ByID(3496725669, taskID).then(($result: any) => {
+        return $$createType5($result);
+    });
+}
+
 export function CreateProject(name: string): $CancellablePromise<model$0.Project> {
     return $Call.ByID(3107685179, name).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -116,7 +132,7 @@ export function CreateProject(name: string): $CancellablePromise<model$0.Project
  */
 export function CreateProjectWithSettings(name: string, sourcePath: string, rules: string, access: string, session: string): $CancellablePromise<model$0.Project> {
     return $Call.ByID(1842748494, name, sourcePath, rules, access, session).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -137,7 +153,7 @@ export function DeleteTask(id: number): $CancellablePromise<string> {
  */
 export function EditInput(id: number): $CancellablePromise<$models.TaskInput> {
     return $Call.ByID(813192470, id).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -185,7 +201,7 @@ export function OpenExternalURL(rawURL: string): $CancellablePromise<void> {
 
 export function ParseDue(text: string): $CancellablePromise<$models.Due> {
     return $Call.ByID(2752464753, text).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -245,7 +261,17 @@ export function SaveProjectSettings(id: number, sourcePath: string, rules: strin
 
 export function SaveTask($in: $models.TaskInput): $CancellablePromise<$models.SaveResult> {
     return $Call.ByID(3360414138, $in).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
+    });
+}
+
+/**
+ * SendChat sends the user's message in a task's conversation; the agent
+ * replies in the background. kindID picks the agent of a new conversation.
+ */
+export function SendChat(taskID: number, kindID: string, body: string): $CancellablePromise<model$0.ChatMessage> {
+    return $Call.ByID(2862747634, taskID, kindID, body).then(($result: any) => {
+        return $$createType10($result);
     });
 }
 
@@ -291,7 +317,7 @@ export function SetTaskSkills(taskID: number, skills: string[]): $CancellablePro
  */
 export function Skills(projectID: number): $CancellablePromise<agent$0.Skill[]> {
     return $Call.ByID(2067712076, projectID).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType12($result);
     });
 }
 
@@ -304,7 +330,7 @@ export function SkipUpdate(version: string): $CancellablePromise<void> {
 
 export function Snapshot(q: $models.Query): $CancellablePromise<$models.Snapshot> {
     return $Call.ByID(2115976274, q).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType13($result);
     });
 }
 
@@ -322,6 +348,13 @@ export function StopAgent(taskID: number): $CancellablePromise<string> {
 }
 
 /**
+ * StopChat stops the agent replying in a task's conversation.
+ */
+export function StopChat(taskID: number): $CancellablePromise<string> {
+    return $Call.ByID(906950904, taskID);
+}
+
+/**
  * StopTimer stops every running timer, and the agents working on those
  * tasks.
  */
@@ -336,7 +369,7 @@ export function StopTimer(): $CancellablePromise<string> {
  */
 export function Task(id: number): $CancellablePromise<model$0.Task> {
     return $Call.ByID(3718086003, id).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType14($result);
     });
 }
 
@@ -346,7 +379,7 @@ export function Task(id: number): $CancellablePromise<model$0.Task> {
  */
 export function TimeReport(period: string): $CancellablePromise<$models.ReportRow[]> {
     return $Call.ByID(4254353625, period).then(($result: any) => {
-        return $$createType14($result);
+        return $$createType16($result);
     });
 }
 
@@ -382,13 +415,15 @@ const $$createType1 = $models.Preview.createFrom;
 const $$createType2 = $models.UpdateInfo.createFrom;
 const $$createType3 = $Create.Nullable($$createType2);
 const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = model$0.Project.createFrom;
-const $$createType6 = $models.TaskInput.createFrom;
-const $$createType7 = $models.Due.createFrom;
-const $$createType8 = $models.SaveResult.createFrom;
-const $$createType9 = agent$0.Skill.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = $models.Snapshot.createFrom;
-const $$createType12 = model$0.Task.createFrom;
-const $$createType13 = $models.ReportRow.createFrom;
-const $$createType14 = $Create.Array($$createType13);
+const $$createType5 = $models.Conversation.createFrom;
+const $$createType6 = model$0.Project.createFrom;
+const $$createType7 = $models.TaskInput.createFrom;
+const $$createType8 = $models.Due.createFrom;
+const $$createType9 = $models.SaveResult.createFrom;
+const $$createType10 = model$0.ChatMessage.createFrom;
+const $$createType11 = agent$0.Skill.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = $models.Snapshot.createFrom;
+const $$createType14 = model$0.Task.createFrom;
+const $$createType15 = $models.ReportRow.createFrom;
+const $$createType16 = $Create.Array($$createType15);

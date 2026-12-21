@@ -38,6 +38,7 @@
     'arrow-left': 'M19 12H5M12 19l-7-7 7-7',
     'arrow-right': 'M5 12h14M12 5l7 7-7 7',
     'arrow-down': 'M12 5v14M19 12l-7 7-7-7',
+    'arrow-up': 'M12 19V5M5 12l7-7 7 7',
     kanban: 'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 3v18M15 3v18M9 12H3M21 9h-6M15 15H9',
     filter: 'M22 3H2l8 9.46V19l4 2v-8.54L22 3z',
     maximize: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7',

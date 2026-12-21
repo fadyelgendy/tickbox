@@ -5,6 +5,7 @@ export {
   AgentKind,
   AgentLog,
   AgentSettingsInput,
+  Conversation,
   Preview,
   Query,
   ReportRow,
@@ -12,4 +13,4 @@ export {
   TaskInput,
   UpdateInfo,
 } from '../../bindings/github.com/fadyelgendy/tickbox/internal/gui/models'
-export type { Project, Tag, Task, Subtask, AgentRun, AgentQuestion, AgentSettings, Attachment } from '../../bindings/github.com/fadyelgendy/tickbox/internal/model/models'
+export type { Project, Tag, Task, Subtask, AgentRun, AgentQuestion, AgentSettings, Attachment, ChatMessage } from '../../bindings/github.com/fadyelgendy/tickbox/internal/model/models'

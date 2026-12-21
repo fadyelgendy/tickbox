@@ -1,6 +1,6 @@
 // Package cli holds the subcommands shared by the tickbox and tickbox-gui
 // programs. Agents are started through whichever program assigned them, so
-// both must answer "mcp" and "agent-run".
+// both must answer "mcp", "agent-run" and "chat-run".
 package cli
 
 import (
@@ -67,4 +67,27 @@ func RunAgent(args []string) error {
 	}
 	defer func() { _ = db.Close() }()
 	return agent.Run(context.Background(), db, *dbPath, runID)
+}
+
+// RunChat writes an AI agent's reply in a task's conversation. tickbox
+// starts it, detached, when you send the agent a message.
+func RunChat(args []string) error {
+	flags := flag.NewFlagSet("tickbox chat-run", flag.ContinueOnError)
+	dbPath := flags.String("db", "", "SQLite database path")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if *dbPath == "" || flags.NArg() != 1 {
+		return errors.New("usage: tickbox chat-run --db path MESSAGE_ID")
+	}
+	id, err := strconv.ParseInt(flags.Arg(0), 10, 64)
+	if err != nil {
+		return fmt.Errorf("bad message id %q", flags.Arg(0))
+	}
+	db, err := store.Open(*dbPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	return agent.RunChat(context.Background(), db, *dbPath, id)
 }

@@ -14,6 +14,7 @@
     toggleTimer,
     agentAction,
     showLog,
+    focusConversation,
     attachFiles,
     setView,
     moveSelection,
@@ -270,6 +271,9 @@
           return true
         case 'L':
           showLog(task)
+          return true
+        case 'c':
+          focusConversation(task)
           return true
         case 'f':
           attachFiles(task)

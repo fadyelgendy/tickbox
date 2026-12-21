@@ -57,7 +57,7 @@ func Start(ctx context.Context, db *store.Store, dbPath string, taskID int64, ki
 	if err != nil {
 		return model.AgentRun{}, err
 	}
-	pid, err := launch(exe, absDB, run.ID, run.LogPath)
+	pid, err := launch(exe, "agent-run", absDB, run.ID, run.LogPath)
 	if err != nil {
 		_ = db.FinishAgentRun(ctx, run.ID, model.AgentFailed, "", "couldn't start the runner: "+err.Error(), nil)
 		return model.AgentRun{}, err
@@ -102,7 +102,7 @@ func Resume(ctx context.Context, db *store.Store, dbPath string, prev model.Agen
 	if err != nil {
 		return model.AgentRun{}, err
 	}
-	pid, err := launch(exe, absDB, run.ID, run.LogPath)
+	pid, err := launch(exe, "agent-run", absDB, run.ID, run.LogPath)
 	if err != nil {
 		_ = db.FinishAgentRun(ctx, run.ID, model.AgentFailed, "", "couldn't start the runner: "+err.Error(), nil)
 		return model.AgentRun{}, err
@@ -111,9 +111,9 @@ func Resume(ctx context.Context, db *store.Store, dbPath string, prev model.Agen
 	return run, db.SetAgentRunPID(ctx, run.ID, pid)
 }
 
-// launch starts `tickbox agent-run` detached from this process. Anything
-// the runner prints goes to the run's log.
-func launch(exe, dbPath string, runID int64, logFile string) (int, error) {
+// launch starts `tickbox <sub> --db dbPath id` (agent-run or chat-run)
+// detached from this process. Anything the runner prints goes to logFile.
+func launch(exe, sub, dbPath string, id int64, logFile string) (int, error) {
 	if err := os.MkdirAll(filepath.Dir(logFile), 0o755); err != nil {
 		return 0, err
 	}
@@ -122,7 +122,7 @@ func launch(exe, dbPath string, runID int64, logFile string) (int, error) {
 		return 0, err
 	}
 	defer func() { _ = out.Close() }() // the runner has its own copy
-	cmd := exec.Command(exe, "agent-run", "--db", dbPath, strconv.FormatInt(runID, 10))
+	cmd := exec.Command(exe, sub, "--db", dbPath, strconv.FormatInt(id, 10))
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.SysProcAttr = detachAttrs()
 	if err := cmd.Start(); err != nil {
@@ -154,8 +154,9 @@ func Stop(ctx context.Context, db *store.Store, run model.AgentRun) error {
 // startGrace is how long a run may wait for its runner to report in.
 const startGrace = time.Minute
 
-// ReapStale marks runs whose runner is gone, for example after a crash or
-// a reboot, as failed. It returns how many it marked.
+// ReapStale marks runs and conversation replies whose runner is gone, for
+// example after a crash or a reboot, as failed. It returns how many it
+// marked.
 func ReapStale(ctx context.Context, db *store.Store) (int, error) {
 	runs, err := db.ActiveAgentRuns(ctx)
 	if err != nil {
@@ -177,5 +178,5 @@ func ReapStale(ctx context.Context, db *store.Store) (int, error) {
 			reaped++
 		}
 	}
-	return reaped, nil
+	return reaped + reapStaleChats(ctx, db), nil
 }

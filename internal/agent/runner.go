@@ -133,6 +133,13 @@ func Run(ctx context.Context, db *store.Store, dbPath string, runID int64) error
 		}
 	}
 	session := &sessionRecorder{id: run.SessionID, save: func(id string) { _ = db.SetAgentRunSession(ctx, runID, id) }}
+	// A conversation the user had about the task goes with it; a resumed
+	// run already has it from its first prompt.
+	if !resume {
+		if messages, err := db.ChatMessages(ctx, task.ID); err == nil {
+			prompt += ConversationForPrompt(messages)
+		}
+	}
 
 	summaryPath := run.LogPath + ".summary"
 	_ = os.Remove(summaryPath)

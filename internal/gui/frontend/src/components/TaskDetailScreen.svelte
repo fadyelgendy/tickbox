@@ -44,6 +44,7 @@
   import MarkdownView from './MarkdownView.svelte'
   import LogText from './LogText.svelte'
   import AgentQuestion from './AgentQuestion.svelte'
+  import Conversation from './Conversation.svelte'
 
   const task = $derived(selectedTask())
   const project = $derived(task ? app.snap?.projects.find((p) => p.id === task.project_id) : undefined)
@@ -60,6 +61,32 @@
     const id = agentRun?.agent || task?.pending_agent || ''
     if (!id) return ''
     return app.snap?.agents.find((a) => a.id === id)?.name ?? id
+  })
+
+  // ---- right column tabs: agent run / conversation -------------------------
+
+  let tab = $state<'run' | 'chat'>('run')
+  let chatPending = $state(false)
+  let chatCount = $state(0)
+  let chatFocus = $state(0)
+  let tabFor = 0
+  // Open on the agent run when there is one, else on the conversation.
+  $effect(() => {
+    const id = task?.id ?? 0
+    if (!id || id === tabFor) return
+    tabFor = id
+    tab = untrack(() => (task?.agent_run || task?.pending_agent ? 'run' : 'chat'))
+  })
+  // c (or the menu) opens the conversation and focuses its box.
+  let focusSeen = untrack(() => app.chatFocus)
+  $effect(() => {
+    const seq = app.chatFocus
+    if (seq === focusSeen) return
+    focusSeen = seq
+    untrack(() => {
+      tab = 'chat'
+      chatFocus = seq
+    })
   })
 
   // ---- realtime agent stream ---------------------------------------------
@@ -361,7 +388,30 @@
       </aside>
 
       <!-- Right column: realtime agent output -->
-      <div class="agent-col" aria-label="Realtime agent output">
+      <div class="agent-col" aria-label="Agent">
+        <div class="col-tabs" role="tablist" aria-label="Agent views">
+          <button role="tab" class="col-tab" class:on={tab === 'run'} aria-selected={tab === 'run'} onclick={() => (tab = 'run')}>
+            <Icon name="bot" size={13} /> Agent run
+            {#if active}<span class="tab-dot live"></span>{:else if queued}<span class="tab-dot queued"></span>{/if}
+          </button>
+          <button
+            role="tab"
+            class="col-tab"
+            class:on={tab === 'chat'}
+            aria-selected={tab === 'chat'}
+            onclick={() => (tab = 'chat')}
+            title="Talk with an agent about this task (c)"
+          >
+            <Icon name="message" size={13} /> Conversation
+            {#if chatPending}<span class="tab-dot live"></span>{:else if chatCount}<span class="tab-count mono">{chatCount}</span>{/if}
+          </button>
+        </div>
+
+        <div class="chat-pane" class:hidden={tab !== 'chat'}>
+          <Conversation {task} hasSource={!!project?.source_path} focusSeq={chatFocus} bind:pending={chatPending} bind:count={chatCount} />
+        </div>
+
+        {#if tab === 'run'}
         <div class="agent-head">
           <div class="agent-identity">
             <span class="agent-icon" class:active={active} class:done={agentRun?.status === 'needs_review'} class:failed={agentRun?.status === 'failed'}>
@@ -515,6 +565,7 @@
               {project?.source_path ? 'Assign agent…' : 'Agent settings…'}
             </button>
           </div>
+        {/if}
         {/if}
       </div>
     </div>
@@ -905,6 +956,78 @@
     opacity: 1;
   }
 
+  /* ---- right column tabs ---- */
+  .col-tabs {
+    flex: none;
+    display: flex;
+    gap: 2px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .col-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 38px;
+    padding: 0 10px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .col-tab:hover {
+    color: var(--text);
+  }
+  .col-tab.on {
+    color: var(--bright);
+  }
+  .col-tab.on::after {
+    content: '';
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--accent);
+  }
+  .tab-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+  .tab-dot.live {
+    background: var(--info);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  .tab-dot.queued {
+    background: var(--accent);
+  }
+  .tab-count {
+    min-width: 18px;
+    height: 17px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--hover);
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 17px;
+    text-align: center;
+  }
+  .chat-pane {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .chat-pane.hidden {
+    display: none;
+  }
+
   /* ---- right column: realtime agent stream ---- */
   .agent-col {
     min-width: 0;
@@ -1230,6 +1353,7 @@
   @media (prefers-reduced-motion: reduce) {
     .pulse,
     .live-dot,
+    .tab-dot,
     .spinner {
       animation: none;
     }

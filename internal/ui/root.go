@@ -463,6 +463,15 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case taskDetailTaskMsg:
 		return a.updateTaskDetailTask(msg)
 
+	case chatLoadedMsg:
+		return a.updateChatLoaded(msg)
+
+	case chatSentMsg:
+		return a.updateChatSent(msg)
+
+	case chatActionMsg:
+		return a.updateChatAction(msg)
+
 	case filesTaskMsg:
 		return a.updateFilesTask(msg)
 
@@ -578,8 +587,16 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// The log grows while the agent works; reread it each tick.
 			return a, tea.Batch(checkDataVersion(), loadLog(a.logView.run))
 		}
-		if a.taskDetail.open && a.taskDetail.task.AgentRun != nil {
-			return a, tea.Batch(checkDataVersion(), loadTaskDetailLog(*a.taskDetail.task.AgentRun))
+		if a.taskDetail.open {
+			cmds := []tea.Cmd{checkDataVersion()}
+			if a.taskDetail.task.AgentRun != nil {
+				cmds = append(cmds, loadTaskDetailLog(*a.taskDetail.task.AgentRun))
+			}
+			// A replying agent's activity line comes from its log.
+			if _, busy := a.taskDetail.chatPendingReply(); busy && a.taskDetail.chatOpen {
+				cmds = append(cmds, loadChat(a.taskDetail.taskID))
+			}
+			return a, tea.Batch(cmds...)
 		}
 		return a, checkDataVersion()
 
@@ -655,6 +672,9 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
+	if paste, ok := msg.(tea.PasteMsg); ok && a.taskDetail.open && a.taskDetail.typing && a.screen != screenForm {
+		return a.updateChatPaste(paste)
+	}
 	if a.screen == screenForm {
 		return a.updateForm(msg)
 	}
@@ -718,6 +738,8 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.updatePicker(msg)
 	case a.agentDialog.open:
 		return a.updateAgentDialog(msg)
+	case a.taskDetail.open && a.taskDetail.typing && a.screen != screenForm && !a.overlayOpen():
+		return a.updateChatInput(msg)
 	}
 
 	switch {
@@ -868,6 +890,11 @@ func (a App) updateNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.openPicker()
 	case key.Matches(msg, a.keys.Undo):
 		return a.undo()
+	case msg.String() == "c" && a.focus != paneSidebar && a.selectedTask() != nil:
+		// Talk with an agent about the task, in its details screen.
+		opened, cmd := a.openTaskDetail(*a.selectedTask())
+		chat, chatCmd := opened.(App).openChat()
+		return chat, tea.Batch(cmd, chatCmd)
 	case key.Matches(msg, a.keys.Enter):
 		if a.isHome() && a.focus != paneSidebar {
 			if task := a.selectedTask(); task != nil {

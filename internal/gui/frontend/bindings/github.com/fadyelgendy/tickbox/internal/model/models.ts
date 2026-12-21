@@ -294,6 +294,95 @@ export class Attachment {
     }
 }
 
+/**
+ * ChatMessage is one message in a conversation with an AI agent about a
+ * task, for planning or discussing it. The agent's replies start pending
+ * and get their body when the agent answers.
+ */
+export class ChatMessage {
+    "id": number;
+    "task_id": number;
+    "role": ChatRole;
+    "agent": string;
+    "body": string;
+    "status": ChatStatus;
+    "error"?: string;
+    "session_id"?: string;
+    "pid"?: number;
+    "log_path"?: string;
+    "created_at": string;
+    "ended_at"?: string | null;
+
+    /**
+     * Activity is what a pending reply's agent is doing right now, such as
+     * the file it reads; filled in by the apps, not stored.
+     */
+    "activity"?: string;
+
+    /** Creates a new ChatMessage instance. */
+    constructor($$source: Partial<ChatMessage> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = 0;
+        }
+        if (!("task_id" in $$source)) {
+            this["task_id"] = 0;
+        }
+        if (!("role" in $$source)) {
+            this["role"] = ChatRole.$zero;
+        }
+        if (!("agent" in $$source)) {
+            this["agent"] = "";
+        }
+        if (!("body" in $$source)) {
+            this["body"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = ChatStatus.$zero;
+        }
+        if (!("created_at" in $$source)) {
+            this["created_at"] = "0001-01-01T00:00:00.000Z";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChatMessage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ChatMessage {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ChatMessage($$parsedSource as Partial<ChatMessage>);
+    }
+}
+
+/**
+ * ChatRole says who wrote a message in a task's conversation.
+ */
+export enum ChatRole {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    ChatUser = "user",
+    ChatAgent = "agent",
+};
+
+/**
+ * ChatStatus is where an agent's reply in a conversation is.
+ */
+export enum ChatStatus {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    ChatPending = "pending",
+    ChatDone = "done",
+    ChatFailed = "failed",
+    ChatCancelled = "cancelled",
+};
+
 export enum Priority {
     /**
      * The Go zero value for the underlying type of the enum.

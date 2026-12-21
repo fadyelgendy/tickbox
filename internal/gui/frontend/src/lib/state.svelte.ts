@@ -54,6 +54,9 @@ export const app = $state({
   // detailTaskId opens the full two-column task details screen for that task.
   detailTaskId: 0,
   detailTask: null as Task | null,
+  // chatFocus counts requests (c) to open the task details screen's
+  // conversation and focus its message box.
+  chatFocus: 0,
   selectedId: 0,
   modal: null as Modal | null,
   toast: null as Toast | null,
@@ -233,6 +236,19 @@ export function openTaskDetailById(id: number) {
   app.detailTaskId = id
   app.detailTask = existing
   reload()
+}
+
+// focusConversation opens the conversation with an agent about a task in
+// the task details screen.
+export function focusConversation(task: Task | null = selectedTask()) {
+  if (!task) return
+  if (isTaskDetail()) {
+    app.chatFocus++
+    return
+  }
+  openTaskDetail(task)
+  // After the screen mounts, so it sees the request.
+  setTimeout(() => app.chatFocus++, 0)
 }
 
 export function closeTaskDetail() {

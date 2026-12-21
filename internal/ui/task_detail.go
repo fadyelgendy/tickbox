@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -37,6 +38,20 @@ type taskDetailScreen struct {
 	logRunID   int64
 	logLoaded  bool
 	logContent string
+
+	// Conversation mode: chatOpen shows the conversation with an agent in
+	// the right column instead of the agent stream; typing sends keys to
+	// the message box.
+	chatOpen       bool
+	typing         bool
+	chatInput      textarea.Model
+	chat           []model.ChatMessage
+	chatLoaded     bool
+	chatErr        string
+	chatAgent      string // who a new conversation would be with
+	chatSending    bool
+	chatDraft      string // the message being sent, restored if it fails
+	chatClearArmed bool
 }
 
 type taskDetailLogMsg struct {
@@ -60,20 +75,22 @@ func (a App) openTaskDetail(task model.Task) (tea.Model, tea.Cmd) {
 		focus = taskDetailRight
 	}
 	a.taskDetail = taskDetailScreen{
-		open:    true,
-		taskID:  task.ID,
-		task:    task,
-		focus:   focus,
-		leftVP:  leftVP,
-		rightVP: rightVP,
+		open:      true,
+		taskID:    task.ID,
+		task:      task,
+		focus:     focus,
+		leftVP:    leftVP,
+		rightVP:   rightVP,
+		chatInput: newChatInput(),
 	}
 	a.errorText = ""
 	a.sizeTaskDetail()
 	a.refreshTaskDetailContent()
+	cmds := []tea.Cmd{loadChat(task.ID)}
 	if task.AgentRun != nil {
-		return a, loadTaskDetailLog(*task.AgentRun)
+		cmds = append(cmds, loadTaskDetailLog(*task.AgentRun))
 	}
-	return a, nil
+	return a, tea.Batch(cmds...)
 }
 
 func (a *App) closeTaskDetail() {
@@ -116,6 +133,11 @@ func (a *App) sizeTaskDetail() {
 	a.taskDetail.leftVP.SetHeight(max(leftH-4, 1))
 	a.taskDetail.rightVP.SetWidth(max(rightW-4, 10))
 	a.taskDetail.rightVP.SetHeight(max(rightH-4, 1))
+	a.taskDetail.chatInput.SetWidth(max(rightW-4, 10))
+	if a.taskDetail.chatOpen {
+		// The message box and its rule sit under the conversation.
+		a.taskDetail.rightVP.SetHeight(max(rightH-4-chatInputRows-1, 1))
+	}
 }
 
 func (a *App) refreshTaskDetailContent() {
@@ -127,6 +149,14 @@ func (a *App) refreshTaskDetailContent() {
 	a.taskDetail.leftVP.SetContent(taskDetailLeftContent(task, leftW, time.Now()))
 
 	rightW := max(a.taskDetail.rightVP.Width(), 10)
+	if a.taskDetail.chatOpen {
+		follow := a.taskDetail.rightVP.AtBottom()
+		a.taskDetail.rightVP.SetContent(a.chatContent(rightW))
+		if follow {
+			a.taskDetail.rightVP.GotoBottom()
+		}
+		return
+	}
 	follow := !a.taskDetail.logLoaded || a.taskDetail.rightVP.AtBottom()
 	a.taskDetail.rightVP.SetContent(a.taskDetailRightContent(task, rightW))
 	if follow && task.AgentRun != nil {
@@ -151,7 +181,7 @@ func (a App) updateTaskDetailLog(msg taskDetailLogMsg) (tea.Model, tea.Cmd) {
 	a.taskDetail.logLoaded = true
 	a.taskDetail.logContent = strings.TrimRight(content, "\n")
 	a.refreshTaskDetailContent()
-	if follow {
+	if follow && !a.taskDetail.chatOpen {
 		a.taskDetail.rightVP.GotoBottom()
 	}
 	return a, nil
@@ -213,8 +243,9 @@ func (a *App) syncTaskDetailFromSnapshot() tea.Cmd {
 		}
 	}
 	if found == nil {
-		return loadTaskDetailByID(a.taskDetail.taskID)
+		return tea.Batch(loadTaskDetailByID(a.taskDetail.taskID), loadChat(a.taskDetail.taskID))
 	}
+	chat := loadChat(a.taskDetail.taskID)
 	prevRunID := int64(0)
 	if a.taskDetail.task.AgentRun != nil {
 		prevRunID = a.taskDetail.task.AgentRun.ID
@@ -225,7 +256,7 @@ func (a *App) syncTaskDetailFromSnapshot() tea.Cmd {
 		a.taskDetail.logLoaded = false
 		a.taskDetail.logContent = ""
 		a.refreshTaskDetailContent()
-		return nil
+		return chat
 	}
 	if found.AgentRun.ID != prevRunID {
 		a.taskDetail.logRunID = 0
@@ -233,7 +264,7 @@ func (a *App) syncTaskDetailFromSnapshot() tea.Cmd {
 		a.taskDetail.logContent = ""
 	}
 	a.refreshTaskDetailContent()
-	return loadTaskDetailLog(*found.AgentRun)
+	return tea.Batch(chat, loadTaskDetailLog(*found.AgentRun))
 }
 
 func (a App) updateTaskDetailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -286,6 +317,16 @@ func (a App) updateTaskDetailKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return a.openFiles()
 	case key.Matches(msg, a.keys.Undo):
 		return a.undo()
+	case msg.String() == "c":
+		return a.openChat()
+	case msg.String() == "C" && a.taskDetail.chatOpen:
+		return a.closeChat()
+	case msg.String() == "enter" && a.taskDetail.chatOpen:
+		return a.openChat()
+	case msg.String() == "ctrl+n" && a.taskDetail.chatOpen:
+		return a.clearChatConversation()
+	case msg.String() == "ctrl+x" && a.taskDetail.chatOpen:
+		return a.stopChatReply()
 	}
 	var cmd tea.Cmd
 	*vp, cmd = vp.Update(msg)
@@ -377,10 +418,20 @@ func (a App) taskDetailScreen() string {
 		[2]string{"e", "edit"},
 		[2]string{"s", "timer"},
 		[2]string{"A", "agent"},
+		[2]string{"c", "talk"},
 		[2]string{"x", "done"},
 		[2]string{"f", "files"},
 		[2]string{"esc", "back"},
 	)
+	if a.taskDetail.typing {
+		hints = hint(
+			[2]string{"enter", "send"},
+			[2]string{"alt+enter", "new line"},
+			[2]string{"pgup/pgdn", "scroll"},
+			[2]string{"ctrl+x", "stop reply"},
+			[2]string{"esc", "stop typing"},
+		)
+	}
 	hints = padRight(lipgloss.NewStyle().MaxWidth(width).Render(hints), width)
 	return a.frame(strings.Join([]string{header, body, a.statusView(), hints}, "\n"))
 }
@@ -408,6 +459,21 @@ func (a App) taskDetailRightPane(width, height int) string {
 	innerWidth := max(width-4, 8)
 	innerHeight := max(height-2, 2)
 	task := a.taskDetail.task
+	if a.taskDetail.chatOpen {
+		heading, badge := a.chatHeading()
+		head := padRight(heading, max(innerWidth-lipgloss.Width(badge), 1)) + badge
+		head = lipgloss.NewStyle().MaxWidth(innerWidth).Render(head)
+		lines := strings.Split(a.taskDetail.rightVP.View(), "\n")
+		visible := max(innerHeight-2-chatInputRows-1, 1)
+		if len(lines) > visible {
+			lines = lines[:visible]
+		}
+		for len(lines) < visible {
+			lines = append(lines, "")
+		}
+		body := strings.Join(lines, "\n") + "\n" + a.chatInputView(innerWidth)
+		return pane(width, height, a.taskDetail.focus == taskDetailRight).Render(head + "\n\n" + body)
+	}
 
 	heading := headingStyle.Render("AGENT STREAM")
 	badge := mutedStyle.Render("idle")
@@ -537,7 +603,7 @@ func (a App) taskDetailRightContent(task model.Task, width int) string {
 			mutedStyle.Render(wrapText(msg, width)),
 		}
 		if task.Status != model.StatusDone {
-			lines = append(lines, "", keyStyle.Render("A")+mutedStyle.Render(" assign agent"))
+			lines = append(lines, "", keyStyle.Render("A")+mutedStyle.Render(" assign agent")+mutedStyle.Render("  ·  ")+keyStyle.Render("c")+mutedStyle.Render(" talk it through first"))
 		}
 		return strings.Join(lines, "\n")
 	}

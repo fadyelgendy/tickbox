@@ -12,6 +12,8 @@ export {
     AgentSettingsInput,
     ChartDay,
     Charts,
+    ChatAgentOption,
+    Conversation,
     Due,
     Preview,
     Query,
