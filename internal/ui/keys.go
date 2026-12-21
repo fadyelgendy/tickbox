@@ -28,6 +28,7 @@ type keymap struct {
 	HideDone   key.Binding
 	Clear      key.Binding
 	Help       key.Binding
+	Assistant  key.Binding
 	Quit       key.Binding
 	Enter      key.Binding
 	Save       key.Binding
@@ -75,6 +76,7 @@ func newKeymap() keymap {
 		HideDone:   key.NewBinding(key.WithKeys("h"), key.WithHelp("h", "hide done")),
 		Clear:      key.NewBinding(key.WithKeys("esc")),
 		Help:       key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
+		Assistant:  key.NewBinding(key.WithKeys("ctrl+g"), key.WithHelp("ctrl+g", "ask AI")),
 		Quit:       key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
 		Enter:      key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "details")),
 		Save:       key.NewBinding(key.WithKeys("ctrl+s"), key.WithHelp("ctrl+s", "save")),
@@ -116,5 +118,5 @@ func sidebarHelp(keys keymap, onTag bool, project int) []key.Binding {
 }
 
 func shortHelp(keys keymap) []key.Binding {
-	return []key.Binding{keys.Up, keys.Down, keys.Add, keys.Edit, keys.Toggle, keys.Timer, keys.Delete, keys.Filter, keys.NextPane, keys.Help, keys.Quit}
+	return []key.Binding{keys.Up, keys.Down, keys.Add, keys.Edit, keys.Toggle, keys.Timer, keys.Delete, keys.Filter, keys.NextPane, keys.Assistant, keys.Help, keys.Quit}
 }

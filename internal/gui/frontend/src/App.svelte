@@ -15,6 +15,7 @@
     agentAction,
     showLog,
     focusConversation,
+    toggleAssistant,
     attachFiles,
     setView,
     moveSelection,
@@ -47,6 +48,7 @@
   import Detail from './components/Detail.svelte'
   import Toast from './components/Toast.svelte'
   import Modals from './components/Modals.svelte'
+  import ChatWidget from './components/ChatWidget.svelte'
 
   onMount(() => {
     applyTheme()
@@ -91,6 +93,14 @@
   // The same keys as the terminal app. Dialogs handle their own keys.
   function onKey(e: KeyboardEvent) {
     if (app.modal || app.updateShown) return
+    // ctrl+g opens or closes the assistant from anywhere, even while typing.
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'g') {
+      e.preventDefault()
+      toggleAssistant()
+      return
+    }
+    // Keys typed in the assistant belong to it.
+    if ((e.target as HTMLElement | null)?.closest?.('.assistant')) return
     if (!typing(e.target) && sidebarKey(e)) {
       e.preventDefault()
       return
@@ -325,6 +335,7 @@
   {/if}
 </div>
 
+<ChatWidget />
 <Modals />
 <Toast />
 

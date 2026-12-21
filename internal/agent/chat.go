@@ -29,7 +29,8 @@ func chatLogPath(dbPath string, id int64) string {
 	return filepath.Join(LogDir(dbPath), fmt.Sprintf("chat-%d.log", id))
 }
 
-// ChatAgentFor picks the agent to talk with about task: the one the
+// ChatAgentFor picks the agent to talk with about task (the zero Task for
+// the assistant): the one the
 // conversation is already with, else the agent that worked on or is queued
 // for the task, else the first enabled, installed agent.
 func ChatAgentFor(ctx context.Context, db *store.Store, task model.Task) string {
@@ -64,10 +65,15 @@ func ChatAgentFor(ctx context.Context, db *store.Store, task model.Task) string 
 // SendChat adds the user's message to the task's conversation with the
 // agent kindID ("" picks one with ChatAgentFor) and starts the agent on its
 // reply in the background. It returns the pending reply.
+//
+// taskID store.AssistantChat talks with the assistant, about no task.
 func SendChat(ctx context.Context, db *store.Store, dbPath string, taskID int64, kindID, body string) (model.ChatMessage, error) {
-	task, err := db.Task(ctx, taskID)
-	if err != nil {
-		return model.ChatMessage{}, err
+	var task model.Task
+	if taskID != store.AssistantChat {
+		var err error
+		if task, err = db.Task(ctx, taskID); err != nil {
+			return model.ChatMessage{}, err
+		}
 	}
 	if current, err := db.ChatAgent(ctx, taskID); err == nil && current != "" {
 		kindID = current // one conversation, one agent session
@@ -225,13 +231,23 @@ func RunChat(ctx context.Context, db *store.Store, dbPath string, replyID int64)
 		return errors.New(reason)
 	}
 
-	task, err := db.Task(ctx, reply.TaskID)
-	if err != nil {
-		return fail("couldn't load the task: " + err.Error())
-	}
-	project, err := db.ProjectByID(ctx, task.ProjectID)
-	if err != nil {
-		return fail("couldn't load the project: " + err.Error())
+	assistant := reply.TaskID == store.AssistantChat
+	var task model.Task
+	var project model.Project
+	workdir := ""
+	if assistant {
+		// The assistant is about no project; it reads from the home folder.
+		if workdir, err = os.UserHomeDir(); err != nil {
+			return fail("couldn't find your home folder: " + err.Error())
+		}
+	} else {
+		if task, err = db.Task(ctx, reply.TaskID); err != nil {
+			return fail("couldn't load the task: " + err.Error())
+		}
+		if project, err = db.ProjectByID(ctx, task.ProjectID); err != nil {
+			return fail("couldn't load the project: " + err.Error())
+		}
+		workdir = project.SourcePath
 	}
 	kind, ok := Lookup(reply.Agent)
 	if !ok {
@@ -245,7 +261,6 @@ func RunChat(ctx context.Context, db *store.Store, dbPath string, replyID int64)
 	if binary == "" {
 		return fail(fmt.Sprintf("%s isn't installed: %q was not found", kind.Name, kind.Binary))
 	}
-	workdir := project.SourcePath
 	if info, err := os.Stat(workdir); err != nil || !info.IsDir() {
 		return fail("the source location " + workdir + " is not a folder")
 	}
@@ -253,7 +268,7 @@ func RunChat(ctx context.Context, db *store.Store, dbPath string, replyID int64)
 	if err != nil {
 		return fail("couldn't find the tickbox binary: " + err.Error())
 	}
-	messages, err := db.ChatMessages(ctx, task.ID)
+	messages, err := db.ChatMessages(ctx, reply.TaskID)
 	if err != nil {
 		return fail("couldn't load the conversation: " + err.Error())
 	}
@@ -267,7 +282,7 @@ func RunChat(ctx context.Context, db *store.Store, dbPath string, replyID int64)
 		return fail("there is no message to reply to")
 	}
 
-	sessionID, err := db.ChatSession(ctx, task.ID, kind.ID, replyID)
+	sessionID, err := db.ChatSession(ctx, reply.TaskID, kind.ID, replyID)
 	if err != nil {
 		return fail("couldn't look up the conversation's session: " + err.Error())
 	}
@@ -275,6 +290,9 @@ func RunChat(ctx context.Context, db *store.Store, dbPath string, replyID int64)
 	prompt := ChatFollowUpPrompt(message)
 	if !resume {
 		prompt = ChatPromptFor(task, project, cfg, message)
+		if assistant {
+			prompt = AssistantPrompt(workdir, message)
+		}
 		if kind.ID == "claude" {
 			sessionID = newSessionID()
 		}
@@ -320,7 +338,11 @@ func RunChat(ctx context.Context, db *store.Store, dbPath string, replyID int64)
 	} else {
 		cmd.Stdout = output
 	}
-	logf(log, "tickbox: %s is replying in the conversation on task #%d %q (read-only)", kind.Name, task.ID, task.Title)
+	if assistant {
+		logf(log, "tickbox: %s is replying as the assistant (read-only)", kind.Name)
+	} else {
+		logf(log, "tickbox: %s is replying in the conversation on task #%d %q (read-only)", kind.Name, task.ID, task.Title)
+	}
 	if err := cmd.Start(); err != nil {
 		return fail("couldn't start " + kind.Name + ": " + err.Error())
 	}
@@ -389,6 +411,24 @@ The user's message:
 %[3]s
 `, project.SourcePath, task.ID, strings.TrimSpace(message))
 	return b.String()
+}
+
+// AssistantPrompt opens a conversation with the assistant: a general chat
+// with an AI agent outside of any task.
+func AssistantPrompt(workdir, message string) string {
+	return fmt.Sprintf(`The user is chatting with you from tickbox, their task manager (a terminal and desktop app), outside of any one task. Help with whatever they ask: questions, ideas, writing, code, or their tasks and projects.
+
+How to converse:
+- You start in their home folder, %[1]s. Read files and research as much as helps you answer well, but don't change any files and don't run commands that change anything: you are in read-only mode.
+- The tickbox MCP tools show their projects and tasks (list_projects, list_tasks, get_task). Use them when the user asks about their work. Create or change tasks only when the user asks you to.
+- Reply like a thoughtful colleague: direct, concrete and concise. Use Markdown when it helps (lists, short code blocks).
+- If something is unclear, ask the user in your reply; they answer in the conversation. Don't use the ask_user tool.
+- When the user wants work done in a project, suggest they make it a task and assign an agent to it, or offer to create the task for them.
+
+The user's message:
+
+%[2]s
+`, workdir, strings.TrimSpace(message))
 }
 
 // ChatFollowUpPrompt carries the user's next message in a conversation.

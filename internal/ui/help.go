@@ -72,6 +72,7 @@ func (a App) helpContent(width, height int) string {
 		"",
 		accentStyle.Render("APP"),
 		keyHelp("K", "Kanban board"),
+		keyHelp("ctrl+g", "ask the assistant"),
 		keyHelp("?", "toggle this help"),
 		keyHelp("U", "install an update"),
 		keyHelp("q / ctrl+c", "quit"),

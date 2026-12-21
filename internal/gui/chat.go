@@ -5,6 +5,7 @@ import (
 
 	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/model"
+	"github.com/fadyelgendy/tickbox/internal/store"
 )
 
 // Hooks into the agent package's conversation mode, replaced in tests.
@@ -35,13 +36,17 @@ type Conversation struct {
 	Agents []ChatAgentOption `json:"agents"`
 }
 
-// Conversation returns a task's conversation with an AI agent.
+// Conversation returns a task's conversation with an AI agent; taskID 0 is
+// the assistant's, about no task.
 func (s *Service) Conversation(taskID int64) (Conversation, error) {
 	c, cancel := ctx()
 	defer cancel()
-	task, err := s.db.Task(c, taskID)
-	if err != nil {
-		return Conversation{}, err
+	var task model.Task
+	if taskID != store.AssistantChat {
+		var err error
+		if task, err = s.db.Task(c, taskID); err != nil {
+			return Conversation{}, err
+		}
 	}
 	messages, err := s.db.ChatMessages(c, taskID)
 	if err != nil {

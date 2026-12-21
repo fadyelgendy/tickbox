@@ -73,3 +73,29 @@ func TestConversationService(t *testing.T) {
 		t.Fatalf("after clear: %+v", convo)
 	}
 }
+
+func TestAssistantConversationService(t *testing.T) {
+	svc, db := newTestService(t)
+	ctx := context.Background()
+	convo, err := svc.Conversation(store.AssistantChat)
+	if err != nil {
+		t.Fatalf("Conversation(assistant): %v", err)
+	}
+	if convo.TaskID != store.AssistantChat || len(convo.Messages) != 0 || convo.Locked {
+		t.Fatalf("empty assistant conversation = %+v", convo)
+	}
+	_, reply, err := db.SendChatMessage(ctx, store.AssistantChat, "claude", "hello", func(int64) string { return filepath.Join(t.TempDir(), "a.log") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.FinishChatReply(ctx, reply.ID, model.ChatDone, "Hi!", ""); err != nil {
+		t.Fatal(err)
+	}
+	convo, err = svc.Conversation(store.AssistantChat)
+	if err != nil || len(convo.Messages) != 2 || !convo.Locked || convo.Agent != "claude" {
+		t.Fatalf("assistant conversation = %+v, %v", convo, err)
+	}
+	if _, err := svc.ClearChat(store.AssistantChat); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -101,3 +101,54 @@ func TestChatLifecycle(t *testing.T) {
 		t.Fatalf("messages outlived their task: %+v", pending)
 	}
 }
+
+func TestAssistantChatIsSeparateFromTasks(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	task := newTimerTask(t, s, "Plan the cache")
+	if _, err := s.DB.ExecContext(ctx, `UPDATE projects SET source_path=? WHERE id=?`, t.TempDir(), task.ProjectID); err != nil {
+		t.Fatal(err)
+	}
+	logFor := func(id int64) string { return t.TempDir() + "/chat.log" }
+
+	// The assistant needs no project or source folder.
+	_, reply, err := s.SendChatMessage(ctx, AssistantChat, "claude", "What's due today?", logFor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply.TaskID != AssistantChat {
+		t.Fatalf("reply.TaskID = %d", reply.TaskID)
+	}
+	// A task's conversation isn't blocked by the assistant replying.
+	if _, _, err := s.SendChatMessage(ctx, task.ID, "codex", "hi", logFor); err != nil {
+		t.Fatalf("task send while the assistant replies: %v", err)
+	}
+	if _, _, err := s.SendChatMessage(ctx, AssistantChat, "claude", "again", logFor); !errors.Is(err, ErrChatBusy) {
+		t.Fatalf("assistant send while replying: %v, want ErrChatBusy", err)
+	}
+	got, err := s.ChatMessage(ctx, reply.ID)
+	if err != nil || got.TaskID != AssistantChat {
+		t.Fatalf("ChatMessage() = %+v, %v", got, err)
+	}
+	if msgs, _ := s.ChatMessages(ctx, AssistantChat); len(msgs) != 2 {
+		t.Fatalf("assistant messages = %d, want 2", len(msgs))
+	}
+	if msgs, _ := s.ChatMessages(ctx, task.ID); len(msgs) != 2 {
+		t.Fatalf("task messages = %d, want 2", len(msgs))
+	}
+	if agent, _ := s.ChatAgent(ctx, AssistantChat); agent != "claude" {
+		t.Fatalf("ChatAgent(assistant) = %q", agent)
+	}
+	if err := s.FinishChatReply(ctx, reply.ID, model.ChatDone, "Nothing.", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ClearChat(ctx, AssistantChat); err != nil {
+		t.Fatal(err)
+	}
+	if msgs, _ := s.ChatMessages(ctx, AssistantChat); len(msgs) != 0 {
+		t.Fatalf("assistant messages after clear = %d", len(msgs))
+	}
+	if msgs, _ := s.ChatMessages(ctx, task.ID); len(msgs) != 2 {
+		t.Fatalf("clearing the assistant touched the task's conversation: %d", len(msgs))
+	}
+}

@@ -57,6 +57,13 @@ export const app = $state({
   // chatFocus counts requests (c) to open the task details screen's
   // conversation and focus its message box.
   chatFocus: 0,
+  // The assistant: a chat widget with an AI agent outside of any task, open
+  // from anywhere (ctrl+g). assistantFocus counts requests to focus its box;
+  // assistantAnimate is set when it was opened with the mouse.
+  assistantOpen: false,
+  assistantFocus: 0,
+  assistantAnimate: false,
+  assistantPending: false,
   selectedId: 0,
   modal: null as Modal | null,
   toast: null as Toast | null,
@@ -236,6 +243,19 @@ export function openTaskDetailById(id: number) {
   app.detailTaskId = id
   app.detailTask = existing
   reload()
+}
+
+// toggleAssistant opens the assistant chat widget and focuses its message
+// box, or closes it. From the keyboard it appears at once; with the mouse it
+// grows from its button.
+export function toggleAssistant(fromMouse = false) {
+  if (app.assistantOpen) {
+    app.assistantOpen = false
+    return
+  }
+  app.assistantAnimate = fromMouse
+  app.assistantOpen = true
+  app.assistantFocus++
 }
 
 // focusConversation opens the conversation with an agent about a task in

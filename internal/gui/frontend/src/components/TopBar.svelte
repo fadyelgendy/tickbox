@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, reload, setView, openTaskDetailById, undo } from '../lib/state.svelte'
+  import { app, reload, setView, openTaskDetailById, undo, toggleAssistant } from '../lib/state.svelte'
   import { views, stopwatch } from '../lib/format'
   import { theme, cycleTheme } from '../lib/theme.svelte'
   import { sound, toggleSound } from '../lib/sound.svelte'
@@ -95,6 +95,16 @@
       <Icon name="download" size={14} /> Update
     </button>
   {/if}
+  <button
+    class="assistant-btn"
+    class:on={app.assistantOpen}
+    title={app.assistantPending && !app.assistantOpen ? 'The assistant is replying (Ctrl+G)' : 'Ask the assistant (Ctrl+G)'}
+    aria-pressed={app.assistantOpen}
+    onclick={() => toggleAssistant(true)}
+  >
+    <Icon name="sparkles" size={14} /> Ask AI
+    {#if app.assistantPending && !app.assistantOpen}<span class="replying"></span>{/if}
+  </button>
   <button class="icon-btn" title="Undo (u)" disabled={!app.canUndo} onclick={undo}><Icon name="undo" /></button>
   <button class="icon-btn" title="Time report (t)" onclick={() => (app.modal = { kind: 'report' })}><Icon name="chart" /></button>
   <button
@@ -120,6 +130,53 @@
 </header>
 
 <style>
+  .assistant-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+      background 0.12s,
+      border-color 0.12s,
+      color 0.12s,
+      transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .assistant-btn :global(svg) {
+    color: var(--accent);
+  }
+  .assistant-btn:active {
+    transform: scale(0.97);
+  }
+  .assistant-btn.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--bright);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .assistant-btn:hover:not(.on) {
+      background: var(--hover);
+      border-color: var(--border-strong);
+    }
+  }
+  .replying {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--info);
+    box-shadow: 0 0 0 2px var(--surface);
+  }
   .update-btn {
     display: inline-flex;
     align-items: center;

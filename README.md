@@ -31,6 +31,8 @@ Lip Gloss v2, Bubbles v2, and an embedded SQLite database. It uses the pure-Go
 - Conversation mode: talk a task through with Claude Code or Codex before
   (or while) it is worked on; the agent reads the project to answer but
   doesn't change files, and an agent assigned later gets the conversation
+- An assistant you can chat with from anywhere (`ctrl+g`), outside of any
+  task: ask about your tasks and projects, ideas, code or writing
 - Embedded SQLite migrations with WAL and foreign keys enabled
 - Follows your terminal's colour theme (background, text and ANSI colours)
 - `NO_COLOR` support and graceful fallback for limited-color terminals
@@ -152,6 +154,7 @@ source never check.
 | `shift+tab` | Move to previous pane |
 | `1` / `2` / `3` / `4` | All / Today / Upcoming / Done |
 | `K` | Open Kanban board |
+| `ctrl+g` | Open / close the assistant (from any screen) |
 | `enter` | Focus details; pin/unpin them on narrow terminals |
 | `?` | Toggle help |
 | `q` / `ctrl+c` | Quit |
@@ -469,6 +472,27 @@ continues the same agent session, so it remembers the conversation. Talking
 doesn't start the task or its timer, and replies keep coming if you close the
 app. When you later assign an agent to the task, its prompt includes the
 conversation, so it follows what you agreed.
+
+### The assistant
+
+The assistant is a chat with Claude Code or Codex that isn't tied to a task:
+ask what to work on today, what your agents did, turn an idea into tasks, or
+anything else. Press `ctrl+g` from any screen, in both apps, to open or close
+it.
+
+- In the terminal it opens as a panel over the current screen, ready to type.
+  `enter` sends, `alt+enter` adds a new line, `pgup`/`pgdn` scroll, `ctrl+x`
+  stops a reply, `ctrl+n` (pressed twice) starts a new chat and `esc` closes it.
+- In the desktop app, click **Ask AI** in the top bar (or press `Ctrl+G`). The
+  chat floats over whatever screen you are on, so you can keep working while
+  it replies; a dot on **Ask AI** shows a reply is on its way while it is
+  closed. `Esc` closes it and **New chat** starts over.
+
+Like a task's conversation, the assistant is read-only: it starts in your home
+folder and can read files to answer, but doesn't change them. Through tickbox's
+MCP tools it sees your projects and tasks, and creates or changes tasks only
+when you ask it to. There is one assistant chat, shared by both apps; it
+continues the same agent session until you start a new chat.
 
 ### Agent skills
 

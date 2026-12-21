@@ -2,7 +2,8 @@
   // Conversation mode: talk with an AI agent about a task, to plan or
   // discuss it. The agent replies read-only from the project's folder; an
   // agent assigned to the task later gets the conversation in its prompt.
-  import { tick, untrack } from 'svelte'
+  // Without a task it is the assistant: a general chat, in the chat widget.
+  import { tick, untrack, type Snippet } from 'svelte'
   import { app, toast, errorText, showError } from '../lib/state.svelte'
   import { api, type Conversation, type ChatMessage, type Task } from '../lib/api'
   import { clock } from '../lib/format'
@@ -15,7 +16,20 @@
     focusSeq = 0,
     pending = $bindable(false),
     count = $bindable(0),
-  }: { task: Task; hasSource: boolean; focusSeq?: number; pending?: boolean; count?: number } = $props()
+    actions,
+  }: {
+    task: Task | null
+    hasSource: boolean
+    focusSeq?: number
+    pending?: boolean
+    count?: number
+    actions?: Snippet
+  } = $props()
+
+  // The assistant's conversation is stored under task 0.
+  const taskId = $derived(task?.id ?? 0)
+  const assistant = $derived(!task)
+  const closed = $derived(task?.status === 'done')
 
   let convo = $state<Conversation | null>(null)
   let loadError = $state('')
@@ -36,18 +50,22 @@
   const busy = $derived(!!convo?.pending || sending)
   const agentId = $derived(convo?.locked ? convo.agent : picked || convo?.agent || '')
   const agentName = $derived(convo?.agents.find((a) => a.id === agentId)?.name ?? convo?.agent_name ?? 'the agent')
-  const canSend = $derived(hasSource && !busy && draft.trim() !== '' && !!agentId && task.status !== 'done')
+  const canSend = $derived(hasSource && !busy && draft.trim() !== '' && !!agentId && !closed)
 
   $effect(() => {
     pending = !!convo?.pending
     count = messages.filter((m) => m.role === 'user').length
   })
 
-  const suggestions = [
-    'Help me plan how to approach this task.',
-    'What is unclear or risky about this task?',
-    'Break this task into concrete steps.',
-  ]
+  const suggestions = $derived(
+    assistant
+      ? ['What should I work on today?', 'Summarize what my agents did recently.', 'Help me turn an idea into tasks.']
+      : [
+          'Help me plan how to approach this task.',
+          'What is unclear or risky about this task?',
+          'Break this task into concrete steps.',
+        ],
+  )
 
   function nearBottom(el: HTMLElement) {
     return el.scrollHeight - el.scrollTop - el.clientHeight < 48
@@ -59,11 +77,11 @@
   }
 
   async function load() {
-    const id = task.id
+    const id = taskId
     const mine = ++seq
     try {
       const next = await api.Conversation(id)
-      if (mine !== seq || id !== task.id) return
+      if (mine !== seq || id !== taskId) return
       const first = loadedFor !== id
       if (first) {
         still.clear()
@@ -89,7 +107,7 @@
   // Load on open and whenever the database changes (the snapshot reloads);
   // poll while the agent replies so its activity line stays current.
   $effect(() => {
-    const id = task.id
+    const id = taskId
     void app.snap
     untrack(() => {
       if (loadedFor !== id) {
@@ -106,7 +124,7 @@
   })
 
   $effect(() => {
-    if (focusSeq) untrack(() => tick().then(() => inputEl?.focus()))
+    if (focusSeq) untrack(() => tick().then(() => (inputEl?.focus(), scrollToEnd(true))))
   })
 
   function nameOf(id: string) {
@@ -124,13 +142,13 @@
     if (convo) {
       convo.messages = [
         ...convo.messages,
-        { id: -1, task_id: task.id, role: 'user', agent: agentId, body, status: 'done', created_at: now } as ChatMessage,
-        { id: -2, task_id: task.id, role: 'agent', agent: agentId, body: '', status: 'pending', created_at: now } as ChatMessage,
+        { id: -1, task_id: taskId, role: 'user', agent: agentId, body, status: 'done', created_at: now } as ChatMessage,
+        { id: -2, task_id: taskId, role: 'agent', agent: agentId, body: '', status: 'pending', created_at: now } as ChatMessage,
       ]
     }
     scrollToEnd(true)
     try {
-      await api.SendChat(task.id, agentId, body)
+      await api.SendChat(taskId, agentId, body)
     } catch (err) {
       draft = keep
       showError(err)
@@ -143,7 +161,7 @@
 
   async function stop() {
     try {
-      toast(await api.StopChat(task.id))
+      toast(await api.StopChat(taskId))
     } catch (err) {
       showError(err)
     }
@@ -152,7 +170,7 @@
 
   async function clear() {
     try {
-      toast(await api.ClearChat(task.id))
+      toast(await api.ClearChat(taskId))
       picked = ''
     } catch (err) {
       showError(err)
@@ -197,11 +215,14 @@
         <Icon name="eye" size={11} /> Read-only
       </span>
     </div>
-    {#if messages.length && !busy}
-      <button class="btn small ghost" onclick={clear} title="Clear the conversation and start over">
-        <Icon name="rotate-ccw" size={12} /> New conversation
-      </button>
-    {/if}
+    <div class="bar-actions">
+      {#if messages.length && !busy}
+        <button class="btn small ghost" onclick={clear} title="Clear the conversation and start over">
+          <Icon name="rotate-ccw" size={12} /> {assistant ? 'New chat' : 'New conversation'}
+        </button>
+      {/if}
+      {@render actions?.()}
+    </div>
   </div>
 
   <div class="messages" bind:this={listEl} onscroll={() => listEl && (stuck = nearBottom(listEl))}>
@@ -210,15 +231,22 @@
     {:else if convo && messages.length === 0}
       <div class="empty">
         <div class="empty-icon"><Icon name="message" size={20} /></div>
-        <h3>Talk it through</h3>
-        {#if hasSource}
+        <h3>{assistant ? 'Ask anything' : 'Talk it through'}</h3>
+        {#if !agentId}
+          <p class="muted">No AI agent is available. Install Claude Code or Codex, or enable one in Agents settings.</p>
+        {:else if hasSource}
           <p class="muted">
-            Plan or discuss this task with {agentName}. It can read the project to answer, but won't change anything.
-            When you assign an agent, it gets this conversation.
+            {#if assistant}
+              Chat with {agentName} about anything: your tasks and projects, ideas, code or writing. It can read your files
+              and tasks to answer, but won't change files.
+            {:else}
+              Plan or discuss this task with {agentName}. It can read the project to answer, but won't change anything.
+              When you assign an agent, it gets this conversation.
+            {/if}
           </p>
           <div class="suggestions">
             {#each suggestions as s}
-              <button class="suggestion" onclick={() => send(s)} disabled={!agentId || task.status === 'done'}>{s}</button>
+              <button class="suggestion" onclick={() => send(s)} disabled={!agentId || closed}>{s}</button>
             {/each}
           </div>
         {:else}
@@ -276,11 +304,13 @@
       rows="1"
       placeholder={!hasSource
         ? 'Set a source folder to start a conversation'
-        : task.status === 'done'
+        : closed
           ? 'Reopen the task to keep talking'
           : messages.length
             ? `Reply to ${agentName}…`
-            : `Ask ${agentName} about this task…`}
+            : assistant
+              ? `Ask ${agentName} anything…`
+              : `Ask ${agentName} about this task…`}
       disabled={!hasSource}
     ></textarea>
     <button class="send" type="submit" disabled={!canSend} title="Send (Enter)">
@@ -331,6 +361,12 @@
     color: var(--bright);
     font-size: 12.5px;
     font-weight: 600;
+  }
+  .bar-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
   }
   .ro-chip {
     display: inline-flex;

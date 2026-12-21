@@ -196,6 +196,7 @@ type App struct {
 	agentDialog agentDialog
 	logView     logViewer
 	taskDetail  taskDetailScreen
+	assistant   assistantPanel
 	kanban      kanbanScreen
 	files       filesScreen
 	upd         updateOffer
@@ -242,6 +243,7 @@ func New(db *store.Store, dbPath string) App {
 		dbPath:    dbPath,
 		keys:      keys,
 		helpModel: help,
+		assistant: newAssistantPanel(),
 		viewport:  vp,
 		filter:    filter,
 		form:      form,
@@ -432,6 +434,8 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.sizeTaskDetail()
 			a.refreshTaskDetailContent()
 		}
+		a.sizeAssistant()
+		a.refreshAssistantContent()
 		if a.files.open {
 			a.sizeFiles()
 			return a, a.loadPreview()
@@ -580,26 +584,18 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if cmd := a.syncTaskDetailFromSnapshot(); cmd != nil {
 			tick = tea.Batch(tick, cmd)
 		}
+		if a.assistant.open {
+			tick = tea.Batch(tick, loadChat(store.AssistantChat))
+		}
 		return a, tick
 
 	case refreshTickMsg:
-		if a.logView.open {
-			// The log grows while the agent works; reread it each tick.
-			return a, tea.Batch(checkDataVersion(), loadLog(a.logView.run))
-		}
-		if a.taskDetail.open {
-			cmds := []tea.Cmd{checkDataVersion()}
-			if a.taskDetail.task.AgentRun != nil {
-				cmds = append(cmds, loadTaskDetailLog(*a.taskDetail.task.AgentRun))
-			}
+		next, cmd := a.updateRefreshTick()
+		if _, busy := a.assistant.pendingReply(); busy && a.assistant.open {
 			// A replying agent's activity line comes from its log.
-			if _, busy := a.taskDetail.chatPendingReply(); busy && a.taskDetail.chatOpen {
-				cmds = append(cmds, loadChat(a.taskDetail.taskID))
-			}
-			return a, tea.Batch(cmds...)
+			cmd = tea.Batch(cmd, loadChat(store.AssistantChat))
 		}
-		return a, checkDataVersion()
-
+		return next, cmd
 	case dataVersionMsg:
 		return a.updateDataVersion(msg)
 
@@ -672,6 +668,25 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 	}
 
+	// The assistant opens from anywhere and, while open, gets every key.
+	if k, ok := msg.(tea.KeyPressMsg); ok {
+		switch {
+		case k.String() == "ctrl+c" && a.assistant.open:
+			return a, tea.Quit
+		case key.Matches(k, a.keys.Assistant):
+			return a.toggleAssistant()
+		case a.assistant.open:
+			return a.updateAssistantKey(k)
+		}
+	}
+	if a.assistant.open {
+		switch m := msg.(type) {
+		case tea.PasteMsg:
+			return a.updateAssistantPaste(m)
+		case tea.MouseMsg:
+			return a.updateAssistantMouse(m)
+		}
+	}
 	if paste, ok := msg.(tea.PasteMsg); ok && a.taskDetail.open && a.taskDetail.typing && a.screen != screenForm {
 		return a.updateChatPaste(paste)
 	}
@@ -713,6 +728,26 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a.updateNormal(keyMsg)
 	}
 	return a, nil
+}
+
+// updateRefreshTick rereads what the open screen shows from the database.
+func (a App) updateRefreshTick() (tea.Model, tea.Cmd) {
+	if a.logView.open {
+		// The log grows while the agent works; reread it each tick.
+		return a, tea.Batch(checkDataVersion(), loadLog(a.logView.run))
+	}
+	if a.taskDetail.open {
+		cmds := []tea.Cmd{checkDataVersion()}
+		if a.taskDetail.task.AgentRun != nil {
+			cmds = append(cmds, loadTaskDetailLog(*a.taskDetail.task.AgentRun))
+		}
+		// A replying agent's activity line comes from its log.
+		if _, busy := a.taskDetail.chatPendingReply(); busy && a.taskDetail.chatOpen {
+			cmds = append(cmds, loadChat(a.taskDetail.taskID))
+		}
+		return a, tea.Batch(cmds...)
+	}
+	return a, checkDataVersion()
 }
 
 func (a App) overlayOpen() bool {
@@ -1399,6 +1434,9 @@ func (a App) View() tea.View {
 		view = a.logScreen()
 	} else if a.files.open {
 		view = a.filesView()
+	}
+	if a.assistant.open {
+		view = a.overAssistant(view)
 	}
 	if !terminalBackground {
 		view = paint(view, colorPalette.Background)

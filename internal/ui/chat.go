@@ -11,6 +11,7 @@ import (
 
 	"github.com/fadyelgendy/tickbox/internal/agent"
 	"github.com/fadyelgendy/tickbox/internal/model"
+	"github.com/fadyelgendy/tickbox/internal/store"
 )
 
 // Conversation mode in the task details screen: c swaps the right column
@@ -67,7 +68,9 @@ func loadChat(taskID int64) tea.Cmd {
 			}
 		}
 		name := ""
-		if task, err := currentStore.Task(ctx, taskID); err == nil {
+		if taskID == store.AssistantChat {
+			name = agent.ChatAgentFor(ctx, currentStore, model.Task{})
+		} else if task, err := currentStore.Task(ctx, taskID); err == nil {
 			name = agent.ChatAgentFor(ctx, currentStore, task)
 		}
 		return chatLoadedMsg{taskID: taskID, messages: messages, agent: name}
@@ -146,6 +149,9 @@ func (a App) closeChat() (tea.Model, tea.Cmd) {
 }
 
 func (a App) updateChatLoaded(msg chatLoadedMsg) (tea.Model, tea.Cmd) {
+	if msg.taskID == store.AssistantChat {
+		return a.updateAssistantLoaded(msg)
+	}
 	d := &a.taskDetail
 	if !d.open || msg.taskID != d.taskID {
 		return a, nil
@@ -167,6 +173,9 @@ func (a App) updateChatLoaded(msg chatLoadedMsg) (tea.Model, tea.Cmd) {
 }
 
 func (a App) updateChatSent(msg chatSentMsg) (tea.Model, tea.Cmd) {
+	if msg.taskID == store.AssistantChat {
+		return a.updateAssistantSent(msg)
+	}
 	d := &a.taskDetail
 	if !d.open || msg.taskID != d.taskID {
 		return a, nil
@@ -326,11 +335,17 @@ func (a App) chatContent(width int) string {
 		}
 		return strings.Join(lines, "\n")
 	}
+	return chatMessagesView(d.chat, width)
+}
+
+// chatMessagesView renders a conversation's messages, ending with a blank
+// line above the message box.
+func chatMessagesView(messages []model.ChatMessage, width int) string {
 	userStyle := lipgloss.NewStyle().Foreground(c(colorPalette.Accent)).Bold(true)
 	agentStyle := lipgloss.NewStyle().Foreground(c(colorPalette.Info)).Bold(true)
 	bodyWidth := max(width-2, 8)
 	var parts []string
-	for _, m := range d.chat {
+	for _, m := range messages {
 		stamp := mutedStyle.Render(" · " + m.CreatedAt.Local().Format("15:04"))
 		if m.Role == model.ChatUser {
 			body := indent(textStyle.Render(wrapText(m.Body, bodyWidth)), 2)
@@ -361,7 +376,7 @@ func (a App) chatContent(width int) string {
 			parts = append(parts, head+stamp, indent(errorStyle.Render(wrapText("✗ "+reason, bodyWidth)), 2), "")
 		}
 	}
-	return strings.Join(parts, "\n") // ends with a blank line above the message box
+	return strings.Join(parts, "\n")
 }
 
 func indent(text string, n int) string {
