@@ -374,7 +374,7 @@
     gap: 4px;
     height: 19px;
     padding: 0 7px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border);
     color: var(--muted);
     font-size: 11px;
@@ -415,7 +415,7 @@
   .bubble {
     max-width: min(82%, 560px);
     padding: 9px 13px;
-    border-radius: 14px 14px 4px 14px;
+    border-radius: var(--radius);
     background: var(--accent-soft);
     color: var(--bright);
     font-size: 13.5px;
@@ -448,7 +448,7 @@
     place-items: center;
     width: 22px;
     height: 22px;
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--muted);
@@ -623,7 +623,7 @@
     margin: 4px 20px 0;
     padding: 7px 7px 7px 12px;
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: var(--radius);
     background: var(--surface);
     transition:
       border-color 0.12s,
@@ -631,7 +631,7 @@
   }
   .composer:focus-within {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
+    box-shadow: 0 0 0 1px var(--accent);
   }
   .composer.disabled {
     opacity: 0.6;
@@ -658,7 +658,7 @@
     width: 30px;
     height: 30px;
     border: 0;
-    border-radius: 9px;
+    border-radius: var(--radius);
     background: var(--accent);
     color: var(--on-accent);
     cursor: pointer;

@@ -242,7 +242,7 @@
     gap: 6px;
     padding: 10px 12px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--text);
     text-align: left;
@@ -278,7 +278,7 @@
   .default-pill {
     margin-left: auto;
     padding: 1px 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     font-size: 10.5px;
     font-weight: 600;
     color: var(--info);
@@ -296,7 +296,7 @@
   }
   .error {
     padding: 8px 12px;
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     background: var(--danger-soft);
     color: var(--danger);
   }

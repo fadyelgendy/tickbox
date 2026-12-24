@@ -82,7 +82,7 @@
   }
   .md-view :global(code) {
     padding: 1px 5px;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border);
     background: var(--raised);
     font-family: var(--mono);
@@ -92,7 +92,7 @@
   .md-view :global(pre) {
     margin: 8px 0;
     padding: 10px 12px;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border);
     background: var(--surface);
     overflow-x: auto;

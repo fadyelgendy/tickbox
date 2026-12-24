@@ -126,7 +126,7 @@
     width: 320px;
     padding: 10px;
     border: 1px solid var(--border-strong);
-    border-radius: 12px;
+    border-radius: var(--radius);
     background: var(--raised);
     box-shadow: var(--shadow);
   }
@@ -141,7 +141,7 @@
     grid-template-columns: repeat(7, 1fr);
     gap: 2px;
     outline: none;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     padding: 2px;
   }
   .grid:focus-visible {
@@ -156,7 +156,7 @@
   .grid button {
     height: 32px;
     border: 0;
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     background: transparent;
     cursor: pointer;
     font-variant-numeric: tabular-nums;
@@ -190,7 +190,7 @@
     appearance: none;
     height: 28px;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     background: var(--bg);
     padding: 0 8px;
     font-variant-numeric: tabular-nums;

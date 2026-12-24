@@ -25,7 +25,7 @@
   .toast {
     position: fixed;
     left: 50%;
-    bottom: 22px;
+    bottom: 34px;
     z-index: 70;
     display: flex;
     align-items: center;
@@ -33,7 +33,7 @@
     max-width: min(640px, calc(100vw - 40px));
     padding: 8px 8px 8px 16px;
     border: 1px solid var(--border-strong);
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--raised);
     box-shadow: var(--shadow);
     transform: translateX(-50%);

@@ -97,6 +97,7 @@
   {#if dragging > 0 && task}
     <div class="drop-hint"><Icon name="paperclip" size={22} /> Drop to attach to “{task.title}”</div>
   {/if}
+  <div class="panel-head">Property Inspector</div>
   {#if task}
     <div class="scroll">
       <div class="top">
@@ -292,6 +293,7 @@
 
 <style>
   .detail {
+    container-type: inline-size;
     position: relative;
     min-width: 0;
     min-height: 0;
@@ -302,7 +304,7 @@
   .scroll {
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 20px 22px 28px;
+    padding: 12px 12px 24px;
   }
   .top {
     display: flex;
@@ -311,7 +313,7 @@
   }
   h2 {
     margin: 0;
-    font-size: 18px;
+    font-size: 15px;
     line-height: 1.35;
     font-weight: 650;
     color: var(--bright);
@@ -330,7 +332,7 @@
     height: 20px;
     margin-top: 2px;
     padding: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     border: 1.5px solid var(--border-strong);
     background: transparent;
     color: var(--on-accent);
@@ -347,8 +349,21 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    margin: 14px 0 18px 32px;
+    gap: 4px;
+    margin: 12px 0 14px;
+  }
+  .actions .btn {
+    padding: 0 6px;
+  }
+  .actions .icon-btn {
+    width: 24px;
+    height: 24px;
+  }
+  /* A narrow pane drops the labelled buttons' icons, so all fit on one line. */
+  @container (max-width: 340px) {
+    .actions .btn :global(svg) {
+      display: none;
+    }
   }
   .actions .push-right {
     margin-left: auto;
@@ -360,21 +375,24 @@
   .props {
     display: grid;
     grid-template-columns: 76px 1fr;
-    gap: 9px 10px;
-    margin: 0 0 20px;
-    padding: 14px 16px;
+    margin: 0 0 18px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-bottom: 0;
     background: var(--bg);
   }
-  dt {
-    color: var(--muted);
-    font-size: 13px;
-  }
+  dt,
   dd {
-    margin: 0;
     min-width: 0;
-    font-size: 13px;
+    min-height: 26px;
+    margin: 0;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12.5px;
+  }
+  dt {
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
   }
   .tags {
     display: flex;
@@ -400,7 +418,7 @@
     height: 22px;
     padding: 0;
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: transparent;
     font-size: 11.5px;
     font-weight: 700;
@@ -427,9 +445,12 @@
   }
   .section-title {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
-    margin-bottom: 6px;
+    min-height: 24px;
+    margin-bottom: 8px;
+    padding: 0 8px;
+    background: var(--panel-head);
   }
   .section-title .label {
     margin: 0;
@@ -443,11 +464,6 @@
   .notes {
     margin: 0;
     user-select: text;
-  }
-  .agent-card {
-    padding: 12px 14px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
   }
   .agent-status {
     display: inline-flex;
@@ -498,7 +514,7 @@
   .progress {
     height: 4px;
     margin-bottom: 8px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--border);
     overflow: hidden;
   }
@@ -565,7 +581,7 @@
     gap: 10px;
     padding: 5px 8px 5px 5px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text);
     text-align: left;
@@ -579,7 +595,7 @@
     flex: none;
     width: 34px;
     height: 34px;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     object-fit: cover;
     background: var(--bg);
   }
@@ -609,7 +625,7 @@
   .skill-chip {
     display: inline-block;
     padding: 1px 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: var(--accent-soft);
     color: var(--accent);
     font-size: 12px;

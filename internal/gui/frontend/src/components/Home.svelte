@@ -12,16 +12,18 @@
     new Date(app.now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
   )
 
+  // Two signal paths of three blocks: open tasks get started and done, and
+  // upcoming ones fall due and then overdue.
   const cards = $derived.by(() => {
     const st = app.snap?.stats
     const running = app.snap?.active.length ?? 0
     return [
       { label: 'Open', value: st?.open ?? 0, hint: `${st?.total ?? 0} tasks in all`, tone: 'bright', icon: 'check' },
-      { label: 'Due today', value: st?.dueToday ?? 0, hint: 'still to do today', tone: 'medium', icon: 'calendar' },
-      { label: 'Overdue', value: st?.overdue ?? 0, hint: 'past their due date', tone: st?.overdue ? 'danger' : 'muted', icon: 'alert' },
-      { label: 'Upcoming', value: Math.max(st?.upcoming ?? 0, 0), hint: 'due later', tone: 'info', icon: 'clock' },
       { label: 'Running', value: running, hint: 'started, timed or with an agent', tone: 'accent', icon: 'play' },
       { label: 'Done today', value: st?.doneToday ?? 0, hint: `${st?.done ?? 0} done in all`, tone: 'low', icon: 'chart' },
+      { label: 'Upcoming', value: Math.max(st?.upcoming ?? 0, 0), hint: 'due later', tone: 'info', icon: 'clock' },
+      { label: 'Due today', value: st?.dueToday ?? 0, hint: 'still to do today', tone: 'medium', icon: 'calendar' },
+      { label: 'Overdue', value: st?.overdue ?? 0, hint: 'past their due date', tone: st?.overdue ? 'danger' : 'muted', icon: 'alert' },
     ]
   })
 
@@ -67,7 +69,7 @@
 
 {#snippet columns(cols: Column[], tone: string, name: string)}
   {@const top = peak(cols)}
-  <div class="columns tone-{tone}" role="list" aria-label={name}>
+  <div class="columns scope-{tone}" role="list" aria-label={name}>
     {#each cols as col, i (col.date)}
       <div
         class="col"
@@ -110,13 +112,14 @@
     </div>
 
     <div class="cards" role="list" aria-label="Stats">
-      {#each cards as card (card.label)}
+      {#each cards as card, i (card.label)}
         <div class="card tone-{card.tone}" role="listitem" title={card.hint}>
-          <div class="card-head">
-            <span class="label">{card.label}</span>
-            <span class="ico"><Icon name={card.icon} size={14} /></span>
+          <div class="display">
+            <span class="ico"><Icon name={card.icon} size={13} /></span>
+            <span class="value mono">{card.value}</span>
+            {#if i % 3 < 2}<span class="wire" aria-hidden="true"></span>{/if}
           </div>
-          <div class="value mono">{card.value}</div>
+          <div class="label">{card.label}</div>
           <div class="hint">{card.hint}</div>
         </div>
       {/each}
@@ -212,7 +215,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 22px 20px 14px;
+    padding: 14px 20px 12px;
   }
   .head-actions {
     display: flex;
@@ -221,7 +224,7 @@
   }
   h1 {
     margin: 0;
-    font-size: 21px;
+    font-size: 16px;
     font-weight: 700;
     color: var(--bright);
     letter-spacing: -0.01em;
@@ -231,11 +234,12 @@
     font-size: 12.5px;
   }
   .cards {
+    --wire: 34px;
     flex: none;
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 10px;
-    padding: 0 20px 14px;
+    gap: 14px var(--wire);
+    padding: 6px 20px 22px;
   }
   .running {
     flex: 1;
@@ -244,46 +248,58 @@
     flex-direction: column;
     padding: 0 10px;
   }
-  .card,
+  .card {
+    --tone: var(--text);
+    min-width: 0;
+    text-align: center;
+  }
+  .display {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 58px;
+    margin-bottom: 6px;
+    border: 1px solid var(--block-line);
+    background: var(--block);
+    box-shadow: var(--block-shadow);
+  }
   .chart {
     --tone: var(--text);
     min-width: 0;
-    padding: 12px 14px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+    padding: 0 0 10px;
+    border: 1px solid var(--border-strong);
     background: var(--surface);
   }
-  .card-head,
   .chart header {
+    height: 26px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-head);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
   }
   .label {
-    font-size: 11.5px;
+    margin: 0;
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
+    color: var(--text);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .ico {
+    position: absolute;
+    top: 5px;
+    left: 5px;
     display: grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
     color: var(--tone);
-    background: color-mix(in srgb, var(--tone) 14%, transparent);
   }
   .value {
-    margin-top: 6px;
-    font-size: 28px;
-    font-weight: 700;
-    line-height: 1.1;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1;
     color: var(--tone);
     font-variant-numeric: tabular-nums;
   }
@@ -318,9 +334,12 @@
     display: flex;
     align-items: flex-end;
     gap: 4px;
-    height: 112px;
-    padding-top: 8px;
-    border-bottom: 1px solid var(--border);
+    height: 122px;
+    margin: 0 10px;
+    padding: 10px 8px 0;
+    border: 1px solid var(--block-line);
+    border-bottom: 0;
+    background: repeating-linear-gradient(to top, var(--scope-grid) 0 1px, transparent 1px 28px) var(--scope);
   }
   .col {
     position: relative;
@@ -333,23 +352,22 @@
   }
   .bar {
     width: min(100%, 22px);
-    border-radius: 4px 4px 0 0;
+    border-radius: 0;
     background: var(--tone);
     opacity: 0.85;
     transition: opacity 0.12s;
   }
   .bar.zero {
     height: 2px;
-    border-radius: 1px;
-    background: var(--border-strong);
+    background: var(--scope-text);
     opacity: 1;
   }
   .col:hover .bar {
     opacity: 1;
   }
   .col:hover {
-    background: color-mix(in srgb, var(--tone) 7%, transparent);
-    border-radius: 4px 4px 0 0;
+    background: color-mix(in srgb, var(--tone) 16%, transparent);
+    border-radius: 0;
   }
   .tip {
     position: absolute;
@@ -392,11 +410,16 @@
   .axis {
     display: flex;
     justify-content: space-between;
-    margin-top: -4px;
+    margin: -10px 10px 0;
+    padding: 2px 8px 4px;
+    border: 1px solid var(--block-line);
+    border-top: 0;
+    background: var(--scope);
     font-size: 11px;
-    color: var(--faint);
+    color: var(--scope-text);
   }
   .hbars {
+    padding: 0 6px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -437,14 +460,14 @@
   }
   .track {
     height: 8px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--border) 60%, transparent);
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--tone);
   }
   .num {
@@ -480,10 +503,17 @@
     color: var(--text);
   }
   .none {
-    margin: 0;
+    margin: 0 10px;
     font-size: 12.5px;
   }
 
+  /* Traces keep their colours in both themes: a scope is always dark. */
+  .scope-low {
+    --tone: #f2e34c;
+  }
+  .scope-accent {
+    --tone: #4dbeee;
+  }
   .tone-bright {
     --tone: var(--bright);
   }
@@ -515,6 +545,9 @@
   @container (max-width: 640px) {
     .cards {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .wire {
+      display: none;
     }
     .charts {
       grid-template-columns: minmax(0, 1fr);

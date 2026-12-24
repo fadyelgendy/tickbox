@@ -39,6 +39,8 @@
   import { theme, applyTheme } from './lib/theme.svelte'
   import { sorts } from './lib/format'
   import TopBar from './components/TopBar.svelte'
+  import ExplorerBar from './components/ExplorerBar.svelte'
+  import StatusBar from './components/StatusBar.svelte'
   import Sidebar from './components/Sidebar.svelte'
   import TaskList from './components/TaskList.svelte'
   import Home from './components/Home.svelte'
@@ -303,6 +305,7 @@
 
 <div class="shell">
   <TopBar />
+  <ExplorerBar />
   {#if isTaskDetail()}
     <main class="home-pane">
       <TaskDetailScreen />
@@ -333,6 +336,7 @@
       <Detail />
     </div>
   {/if}
+  <StatusBar />
 </div>
 
 <ChatWidget />
@@ -350,7 +354,7 @@
 <style>
   .shell {
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-columns: minmax(0, 1fr);
     height: 100%;
   }
@@ -364,6 +368,7 @@
   }
   .home-pane {
     min-width: 0;
+    background: var(--bg);
     min-height: 0;
     display: flex;
     flex-direction: column;

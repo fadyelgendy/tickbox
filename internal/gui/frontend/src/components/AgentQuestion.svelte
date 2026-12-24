@@ -93,8 +93,6 @@
     color: var(--medium);
     font-weight: 600;
     font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
   .q-icon {
     display: inline-flex;

@@ -281,7 +281,7 @@
     width: 38px;
     height: 22px;
     margin: 0;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border-strong);
     background: var(--bg);
     cursor: pointer;
@@ -330,7 +330,7 @@
     height: 22px;
     padding: 0 8px;
     border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--muted);
     font-size: 11.5px;
@@ -347,7 +347,7 @@
   }
   .error {
     padding: 8px 12px;
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     background: var(--danger-soft);
     color: var(--danger);
     font-size: 13px;
