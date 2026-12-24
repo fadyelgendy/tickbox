@@ -1006,6 +1006,8 @@
   }
 
   .col-head {
+    container-type: inline-size;
+    min-height: 37px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1014,6 +1016,14 @@
     border-bottom: 1px solid var(--border);
     background: var(--panel-head);
     flex: none;
+  }
+  /* Next to the time window a narrow column has no room for the dot or the
+     add button; the column's footer adds tasks too. */
+  @container (max-width: 270px) {
+    .col-title .status-dot.tone-low,
+    .window-pills + .col-add-ico {
+      display: none;
+    }
   }
   .col-title {
     display: flex;

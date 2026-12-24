@@ -293,6 +293,7 @@
 
 <style>
   .detail {
+    container-type: inline-size;
     position: relative;
     min-width: 0;
     min-height: 0;
@@ -357,6 +358,12 @@
   .actions .icon-btn {
     width: 24px;
     height: 24px;
+  }
+  /* A narrow pane drops the labelled buttons' icons, so all fit on one line. */
+  @container (max-width: 340px) {
+    .actions .btn :global(svg) {
+      display: none;
+    }
   }
   .actions .push-right {
     margin-left: auto;
