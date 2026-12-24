@@ -12,6 +12,7 @@
     agentAction,
     showLog,
     setPriority,
+    setView,
     reload,
   } from '../lib/state.svelte'
   import { dueLabel, isOverdue, isDueToday, priorities, agentStatusText, agentActive, agentQueued, runningEntry, views, sorts } from '../lib/format'
@@ -23,11 +24,8 @@
   let listEl: HTMLDivElement | undefined = $state()
 
   const tasks = $derived(app.snap?.tasks ?? [])
-  // Tasks in the running table get a tinted row here too.
-  const runningIds = $derived(new Set((app.snap?.active ?? []).map((t) => t.id)))
   const project = $derived(currentProject())
-  const heading = $derived(app.query.tag ? '#' + app.query.tag : (project?.name ?? ''))
-  const viewLabel = $derived(views.find((v) => v.id === app.query.view)?.label ?? 'All')
+  const heading = $derived(app.query.tag ? '#' + app.query.tag : (project?.name ?? 'All projects'))
 
   // Keep the selected row in view when it moves by keyboard.
   $effect(() => {
@@ -62,18 +60,17 @@
 </script>
 
 <div class="head">
-  <div>
-    <h1>{heading}</h1>
-    <div class="sub muted">
-      {viewLabel} · {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'}
-      {#if app.query.search}· matching “{app.query.search}”{/if}
-      {#if app.query.hideDone}· completed hidden{/if}
-    </div>
-  </div>
+  <h1 title={heading}>{heading}</h1>
   <div class="tools">
+    <div class="segmented" role="group" aria-label="View">
+      {#each views as v (v.id)}
+        <button class:on={app.query.view === v.id} aria-pressed={app.query.view === v.id} title="{v.label} ({v.key})" onclick={() => setView(v.id)}>{v.label}</button>
+      {/each}
+    </div>
     <label class="sort" title="Sort (o)">
-      <Icon name="sort" size={15} />
+      <Icon name="sort" size={14} />
       <select
+        aria-label="Sort"
         value={app.query.sort}
         onchange={(e) => {
           app.query.sort = (e.target as HTMLSelectElement).value
@@ -87,29 +84,18 @@
       class="icon-btn"
       class:active={app.query.hideDone}
       title={app.query.hideDone ? 'Show completed tasks (h)' : 'Hide completed tasks (h)'}
+      aria-pressed={app.query.hideDone}
       onclick={() => {
         app.query.hideDone = !app.query.hideDone
         reload()
       }}
     >
-      <Icon name={app.query.hideDone ? 'eye-off' : 'eye'} />
+      <Icon name={app.query.hideDone ? 'eye-off' : 'eye'} size={15} />
     </button>
-    <button class="btn primary" onclick={newTask} title="Add task (a)"><Icon name="plus" size={15} /> Add task</button>
   </div>
 </div>
 
 <div class="list" bind:this={listEl} role="listbox" aria-label="Tasks">
-  {#if tasks.length}
-    <div class="row header" aria-hidden="true">
-      <span></span>
-      <span class="c-prio" title="Priority">Pri</span>
-      <span>Task</span>
-      <span class="c-tags">Tags</span>
-      <span class="c-status">Status</span>
-      <span class="c-subs">Subtasks</span>
-      <span class="c-due">Due</span>
-    </div>
-  {/if}
   {#each tasks as t (t.id)}
     {@const overdue = isOverdue(t)}
     {@const done = t.status === 'done'}
@@ -122,7 +108,6 @@
       class="row task"
       class:selected={t.id === app.selectedId}
       class:done
-      class:running={runningIds.has(t.id)}
       data-id={t.id}
       role="option"
       aria-selected={t.id === app.selectedId}
@@ -147,10 +132,11 @@
       >
         {#if done}<Icon name="check" size={12} />{/if}
       </button>
-      <span class="c-prio prio mono p{t.priority}" title="{priorities[t.priority].label} priority">{priorities[t.priority].marker}</span>
       <span class="c-title">
+        {#if t.priority > 0}<span class="prio mono p{t.priority}" title="{priorities[t.priority].label} priority">{priorities[t.priority].marker}</span>{/if}
         <span class="title">{t.title}</span>
-        {#if app.query.tag && t.project_name}<span class="project muted">{t.project_name}</span>{/if}
+        {#if (app.query.tag || !app.query.projectId) && t.project_name}<span class="project muted">{t.project_name}</span>{/if}
+        {#if subs.length}<span class="subs" title="{subsDone} of {subs.length} subtasks done">{subsDone}/{subs.length}</span>{/if}
       </span>
       <span class="c-tags">
         {#each t.tags ?? [] as tag}<span class="tag" style:--tag={tag.color}>#{tag.name}</span>{/each}
@@ -174,28 +160,15 @@
           </span>
         {:else if t.status === 'in_progress'}
           <span class="chip progress">in progress</span>
-        {:else if done}
-          <span class="faint">done</span>
-        {:else}
-          <span class="faint">todo</span>
-        {/if}
-      </span>
-      <span class="c-subs" title={subs.length ? `${subsDone} of ${subs.length} subtasks done` : 'No subtasks'}>
-        {#if subs.length}
-          <span class="meter"><span style="width: {(subsDone / subs.length) * 100}%"></span></span>
-          <span class="mono">{subsDone}/{subs.length}</span>
-        {:else}
-          <span class="faint">—</span>
         {/if}
       </span>
       <span class="c-due due" class:overdue={overdue && !done} class:today={isDueToday(t)}>
-        {#if t.due_at}{dueLabel(t.due_at, new Date(app.now))}{:else}<span class="faint">—</span>{/if}
+        {#if t.due_at}{dueLabel(t.due_at, new Date(app.now))}{/if}
       </span>
     </div>
   {:else}
     {#if app.snap}
       <div class="empty">
-        <div class="empty-icon"><Icon name="check" size={22} /></div>
         <p>{emptyText()}</p>
         <button class="btn" onclick={newTask}><Icon name="plus" size={14} /> Add a task <kbd>a</kbd></button>
       </div>
@@ -217,11 +190,12 @@
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 6px 12px;
-    padding: 10px 12px;
+    gap: 8px 12px;
+    padding: 14px 16px 10px 20px;
   }
   .tools {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
   }
@@ -229,6 +203,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
+    margin-left: 4px;
     color: var(--muted);
   }
   .sort select {
@@ -253,70 +228,42 @@
   }
   h1 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 700;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 18px;
+    font-weight: 650;
     color: var(--bright);
-    letter-spacing: -0.01em;
-  }
-  .sub {
-    margin-top: 2px;
-    font-size: 12.5px;
+    letter-spacing: -0.015em;
   }
   .list {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 0 16px;
-    border-top: 1px solid var(--border);
+    padding: 0 8px 16px;
     outline: none;
     container-type: inline-size;
   }
   /* Every row shares one column template so the cells line up. */
   .row {
     display: grid;
-    grid-template-columns: 18px 24px minmax(0, 1fr) minmax(0, 150px) 132px 74px 96px;
+    grid-template-columns: 18px minmax(0, 1fr) auto auto 84px;
     align-items: center;
-    column-gap: 10px;
-    padding: 0 12px 0 10px;
-  }
-  .header {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    height: 26px;
-    background: var(--panel-head);
-    border-bottom: 1px solid var(--border);
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text);
-  }
-  .header > span {
-    font-size: 12px;
-    color: var(--text);
+    column-gap: 12px;
+    padding: 0 12px;
   }
   .task {
-    min-height: 30px;
-    scroll-margin-top: 36px;
-    padding-top: 3px;
-    padding-bottom: 3px;
-    border: 0;
-    border-bottom: 1px solid var(--border);
+    min-height: 38px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
     outline: none;
   }
   .task:hover {
     background: var(--hover);
   }
-  .task.running {
-    background: color-mix(in srgb, var(--accent) 9%, transparent);
-  }
-  .task.running:hover {
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
-  }
-  .task.selected,
-  .task.running.selected {
+  .task.selected {
     background: var(--selected);
-    box-shadow: inset 3px 0 0 var(--accent);
   }
   .check {
     display: grid;
@@ -324,7 +271,7 @@
     width: 18px;
     height: 18px;
     padding: 0;
-    border-radius: var(--radius-sm);
+    border-radius: 5px;
     border: 1.5px solid var(--border-strong);
     background: transparent;
     color: var(--on-accent);
@@ -338,10 +285,8 @@
     background: var(--accent);
     border-color: var(--accent);
   }
-  .c-prio {
-    text-align: center;
-  }
   .prio {
+    flex: none;
     font-size: 12px;
     font-weight: 700;
   }
@@ -373,12 +318,10 @@
     display: flex;
     gap: 4px;
     min-width: 0;
+    max-width: 200px;
     overflow: hidden;
-    mask-image: linear-gradient(to right, #000 85%, transparent);
   }
-  .header .c-tags {
-    mask-image: none;
-  }
+  .done .prio,
   .done .c-tags {
     opacity: 0.55;
   }
@@ -387,31 +330,14 @@
     min-width: 0;
     font-size: 12px;
   }
-  .c-subs {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+  .subs {
+    flex: none;
     font-size: 12px;
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
   .c-due {
     text-align: right;
-  }
-  .faint {
-    color: var(--faint);
-  }
-  .meter {
-    flex: none;
-    width: 24px;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--border);
-    overflow: hidden;
-  }
-  .meter span {
-    display: block;
-    height: 100%;
-    background: var(--low);
   }
   .chip {
     display: inline-flex;
@@ -491,23 +417,15 @@
   /* Narrow columns drop the least important cells first. */
   @container (max-width: 780px) {
     .row {
-      grid-template-columns: 18px 24px minmax(0, 1fr) 132px 74px 96px;
+      grid-template-columns: 18px minmax(0, 1fr) auto 84px;
     }
     .c-tags {
       display: none;
     }
   }
-  @container (max-width: 540px) {
-    .row {
-      grid-template-columns: 18px 24px minmax(0, 1fr) 128px 84px;
-    }
-    .c-subs {
-      display: none;
-    }
-  }
   @container (max-width: 400px) {
     .row {
-      grid-template-columns: 18px 24px minmax(0, 1fr) 84px;
+      grid-template-columns: 18px minmax(0, 1fr) 76px;
     }
     .c-status {
       display: none;
@@ -520,16 +438,7 @@
     margin-top: 12vh;
     color: var(--muted);
   }
-  .empty-icon {
-    display: grid;
-    place-items: center;
-    width: 48px;
-    height: 48px;
-    border-radius: var(--radius);
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
   .empty p {
-    margin: 6px 0 10px;
+    margin: 0 0 10px;
   }
 </style>

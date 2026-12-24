@@ -97,7 +97,6 @@
   {#if dragging > 0 && task}
     <div class="drop-hint"><Icon name="paperclip" size={22} /> Drop to attach to “{task.title}”</div>
   {/if}
-  <div class="panel-head">Property Inspector</div>
   {#if task}
     <div class="scroll">
       <div class="top">
@@ -141,14 +140,18 @@
         <dd class:danger-text={isOverdue(task)}>{dueFull(task.due_at)}{isOverdue(task) ? ' · overdue' : ''}</dd>
         <dt>Project</dt>
         <dd>{task.project_name}</dd>
-        <dt>Tags</dt>
+        {#if task.tags?.length}
+          <dt>Tags</dt>
         <dd class="tags">
-          {#each task.tags ?? [] as tag}<span class="tag" style:--tag={tag.color}>#{tag.name}</span>{:else}<span class="muted">None</span>{/each}
+          {#each task.tags ?? [] as tag}<span class="tag" style:--tag={tag.color}>#{tag.name}</span>{/each}
         </dd>
-        <dt>Skills</dt>
+        {/if}
+        {#if task.skills?.length}
+          <dt>Skills</dt>
         <dd class="tags">
-          {#each task.skills ?? [] as skill}<span class="skill-chip">{skill}</span>{:else}<span class="muted">None</span>{/each}
+          {#each task.skills ?? [] as skill}<span class="skill-chip">{skill}</span>{/each}
         </dd>
+        {/if}
         <dt>Created</dt>
         <dd class="muted">{createdLabel(task.created_at)}</dd>
         <dt>Time</dt>
@@ -304,7 +307,7 @@
   .scroll {
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 12px 12px 24px;
+    padding: 16px 16px 28px;
   }
   .top {
     display: flex;
@@ -313,7 +316,7 @@
   }
   h2 {
     margin: 0;
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1.35;
     font-weight: 650;
     color: var(--bright);
@@ -332,7 +335,7 @@
     height: 20px;
     margin-top: 2px;
     padding: 0;
-    border-radius: var(--radius-sm);
+    border-radius: 5px;
     border: 1.5px solid var(--border-strong);
     background: transparent;
     color: var(--on-accent);
@@ -374,30 +377,27 @@
   }
   .props {
     display: grid;
-    grid-template-columns: 76px 1fr;
-    margin: 0 0 18px;
-    border: 1px solid var(--border);
-    border-bottom: 0;
-    background: var(--bg);
+    grid-template-columns: 76px minmax(0, 1fr);
+    row-gap: 2px;
+    margin: 0;
   }
   dt,
   dd {
+    display: flex;
+    align-items: center;
     min-width: 0;
-    min-height: 26px;
+    gap: 5px;
+    min-height: 28px;
     margin: 0;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--border);
-    font-size: 12.5px;
   }
   dt {
-    border-right: 1px solid var(--border);
-    background: var(--surface);
     color: var(--muted);
   }
   .tags {
     display: flex;
     flex-wrap: wrap;
     gap: 5px;
+    padding: 4px 0;
   }
   .status.todo {
     color: var(--text);
@@ -423,7 +423,8 @@
     font-size: 11.5px;
     font-weight: 700;
     cursor: pointer;
-    opacity: 0.55;
+    border-color: transparent;
+    opacity: 0.6;
   }
   .prio-pick button:hover {
     opacity: 1;
@@ -441,16 +442,16 @@
     font-weight: 600;
   }
   section {
-    margin-top: 18px;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
   }
   .section-title {
     display: flex;
     align-items: center;
     justify-content: space-between;
     min-height: 24px;
-    margin-bottom: 8px;
-    padding: 0 8px;
-    background: var(--panel-head);
+    margin-bottom: 6px;
   }
   .section-title .label {
     margin: 0;

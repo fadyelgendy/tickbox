@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/lipgloss/v2"
 )
 
@@ -291,7 +292,34 @@ func hint(pairs ...[2]string) string {
 	for _, pair := range pairs {
 		parts = append(parts, keyStyle.Render(pair[0])+" "+mutedStyle.Render(pair[1]))
 	}
-	return strings.Join(parts, faintStyle.Render(" • "))
+	return strings.Join(parts, hintSeparator())
+}
+
+func hintSeparator() string { return faintStyle.Render(" • ") }
+
+// keyHints renders the help of key bindings like hint does.
+func keyHints(bindings []key.Binding) string {
+	pairs := make([][2]string, 0, len(bindings))
+	for _, b := range bindings {
+		pairs = append(pairs, [2]string{b.Help().Key, b.Help().Desc})
+	}
+	return hint(pairs...)
+}
+
+// fitHints drops whole hints from the end of a line made by hint until it
+// fits, so none is cut in half. The one for help is kept: it leads to the rest.
+func fitHints(line string, width int) string {
+	sep := hintSeparator()
+	parts := strings.Split(line, sep)
+	help := hint([2]string{"?", "help"})
+	for len(parts) > 1 && lipgloss.Width(strings.Join(parts, sep)) > width {
+		drop := len(parts) - 1
+		if parts[drop] == help {
+			drop--
+		}
+		parts = append(parts[:drop], parts[drop+1:]...)
+	}
+	return lipgloss.NewStyle().MaxWidth(width).Render(strings.Join(parts, sep))
 }
 
 // confirmBox renders a prompt such as `Delete "x"?  y yes  n no` as a tinted

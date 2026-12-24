@@ -929,5 +929,5 @@ func (a App) kanbanHelpView(width int) string {
 		[2]string{"/", "search"},
 		[2]string{"esc", "home"},
 	)
-	return padRight(lipgloss.NewStyle().MaxWidth(width).Render(hints), width)
+	return padRight(fitHints(hints, width), width)
 }

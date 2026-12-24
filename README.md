@@ -237,8 +237,8 @@ TickBox opens on **Home**, at the top of the sidebar. Home takes the whole
 window, with its content centered on large screens, and shows:
 
 - stats cards: open, due today, overdue, upcoming, running, and done today;
-- charts: tasks done and time tracked per day over the last 14 days, open
-  tasks by project, and open tasks by priority;
+- charts: tasks done and time tracked per day over the last 14 days, and open
+  tasks by project (the terminal app adds open tasks by priority);
 - a table of the tasks being worked on in any project: started, timed, or
   with an agent at work.
 
@@ -247,7 +247,8 @@ sidebar back to pick a project. Single-clicking a running task on Home (or
 pressing `enter` in either app) opens a full two-column **Task details**
 screen: all task details on the left and the agent's live, realtime output
 stream on the right (`esc` returns to Home). In the desktop app, click a
-project in the projects chart (or "Home" in the sidebar to come back). Use the
+number to open the tasks it counts on the Kanban board, or a project to open its
+task list; typing in the search box lists matches from every project. Use the
 task keys on a running task as usual (`s` stops its timer, `L` opens its
 agent log, and so on); on a short
 terminal the charts make room for the running table. Projects list only
@@ -260,7 +261,7 @@ removed.
 
 ### Kanban board
 
-Click the **Kanban board** button on Home (or press `K` in either app) to open
+Click **Kanban** at the top of the desktop app (or press `K` in either app) to open
 a full-window board showing tasks in **To do**, **In progress**, and **Done**
 columns.
 
@@ -332,8 +333,8 @@ tickbox can hand tasks to AI coding agents such as Claude Code and Codex.
 
 ### Agents screen
 
-Select **Agents** in the left sidebar (or click **Agents** on Home in the
-desktop app) to see every available agent. Agents found on your machine are
+Select **Agents** in the terminal app's sidebar (or at the top of the desktop
+app) to see every available agent. Agents found on your machine are
 flagged as **Installed** with their path; agents that aren't installed yet have
 an **Install** button (`enter` or `i` in the terminal) that opens that agent's
 installation webpage in your browser. Press `r` (or **Check again** in the
@@ -621,8 +622,8 @@ press `f` / **Attach** to choose them; click one to preview it), the timer and t
 agent settings (with a folder picker), and assigning agents and following
 their logs. Right-click a task, project or tag for its actions. The keyboard
 shortcuts are the terminal app's (press `?` for the list), and it follows your
-system's light or dark theme (the button in the top right cycles system, light
-and dark).
+system's light or dark theme. The **⋯** menu in the top right holds the rest: undo,
+new project, the time report, theme, sound, notifications and shortcuts.
 
 **Install:** download the `tickbox-gui` archive for your platform from the
 [latest release](https://github.com/fadyelgendy/tickbox/releases/latest) and

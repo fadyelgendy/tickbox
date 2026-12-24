@@ -48,7 +48,7 @@
       <div>
         <h1>Agents</h1>
         <div class="sub muted">
-          AI coding agents available in TickBox · {installedCount} of {agents.length} installed
+          {installedCount} of {agents.length} installed
           {#if configuredCount > 0}· {configuredCount} configured{/if}
         </div>
       </div>
@@ -130,19 +130,10 @@
       {/each}
     </div>
 
-    <p class="info-notice session-banner">
-      <Icon name="info" size={15} />
-      <span>
-        <strong>Session separation is enabled by default:</strong> each task runs in its own separate agent session to
-        avoid context poisoning across tasks. You can choose between <strong>Separate session</strong> and
-        <strong>Same session</strong> in each project's <strong>Agent settings</strong>.
-      </span>
-    </p>
-
     <p class="tip muted">
-      Agents can be assigned to tasks with <kbd>A</kbd> or in the task form once the project has a source folder in its agent
-      settings. Each agent's <strong>Settings</strong> lets you pick a model, reasoning effort, a custom binary, extra CLI
-      flags and default instructions. After installing a new agent, click <strong>Check again</strong>.
+      To hand a task to an agent, select it and press <kbd>A</kbd>. The project needs a source folder first: set it in the
+      project's <strong>Agent settings</strong>, where you can also choose whether its tasks share one session. By default
+      each task gets its own.
     </p>
   </div>
 </div>
@@ -163,7 +154,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 14px 0;
+    padding: 28px 0 18px;
   }
   .actions {
     display: flex;
@@ -172,8 +163,8 @@
   }
   h1 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 700;
+    font-size: 20px;
+    font-weight: 650;
     color: var(--bright);
     letter-spacing: -0.01em;
   }
@@ -191,9 +182,9 @@
     flex-direction: column;
     gap: 12px;
     padding: 14px;
-    border: 1px solid var(--block-line);
-    background: var(--block);
-    box-shadow: var(--block-shadow);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--raised);
   }
   .card-top {
     display: flex;
@@ -252,19 +243,12 @@
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 28px;
-    padding: 0 10px;
-    border-radius: var(--radius-sm);
-    border: 1px solid color-mix(in srgb, var(--low) 40%, var(--border));
-    background: color-mix(in srgb, var(--low) 14%, transparent);
+    padding: 0 6px;
     color: var(--low);
     font-size: 12.5px;
-    font-weight: 600;
     white-space: nowrap;
   }
   .badge.off {
-    border-color: var(--border);
-    background: var(--surface);
     color: var(--muted);
   }
   .desc {
@@ -301,12 +285,10 @@
     color: var(--faint);
   }
   .tip {
+    max-width: 68ch;
     margin: 18px 0 0;
     font-size: 12.5px;
     line-height: 1.55;
-  }
-  .session-banner {
-    margin: 16px 0 0;
   }
   .tip strong {
     color: var(--text);

@@ -182,15 +182,6 @@
           </p>
         </button>
       </div>
-      {#if session === 'separate'}
-        <p class="info-notice access-note">
-          <Icon name="info" size={15} />
-          <span>
-            Session separation is enabled by default so every task starts with clean context and avoids context
-            poisoning.
-          </span>
-        </p>
-      {/if}
     </div>
     <div>
       <label class="label" for="rules">Rules for agents</label>

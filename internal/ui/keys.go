@@ -103,20 +103,20 @@ func sidebarHelp(keys keymap, onTag bool, project int) []key.Binding {
 		filter := key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "filter by tag"))
 		rename := key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "rename tag"))
 		remove := key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete tag"))
-		return []key.Binding{keys.Up, keys.Down, filter, rename, remove, keys.ToggleTags, keys.NextPane, keys.Help, keys.Quit}
+		return []key.Binding{filter, rename, remove, keys.ToggleTags, keys.NextPane, keys.Help, keys.Quit}
 	}
 	if project == sidebarAgents {
 		open := key.NewBinding(key.WithKeys("enter"), key.WithHelp("enter", "open agents"))
-		return []key.Binding{keys.Up, keys.Down, open, keys.NewProject, keys.ToggleTags, keys.NextPane, keys.Help, keys.Quit}
+		return []key.Binding{open, keys.NewProject, keys.ToggleTags, keys.NextPane, keys.Help, keys.Quit}
 	}
 	if project == sidebarHome {
-		return []key.Binding{keys.Up, keys.Down, keys.NewProject, keys.ToggleTags, keys.NextPane, keys.Help, keys.Quit}
+		return []key.Binding{keys.NewProject, keys.ToggleTags, keys.NextPane, keys.Help, keys.Quit}
 	}
 	deleteProject := key.NewBinding(key.WithKeys("d"), key.WithHelp("d", "delete project"))
 	settings := key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "agent settings"))
-	return []key.Binding{keys.Up, keys.Down, keys.NewProject, keys.RenameProject, settings, deleteProject, keys.ToggleTags, keys.NextPane, keys.Help, keys.Quit}
+	return []key.Binding{keys.NewProject, keys.RenameProject, settings, deleteProject, keys.ToggleTags, keys.NextPane, keys.Help, keys.Quit}
 }
 
 func shortHelp(keys keymap) []key.Binding {
-	return []key.Binding{keys.Up, keys.Down, keys.Add, keys.Edit, keys.Toggle, keys.Timer, keys.Delete, keys.Filter, keys.NextPane, keys.Assistant, keys.Help, keys.Quit}
+	return []key.Binding{keys.Add, keys.Edit, keys.Toggle, keys.Timer, keys.Delete, keys.Filter, keys.NextPane, keys.Assistant, keys.Help, keys.Quit}
 }

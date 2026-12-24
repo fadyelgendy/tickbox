@@ -1,74 +1,64 @@
-/* The desktop app's look follows MATLAB Simulink: a navy tab strip over a grey
-   toolstrip, docked panels around a white canvas, and square, outlined blocks
-   joined by signal lines. The dark palette is the same design at night. */
+/* The desktop app's look: a navy bar on top, and under it plain surfaces with
+   hairline borders. Colour is kept for what is selected or needs attention. */
 :root {
-  --bg: #1f1f1f;
-  --surface: #2b2b2b;
-  --raised: #343434;
-  --selected: #1f4a66;
-  --hover: #3b4247;
-  --border: #474747;
-  --border-strong: #6e6e6e;
+  --bg: #1b1d1f;
+  --surface: #222527;
+  --raised: #2a2d30;
+  --selected: #24435a;
+  --hover: #2f3438;
+  --border: #34383c;
+  --border-strong: #50565b;
   --accent: #5ab4f0;
-  --accent-soft: rgba(90, 180, 240, 0.18);
+  --accent-soft: rgba(90, 180, 240, 0.16);
   --on-accent: #0c1b27;
-  --text: #dcdcdc;
+  --text: #dfe2e4;
   --bright: #ffffff;
-  --muted: #a9a9a9;
-  --faint: #8c8c8c;
-  --danger: #ff8080;
-  --danger-soft: rgba(255, 128, 128, 0.15);
-  --medium: #edb120;
-  --low: #93cf52;
+  --muted: #a4abb0;
+  --faint: #8a9197;
+  --danger: #ff8a8a;
+  --danger-soft: rgba(255, 138, 138, 0.14);
+  --medium: #edb74a;
+  --low: #8fcb63;
   --info: #56cfd6;
-  --shadow: 0 6px 20px rgba(0, 0, 0, 0.5), 0 1px 4px rgba(0, 0, 0, 0.4);
-  --radius: 3px;
-  --radius-sm: 2px;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --radius: 8px;
+  --radius-sm: 6px;
   --mono: ui-monospace, 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
 
-  /* Tab strip, panel title bars, blocks and signal lines. */
+  /* The bar along the top. */
   --strip: #10344d;
   --strip-hover: #1c4a69;
   --strip-text: #e6eff5;
-  --panel-head: #383838;
-  --block: #2a2a2a;
-  --block-line: #bdbdbd;
-  --block-shadow: 2px 2px 3px rgba(0, 0, 0, 0.45);
-  --scope: #111111;
-  --scope-grid: #3a3a3a;
-  --scope-text: #b4b4b4;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
   --bg: #ffffff;
-  --surface: #f3f3f3;
+  --surface: #f7f8f9;
   --raised: #ffffff;
-  --selected: #cce4f7;
-  --hover: #e3eff8;
-  --border: #cfcfcf;
-  --border-strong: #939393;
+  --selected: #e1effa;
+  --hover: #eef2f5;
+  --border: #e2e5e8;
+  --border-strong: #bcc3c9;
   --accent: #0068b0;
-  --accent-soft: rgba(0, 104, 176, 0.12);
+  --accent-soft: rgba(0, 104, 176, 0.1);
   --on-accent: #ffffff;
-  --text: #262626;
-  --bright: #000000;
-  --muted: #595959;
-  --faint: #707070;
-  --danger: #a2142f;
-  --danger-soft: rgba(162, 20, 47, 0.1);
-  --medium: #945800;
+  --text: #24292d;
+  --bright: #0b0f12;
+  --muted: #586069;
+  --faint: #6b737b;
+  --danger: #b3203a;
+  --danger-soft: rgba(179, 32, 58, 0.09);
+  --medium: #8f5600;
   --low: #3d7a12;
   --info: #00717a;
-  --shadow: 0 6px 20px rgba(0, 0, 0, 0.22), 0 1px 4px rgba(0, 0, 0, 0.14);
+  --shadow: 0 10px 30px rgba(20, 40, 60, 0.16), 0 2px 6px rgba(20, 40, 60, 0.08);
 
   --strip: #004b78;
   --strip-hover: #1a6594;
   --strip-text: #ffffff;
-  --panel-head: #e4e4e4;
-  --block: #ffffff;
-  --block-line: #2b2b2b;
-  --block-shadow: 2px 2px 3px rgba(0, 0, 0, 0.25);
   color-scheme: light;
 }
 
@@ -86,7 +76,7 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 13px/1.4 Arial, 'Liberation Sans', 'Helvetica Neue', Helvetica, system-ui, sans-serif;
+  font: 13px/1.45 Inter, system-ui, -apple-system, 'Segoe UI', 'Liberation Sans', Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
@@ -121,8 +111,8 @@ textarea {
 }
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
-  border-radius: 0;
-  border: 2px solid transparent;
+  border-radius: 5px;
+  border: 3px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -138,7 +128,7 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: 30px;
   padding: 0 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
@@ -146,7 +136,11 @@ textarea {
   color: var(--text);
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.12s, border-color 0.12s;
+  transition: background 0.12s, border-color 0.12s, transform 0.14s var(--ease-out);
+}
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 .btn:hover {
   background: var(--hover);
@@ -193,6 +187,7 @@ textarea {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+  transition: background 0.12s, color 0.12s, transform 0.14s var(--ease-out);
 }
 .icon-btn:hover {
   background: var(--hover);
@@ -201,8 +196,8 @@ textarea {
 
 .input {
   width: 100%;
-  height: 30px;
-  padding: 0 9px;
+  height: 32px;
+  padding: 0 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--bg);
@@ -218,7 +213,7 @@ textarea.input {
 }
 .input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 select.input {
   appearance: none;
@@ -249,7 +244,6 @@ kbd {
   padding: 0 5px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-  border-bottom-width: 2px;
   background: var(--surface);
   font: 11px/16px var(--mono);
   color: var(--muted);
@@ -307,9 +301,10 @@ kbd {
   height: 24px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: 4px;
   background: transparent;
   color: var(--muted);
+  font-size: 12.5px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -319,7 +314,7 @@ kbd {
 .segmented button.on {
   background: var(--raised);
   color: var(--bright);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
 }
 
 /* Tag colours are stored for dark backgrounds; darken them on light ones. */
@@ -369,40 +364,11 @@ kbd {
   color: var(--info);
 }
 
-/* ---- docked panels and blocks -------------------------------------------- */
+/* ---- motion -------------------------------------------------------------- */
 
-/* Title bar of a docked panel (Project Browser, Property Inspector). */
-.panel-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel-head);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-/* A signal line with its arrowhead, drawn from the right edge of the block it
-   sits in to the next one; --wire is the distance between them. */
-.wire {
-  position: absolute;
-  top: 50%;
-  left: 100%;
-  width: var(--wire);
-  height: 1px;
-  background: var(--block-line);
-  pointer-events: none;
-}
-.wire::after {
-  content: '';
-  position: absolute;
-  top: -4px;
-  right: 0;
-  border-left: 7px solid var(--block-line);
-  border-top: 4.5px solid transparent;
-  border-bottom: 4.5px solid transparent;
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled),
+  .icon-btn:active:not(:disabled) {
+    transform: none;
+  }
 }

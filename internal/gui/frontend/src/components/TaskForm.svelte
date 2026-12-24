@@ -197,7 +197,7 @@
         </select>
       </div>
       <div class="field due-field">
-        <label class="label" for="task-due">Due</label>
+        <label class="label" for="task-due">Due <span class="preview" class:danger-text={!!due.error}>{due.error || due.text}</span></label>
         <div class="due-input" bind:this={dueBox}>
           <input
             id="task-due"
@@ -234,7 +234,6 @@
             </div>
           {/if}
         </div>
-        <div class="hint" class:danger-text={!!due.error}>{due.error || due.text || ' '}</div>
       </div>
     </div>
 
@@ -249,8 +248,47 @@
             {/each}
           </select>
         </div>
-        <div class="hint">{' '}</div>
       </div>
+      <div class="field">
+        <label class="label" for="task-tags">Tags</label>
+        <div class="tags-input">
+          <input
+            id="task-tags"
+            class="input"
+            bind:value={form.tags}
+            placeholder="#work #home"
+            autocomplete="off"
+            role="combobox"
+            aria-expanded={tagsOpen}
+            aria-controls="task-tags-list"
+            onfocus={() => (tagsFocused = true)}
+            onblur={() => (tagsFocused = false)}
+            onkeydown={onTagsKey}
+          />
+          {#if tagsOpen}
+            <ul class="tag-pop" id="task-tags-list" role="listbox">
+              {#each tagSuggestions as t, i (t.id)}
+                <li role="option" aria-selected={i === tagActive}>
+                  <button
+                    class:active={i === tagActive}
+                    tabindex="-1"
+                    onmousedown={(e) => {
+                      e.preventDefault()
+                      addTag(t.name)
+                    }}
+                    onmouseenter={() => (tagActive = i)}
+                  >
+                    <span class="tag" style:--tag={t.color}>#{t.name}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
       <div class="field">
         <label class="label" for="task-agent">Agent</label>
         {#if agentLocked}
@@ -274,6 +312,7 @@
             {/each}
           </select>
         {/if}
+        {#if noSource || form.agent}
         <div class="hint" class:danger-text={noSource} class:warn-text={!noSource && !!form.agent && fullAccess}>
           {#if noSource}
             {project?.name} has no source folder yet
@@ -287,56 +326,14 @@
               title="Session separation is the default to avoid context poisoning across tasks. Change this in the project's agent settings."
               >{startsWhen} · {sameSession ? 'same session' : 'separate session (default)'}</span
             >
-          {:else}
-            {' '}
           {/if}
         </div>
-      </div>
-    </div>
-
-    <div class="field">
-      <label class="label" for="task-tags">Tags</label>
-      <div class="tags-input">
-        <input
-          id="task-tags"
-          class="input"
-          bind:value={form.tags}
-          placeholder="#work #home"
-          autocomplete="off"
-          role="combobox"
-          aria-expanded={tagsOpen}
-          aria-controls="task-tags-list"
-          onfocus={() => (tagsFocused = true)}
-          onblur={() => (tagsFocused = false)}
-          onkeydown={onTagsKey}
-        />
-        {#if tagsOpen}
-          <ul class="tag-pop" id="task-tags-list" role="listbox">
-            {#each tagSuggestions as t, i (t.id)}
-              <li role="option" aria-selected={i === tagActive}>
-                <button
-                  class:active={i === tagActive}
-                  tabindex="-1"
-                  onmousedown={(e) => {
-                    e.preventDefault()
-                    addTag(t.name)
-                  }}
-                  onmouseenter={() => (tagActive = i)}
-                >
-                  <span class="tag" style:--tag={t.color}>#{t.name}</span>
-                </button>
-              </li>
-            {/each}
-          </ul>
         {/if}
       </div>
-      <div class="hint">{tagsOpen ? '↑↓ pick · enter adds · or type a new tag' : ' '}</div>
-    </div>
-
-    <div class="field">
-      <label class="label" for="task-skills">Skills</label>
-      <SkillPicker bind:value={form.skills} projectId={form.projectId} />
-      <div class="hint">{form.skills.length ? 'The agent is told to load and follow these skills' : 'Optional: agent skills to use on this task, like frontend-engineer'}</div>
+      <div class="field">
+        <label class="label" for="task-skills">Skills</label>
+        <SkillPicker bind:value={form.skills} projectId={form.projectId} />
+      </div>
     </div>
 
     <div class="field">
@@ -388,8 +385,8 @@
   }
   .cal-btn {
     position: absolute;
-    right: 4px;
-    top: 4px;
+    right: 2px;
+    top: 2px;
   }
   .tags-input {
     position: relative;
@@ -428,12 +425,15 @@
     position: fixed;
     z-index: 55;
   }
+  .preview {
+    margin-left: 6px;
+    font-weight: 400;
+  }
   .hint {
-    min-height: 18px;
     margin-top: 4px;
     font-size: 12px;
     color: var(--muted);
-    white-space: pre;
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }

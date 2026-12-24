@@ -39,8 +39,6 @@
   import { theme, applyTheme } from './lib/theme.svelte'
   import { sorts } from './lib/format'
   import TopBar from './components/TopBar.svelte'
-  import ExplorerBar from './components/ExplorerBar.svelte'
-  import StatusBar from './components/StatusBar.svelte'
   import Sidebar from './components/Sidebar.svelte'
   import TaskList from './components/TaskList.svelte'
   import Home from './components/Home.svelte'
@@ -70,8 +68,8 @@
   // tab moves between the sidebar and the task list, like the terminal
   // app's panes; in the sidebar ↑/↓ (or j/k) move and enter selects.
   function sidebarKey(e: KeyboardEvent): boolean {
-    // Home, Kanban board and Task details have no sidebar; tab moves through controls as usual.
-    if (isHome() || isKanban() || isTaskDetail()) return false
+    // Only the task list has a sidebar; elsewhere tab moves through controls as usual.
+    if (isHome() || isKanban() || isAgents() || isTaskDetail()) return false
     const rows = [...document.querySelectorAll<HTMLElement>('.sidebar .row')]
     const inSidebar = rows.includes(document.activeElement as HTMLElement)
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) {
@@ -305,7 +303,6 @@
 
 <div class="shell">
   <TopBar />
-  <ExplorerBar />
   {#if isTaskDetail()}
     <main class="home-pane">
       <TaskDetailScreen />
@@ -321,12 +318,9 @@
       <Home />
     </main>
   {:else if isAgents()}
-    <div class="body agents-body">
-      <Sidebar />
-      <main class="agents-pane">
-        <Agents />
-      </main>
-    </div>
+    <main class="home-pane">
+      <Agents />
+    </main>
   {:else}
     <div class="body">
       <Sidebar />
@@ -336,7 +330,6 @@
       <Detail />
     </div>
   {/if}
-  <StatusBar />
 </div>
 
 <ChatWidget />
@@ -354,17 +347,14 @@
 <style>
   .shell {
     display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     height: 100%;
   }
   .body {
     display: grid;
-    grid-template-columns: clamp(200px, 19vw, 280px) minmax(0, 1fr) clamp(300px, 32vw, 460px);
+    grid-template-columns: clamp(190px, 17vw, 250px) minmax(0, 1fr) clamp(300px, 30vw, 440px);
     min-height: 0;
-  }
-  .body.agents-body {
-    grid-template-columns: clamp(200px, 19vw, 280px) minmax(0, 1fr);
   }
   .home-pane {
     min-width: 0;
@@ -372,13 +362,6 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-  }
-  .agents-pane {
-    min-width: 0;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    border-left: 1px solid var(--border);
   }
   .list-pane {
     min-width: 0;
@@ -391,9 +374,6 @@
   @media (max-width: 1000px) {
     .body {
       grid-template-columns: 200px minmax(0, 1fr) 290px;
-    }
-    .body.agents-body {
-      grid-template-columns: 200px minmax(0, 1fr);
     }
   }
   .fatal {

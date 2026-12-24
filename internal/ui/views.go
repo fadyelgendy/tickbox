@@ -440,7 +440,9 @@ func (a App) taskRowView(task model.Task, width int, now time.Time, selected boo
 		row += titleStyle.Render(title)
 		if i == 0 && showMeta {
 			if showTag {
-				row = padRight(row, tagStart) + padRight(tagText, rowTagWidth)
+				if hasTag {
+					row = padRight(row, tagStart) + tagText
+				}
 			}
 			row = padRight(row, width-rowDueWidth-1) + padLeft(dueText, rowDueWidth)
 		}
@@ -772,12 +774,12 @@ func (a App) helpView() string {
 		return ""
 	}
 	width := a.contentWidth()
-	line := a.helpModel.ShortHelpView(shortHelp(a.keys))
+	line := keyHints(shortHelp(a.keys))
 	if a.isAgents() && a.focus == paneList {
 		line = a.agentsHelp()
 	}
 	if a.focus == paneSidebar {
-		line = a.helpModel.ShortHelpView(sidebarHelp(a.keys, a.sidebarTag >= 0, a.project))
+		line = keyHints(sidebarHelp(a.keys, a.sidebarTag >= 0, a.project))
 	}
 	if a.projectEdit != projectEditNone {
 		line = hint([2]string{"enter", "save"}, [2]string{"esc", "cancel"})
@@ -857,7 +859,7 @@ func (a App) helpView() string {
 			[2]string{"esc", "cancel"},
 		)
 	}
-	return padRight(lipgloss.NewStyle().MaxWidth(width).Render(line), width)
+	return padRight(fitHints(line, width), width)
 }
 
 func utf8Width(value string) int { return lipgloss.Width(value) }

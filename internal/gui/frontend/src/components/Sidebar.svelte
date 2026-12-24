@@ -8,20 +8,12 @@
     confirmDeleteProject,
     renameTag,
     confirmDeleteTag,
-    isHome,
-    goHome,
-    isAgents,
-    openAgents,
-    isKanban,
-    openKanban,
   } from '../lib/state.svelte'
   import type { Project, Tag } from '../lib/api'
   import Icon from './Icon.svelte'
   import Menu, { type MenuItem } from './Menu.svelte'
 
   let menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null)
-  const agentsTotal = $derived(app.snap?.agents.length ?? 0)
-  const agentsInstalled = $derived(app.snap?.agents.filter((a) => a.installed).length ?? 0)
 
   // The tag list starts collapsed; the choice is remembered across launches.
   let showTags = $state(localStorage.getItem('tickbox-show-tags') === 'on')
@@ -64,71 +56,6 @@
 </script>
 
 <aside class="sidebar">
-  <div class="panel-head">Project Browser</div>
-  <ul class="home">
-    <li>
-      <div
-        class="row"
-        class:on={isHome()}
-        role="button"
-        tabindex="0"
-        onclick={goHome}
-        onkeydown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            goHome()
-            e.preventDefault()
-          }
-        }}
-      >
-        <span class="ico"><Icon name="home" size={15} /></span>
-        <span class="name">Home</span>
-        {#if app.snap?.active.length}<span class="n running" title="{app.snap.active.length} running">{app.snap.active.length}</span>{/if}
-      </div>
-    </li>
-    <li>
-      <div
-        class="row"
-        class:on={isKanban()}
-        role="button"
-        tabindex="0"
-        onclick={() => openKanban()}
-        onkeydown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            openKanban()
-            e.preventDefault()
-          }
-        }}
-      >
-        <span class="ico"><Icon name="kanban" size={15} /></span>
-        <span class="name">Kanban board</span>
-        {#if app.snap?.stats.open}<span class="n" title="{app.snap.stats.open} open tasks">{app.snap.stats.open}</span>{/if}
-      </div>
-    </li>
-    <li>
-      <div
-        class="row"
-        class:on={isAgents()}
-        role="button"
-        tabindex="0"
-        onclick={openAgents}
-        onkeydown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            openAgents()
-            e.preventDefault()
-          }
-        }}
-      >
-        <span class="ico"><Icon name="bot" size={15} /></span>
-        <span class="name">Agents</span>
-        {#if agentsTotal > 0}
-          <span class="n" title="{agentsInstalled} of {agentsTotal} installed">{agentsInstalled}/{agentsTotal}</span>
-        {/if}
-      </div>
-    </li>
-  </ul>
-
-  <hr class="sep" />
-
   <div class="section-head">
     <span class="label">Projects</span>
     <button class="icon-btn" title="New project (n)" onclick={newProject}><Icon name="plus" size={15} /></button>
@@ -138,7 +65,7 @@
       <li>
         <div
           class="row"
-          class:on={!isAgents() && !app.query.tag && app.query.projectId === p.id}
+          class:on={!app.query.tag && app.query.projectId === p.id}
           role="button"
           tabindex="0"
           onclick={() => selectProject(p.id)}
@@ -166,8 +93,6 @@
     {/each}
   </ul>
 
-  <hr class="sep" />
-
   <div class="section-head">
     <button class="label toggle" aria-expanded={showTags} title={showTags ? 'Hide tags' : 'Show tags'} onclick={toggleTags}>
       <span class="chev" class:open={showTags}><Icon name="chevron-right" size={12} /></span>
@@ -184,7 +109,7 @@
         <li>
           <div
             class="row"
-            class:on={!isAgents() && app.query.tag === t.name}
+            class:on={app.query.tag === t.name}
             role="button"
             tabindex="0"
             onclick={() => filterTag(t)}
@@ -223,18 +148,17 @@
     flex-direction: column;
     min-height: 0;
     overflow-y: auto;
+    padding: 0 8px;
     background: var(--surface);
-  }
-  .home {
-    padding-top: 5px;
   }
   .section-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex: none;
-    height: 26px;
-    padding: 0 4px 0 12px;
+    height: 28px;
+    margin-top: 10px;
+    padding: 0 4px 0 10px;
   }
   .section-head .label {
     margin: 0;
@@ -266,20 +190,9 @@
     margin-left: 2px;
     font-weight: 400;
   }
-  .sep {
-    flex: none;
-    align-self: stretch;
-    border: 0;
-    border-top: 1px solid var(--border);
-    margin: 6px 0;
-  }
   .spacer {
     flex: 1;
     min-height: 12px;
-  }
-  .n.running {
-    color: var(--accent);
-    font-weight: 600;
   }
   ul {
     list-style: none;
@@ -290,12 +203,13 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 7px;
-    height: 25px;
-    padding: 0 4px 0 12px;
+    gap: 8px;
+    height: 30px;
+    padding: 0 4px 0 10px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
     color: var(--text);
-    font-size: 12.5px;
+    font-size: 13px;
   }
   .row:hover {
     background: var(--hover);

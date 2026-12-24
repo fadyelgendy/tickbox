@@ -25,19 +25,19 @@
   .toast {
     position: fixed;
     left: 50%;
-    bottom: 34px;
+    bottom: 20px;
     z-index: 70;
     display: flex;
     align-items: center;
     gap: 10px;
     max-width: min(640px, calc(100vw - 40px));
     padding: 8px 8px 8px 16px;
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--raised);
     box-shadow: var(--shadow);
     transform: translateX(-50%);
-    animation: rise 0.18s ease-out;
+    animation: rise 0.24s var(--ease-out);
   }
   .toast.error {
     border-color: color-mix(in srgb, var(--danger) 55%, transparent);
@@ -52,7 +52,12 @@
   @keyframes rise {
     from {
       opacity: 0;
-      transform: translate(-50%, 8px);
+      transform: translate(-50%, 12px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .toast {
+      animation: none;
     }
   }
 </style>

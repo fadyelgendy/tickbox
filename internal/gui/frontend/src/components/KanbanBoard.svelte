@@ -6,7 +6,6 @@
   import {
     app,
     reload,
-    closeKanban,
     clearKanbanFilters,
     kanbanColumns,
     kanbanMoveCard,
@@ -51,28 +50,16 @@
     id: KanbanStatus
     index: number
     title: string
-    tone: 'muted' | 'accent' | 'low'
     emptyHint: string
   }
 
   const colDefs: ColumnMeta[] = [
-    { id: 'todo', index: 0, title: 'To do', tone: 'muted', emptyHint: 'Drag a card here or add a task to plan.' },
-    { id: 'in_progress', index: 1, title: 'In progress', tone: 'accent', emptyHint: 'Drag a task here or start a timer to begin.' },
-    { id: 'done', index: 2, title: 'Done', tone: 'low', emptyHint: 'Completed tasks appear here.' },
+    { id: 'todo', index: 0, title: 'To do', emptyHint: 'Drag a card here or add a task to plan.' },
+    { id: 'in_progress', index: 1, title: 'In progress', emptyHint: 'Drag a task here or start a timer to begin.' },
+    { id: 'done', index: 2, title: 'Done', emptyHint: 'Completed tasks appear here.' },
   ]
 
   const columns = $derived(kanbanColumns())
-  const totalLoaded = $derived(app.snap?.tasks.length ?? 0)
-  const totalVisible = $derived(columns[0].length + columns[1].length + columns[2].length)
-  const doneCount = $derived(columns[2].length)
-  const inProgressCount = $derived(columns[1].length)
-  const todoCount = $derived(columns[0].length)
-  const donePct = $derived(totalVisible > 0 ? Math.round((doneCount / totalVisible) * 100) : 0)
-  const inProgressPct = $derived(totalVisible > 0 ? Math.round((inProgressCount / totalVisible) * 100) : 0)
-  const liveCount = $derived(
-    columns[1].filter((t) => !!runningEntry(t) || agentActive(t)).length +
-      columns[0].filter((t) => !!runningEntry(t) || agentActive(t)).length,
-  )
   const allDoneLoaded = $derived((app.snap?.tasks ?? []).filter((t) => t.status === 'done').length)
 
   const hasFilters = $derived(
@@ -316,15 +303,6 @@
     return p === 3 ? 'high' : p === 2 ? 'medium' : p === 1 ? 'low' : 'none'
   }
 
-  function notesSnippet(notes: string): string {
-    if (!notes) return ''
-    const line = notes
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .find((l) => l && !/^[-*]\s*\[[ xX]\]/.test(l))
-    return line ?? ''
-  }
-
   function agentName(id: string): string {
     return app.snap?.agents.find((a) => a.id === id)?.name ?? id
   }
@@ -362,50 +340,6 @@
 </script>
 
 <section class="kanban" class:is-dragging={!!dragging} aria-label="Kanban board">
-  <header class="board-head">
-    <div class="head-left">
-      <button class="back-btn" onclick={closeKanban} title="Back to Home (esc)">
-        <Icon name="arrow-left" size={15} />
-        <span>Home</span>
-        <kbd>esc</kbd>
-      </button>
-      <div class="title-wrap">
-        <h1>Kanban board</h1>
-        <div class="summary">
-          <span class="mono">{plural(totalVisible, 'task', 'tasks')}</span>
-          {#if totalLoaded > totalVisible}
-            <span class="muted">of {totalLoaded}</span>
-          {/if}
-          {#if totalVisible > 0}
-            <span class="dot-sep">·</span>
-            <span class="progress-bar" title="{doneCount} done, {inProgressCount} in progress, {todoCount} to do">
-              <span class="seg done" style="width: {donePct}%"></span>
-              <span class="seg prog" style="width: {inProgressPct}%"></span>
-            </span>
-            <span class="mono muted">{donePct}% done</span>
-          {/if}
-          {#if liveCount > 0}
-            <span class="dot-sep">·</span>
-            <span class="live-chip">
-              <span class="pulse"></span>
-              {liveCount} active
-            </span>
-          {/if}
-        </div>
-      </div>
-    </div>
-
-    <div class="head-right">
-      <button
-        class="btn primary"
-        onclick={() => newTaskInColumn(KANBAN_STATUSES[app.kanbanCol] ?? 'todo')}
-        title="Add task (a)"
-      >
-        <Icon name="plus" size={15} /> Add task
-      </button>
-    </div>
-  </header>
-
   <div class="toolbar" role="region" aria-label="Board filters">
     <div class="filter-group">
       <label class="select-wrap" title="Filter by project">
@@ -418,21 +352,20 @@
         </select>
       </label>
 
-      <div class="segmented pri-filter" role="group" aria-label="Filter by priority">
-        <button class:on={app.kanbanPriority === -1} onclick={() => (app.kanbanPriority = -1)}>All</button>
-        <button class:on={app.kanbanPriority === 3} onclick={() => (app.kanbanPriority = app.kanbanPriority === 3 ? -1 : 3)}>
-          <span class="p-dot high"></span>High
-        </button>
-        <button class:on={app.kanbanPriority === 2} onclick={() => (app.kanbanPriority = app.kanbanPriority === 2 ? -1 : 2)}>
-          <span class="p-dot medium"></span>Med
-        </button>
-        <button class:on={app.kanbanPriority === 1} onclick={() => (app.kanbanPriority = app.kanbanPriority === 1 ? -1 : 1)}>
-          <span class="p-dot low"></span>Low
-        </button>
-        <button class:on={app.kanbanPriority === 0} onclick={() => (app.kanbanPriority = app.kanbanPriority === 0 ? -1 : 0)}>
-          None
-        </button>
-      </div>
+      <label class="select-wrap" title="Filter by priority">
+        <Icon name="flag" size={14} />
+        <select
+          aria-label="Priority filter"
+          value={String(app.kanbanPriority)}
+          onchange={(e) => (app.kanbanPriority = Number((e.target as HTMLSelectElement).value))}
+        >
+          <option value="-1">Any priority</option>
+          <option value="3">High</option>
+          <option value="2">Medium</option>
+          <option value="1">Low</option>
+          <option value="0">None</option>
+        </select>
+      </label>
 
       {#if tags.length > 0}
         <label class="select-wrap" title="Filter by tag (#)">
@@ -480,20 +413,17 @@
       {@const isDropTarget = !!dragging && dragging.overCol === col.id && dragging.fromCol !== col.id}
       {@const colLive = col.id === 'in_progress' ? list.filter((t) => !!runningEntry(t) || agentActive(t)).length : 0}
       <div
-        class="column tone-{col.tone}"
-        class:active-col={app.kanbanCol === col.index}
+        class="column"
         class:drop-target={isDropTarget}
         data-kanban-col={col.id}
         bind:this={colEls[col.index]}
         role="region"
         aria-label="{col.title} column, {list.length} tasks"
       >
-        {#if col.index < 2}<span class="wire" aria-hidden="true"></span>{/if}
         <div class="col-head">
           <div class="col-title">
-            <span class="status-dot tone-{col.tone}"></span>
             <h2>{col.title}</h2>
-            <span class="col-count mono">{list.length}</span>
+            <span class="col-count">{list.length}</span>
             {#if colLive > 0}
               <span class="col-live mono" title="{colLive} running timer or agent">
                 <span class="pulse"></span>{colLive}
@@ -509,13 +439,6 @@
                 <button class:on={app.kanbanDoneWindow === 'today'} onclick={() => setDoneWindow('today')} title="Completed today">Today</button>
               </div>
             {/if}
-            <button
-              class="icon-btn col-add-ico"
-              title="Add task to {col.title}"
-              onclick={() => openQuickAdd(col.id)}
-            >
-              <Icon name="plus" size={15} />
-            </button>
           </div>
         </div>
 
@@ -536,16 +459,14 @@
             {@const secs = trackedSeconds(task, app.now)}
             {@const overdue = isOverdue(task, new Date(app.now))}
             {@const dueToday = isDueToday(task, new Date(app.now))}
-            {@const snippet = notesSnippet(task.notes)}
             {@const pri = priorities[task.priority] ?? priorities[0]}
             {@const isSelected = app.selectedId === task.id}
             {@const isGhostSource = dragging?.task.id === task.id}
             <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
             <article
-              class="kanban-card pri-{priorityTone(task.priority)}"
+              class="kanban-card"
               class:done={task.status === 'done'}
               class:selected={isSelected}
-              class:live={!!run || active}
               class:ghost-source={isGhostSource}
               data-task-id={task.id}
               role="button"
@@ -560,74 +481,54 @@
                 }
               }}
             >
-              <div class="card-top">
-                <div class="card-top-left">
-                  {#if task.priority > 0}
-                    <span class="pri-pill pri-{priorityTone(task.priority)}" title="{pri.label} priority">
-                      <span class="p-dot {priorityTone(task.priority)}"></span>{pri.label}
-                    </span>
-                  {/if}
-                  {#if showProjectChip && task.project_name}
-                    <span class="proj-chip" title="Project: {task.project_name}">
-                      <Icon name="folder" size={11} />
-                      <span>{task.project_name}</span>
-                    </span>
-                  {/if}
-                </div>
-
-                <div class="card-actions">
-                  {#if col.index > 0}
-                    <button
-                      class="card-btn"
-                      title="Move to {colDefs[col.index - 1].title} ([)"
-                      onclick={(e) => {
-                        e.stopPropagation()
-                        kanbanMoveCard(task, -1)
-                      }}
-                    >
-                      <Icon name="arrow-left" size={13} />
-                    </button>
-                  {/if}
-                  {#if col.index < 2}
-                    <button
-                      class="card-btn"
-                      title="Move to {colDefs[col.index + 1].title} (])"
-                      onclick={(e) => {
-                        e.stopPropagation()
-                        kanbanMoveCard(task, 1)
-                      }}
-                    >
-                      <Icon name="arrow-right" size={13} />
-                    </button>
-                  {/if}
-                  {#if task.status !== 'done'}
-                    <button
-                      class="card-btn"
-                      class:timing={!!run}
-                      title={run ? 'Stop timer (s)' : 'Start timer (s)'}
-                      onclick={(e) => {
-                        e.stopPropagation()
-                        toggleTimer(task)
-                      }}
-                    >
-                      <Icon name={run ? 'stop' : 'play'} size={12} />
-                    </button>
-                  {/if}
-                  <button
-                    class="card-btn"
-                    title="More actions"
-                    onclick={(e) => openMenu(e, task)}
-                  >
-                    <Icon name="more" size={13} />
-                  </button>
-                </div>
-              </div>
-
               <div class="card-title">{task.title}</div>
 
-              {#if snippet}
-                <p class="card-snippet">{snippet}</p>
-              {/if}
+              <div class="card-actions">
+                {#if col.index > 0}
+                  <button
+                    class="card-btn"
+                    title="Move to {colDefs[col.index - 1].title} ([)"
+                    onclick={(e) => {
+                      e.stopPropagation()
+                      kanbanMoveCard(task, -1)
+                    }}
+                  >
+                    <Icon name="arrow-left" size={13} />
+                  </button>
+                {/if}
+                {#if col.index < 2}
+                  <button
+                    class="card-btn"
+                    title="Move to {colDefs[col.index + 1].title} (])"
+                    onclick={(e) => {
+                      e.stopPropagation()
+                      kanbanMoveCard(task, 1)
+                    }}
+                  >
+                    <Icon name="arrow-right" size={13} />
+                  </button>
+                {/if}
+                {#if task.status !== 'done'}
+                  <button
+                    class="card-btn"
+                    class:timing={!!run}
+                    title={run ? 'Stop timer (s)' : 'Start timer (s)'}
+                    onclick={(e) => {
+                      e.stopPropagation()
+                      toggleTimer(task)
+                    }}
+                  >
+                    <Icon name={run ? 'stop' : 'play'} size={12} />
+                  </button>
+                {/if}
+                <button
+                  class="card-btn"
+                  title="More actions"
+                  onclick={(e) => openMenu(e, task)}
+                >
+                  <Icon name="more" size={13} />
+                </button>
+              </div>
 
               {#if subs.length > 0}
                 <div class="subtasks-row" title="{subsDone} of {subs.length} subtasks done">
@@ -635,14 +536,21 @@
                     <div class="sub-fill" style="width: {Math.round((subsDone / subs.length) * 100)}%"></div>
                   </div>
                   <span class="sub-count mono" class:complete={subsDone === subs.length}>
-                    <Icon name="check" size={11} />
                     {subsDone}/{subs.length}
                   </span>
                 </div>
               {/if}
 
-              {#if task.due_at || run || secs >= 1 || active || queued || task.agent_run || (task.attachments?.length ?? 0) > 0 || (task.tags?.length ?? 0) > 0}
+              {#if task.priority > 0 || showProjectChip || task.due_at || run || secs >= 1 || active || queued || task.agent_run || (task.attachments?.length ?? 0) > 0 || (task.tags?.length ?? 0) > 0}
                 <div class="card-meta">
+                  {#if task.priority > 0}
+                    <span class="meta-chip" title="{pri.label} priority">
+                      <span class="p-dot {priorityTone(task.priority)}"></span>{pri.label}
+                    </span>
+                  {/if}
+                  {#if showProjectChip && task.project_name}
+                    <span class="meta-chip proj" title="Project: {task.project_name}">{task.project_name}</span>
+                  {/if}
                   {#if task.due_at}
                     <span class="meta-chip" class:danger={overdue} class:warn={dueToday}>
                       <Icon name="calendar" size={11} />
@@ -767,7 +675,7 @@
 
 {#if dragging}
   <div
-    class="drag-ghost pri-{priorityTone(dragging.task.priority)}"
+    class="drag-ghost"
     style="left: {dragging.x}px; top: {dragging.y}px; width: {dragging.width}px;"
     aria-hidden="true"
   >
@@ -789,7 +697,6 @@
 <style>
   .meta-chip.needs-you {
     color: var(--medium);
-    border-color: color-mix(in srgb, var(--medium) 45%, transparent);
   }
   .kanban {
     display: flex;
@@ -803,96 +710,6 @@
     cursor: grabbing;
   }
 
-  /* ---- header ------------------------------------------------------------ */
-
-  .board-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 8px 20px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
-    flex: none;
-  }
-  .head-left {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    min-width: 0;
-  }
-  .back-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    height: 32px;
-    padding: 0 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--raised);
-    color: var(--text);
-    cursor: pointer;
-    flex: none;
-    transition: background 0.12s, border-color 0.12s;
-  }
-  .back-btn:hover {
-    background: var(--hover);
-    border-color: var(--border-strong);
-  }
-  .title-wrap {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 6px 14px;
-    min-width: 0;
-  }
-  h1 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--bright);
-    letter-spacing: -0.01em;
-  }
-  .summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 12.5px;
-    color: var(--muted);
-  }
-  .dot-sep {
-    color: var(--faint);
-  }
-  .progress-bar {
-    display: inline-flex;
-    width: 72px;
-    height: 6px;
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    background: var(--border);
-  }
-  .progress-bar .seg.done {
-    background: var(--low);
-    transition: width 0.2s ease;
-  }
-  .progress-bar .seg.prog {
-    background: var(--accent);
-    transition: width 0.2s ease;
-  }
-  .live-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--accent);
-    font-weight: 600;
-  }
-  .head-right {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex: none;
-  }
-
   /* ---- filter toolbar ---------------------------------------------------- */
 
   .toolbar {
@@ -901,9 +718,7 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 8px 12px;
-    padding: 6px 20px;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg);
+    padding: 12px 20px 0;
     flex: none;
   }
   .filter-group,
@@ -919,10 +734,10 @@
     align-items: center;
     gap: 6px;
     height: 30px;
-    padding: 0 8px 0 9px;
+    padding: 0 6px 0 10px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-    background: var(--surface);
+    background: var(--raised);
     color: var(--muted);
     font-size: 12.5px;
   }
@@ -940,18 +755,6 @@
   .select-wrap select option {
     background: var(--raised);
     color: var(--text);
-  }
-  .pri-filter {
-    height: 30px;
-    padding: 2px;
-  }
-  .pri-filter button {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    height: 24px;
-    padding: 0 8px;
-    font-size: 12px;
   }
   .p-dot {
     width: 7px;
@@ -977,11 +780,10 @@
   .board {
     display: grid;
     grid-template-columns: repeat(3, minmax(220px, 1fr));
-    --wire: 36px;
-    gap: var(--wire);
+    gap: 14px;
     flex: 1;
     min-height: 0;
-    padding: 14px 20px 18px;
+    padding: 12px 20px 18px;
     overflow-x: auto;
     overflow-y: hidden;
   }
@@ -991,39 +793,24 @@
     min-width: 0;
     min-height: 0;
     position: relative;
-    border: 1px solid var(--block-line);
+    border: 1px solid transparent;
+    border-radius: 10px;
     background: var(--surface);
-    box-shadow: var(--block-shadow);
-    transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
-  }
-  .column.active-col {
-    border-color: var(--accent);
+    transition: border-color 0.14s, background 0.14s;
   }
   .column.drop-target {
     border-color: var(--accent);
     background: color-mix(in srgb, var(--surface) 88%, var(--accent) 12%);
-    box-shadow: 0 0 0 2px var(--accent-soft);
   }
 
   .col-head {
-    container-type: inline-size;
-    min-height: 37px;
+    min-height: 42px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 5px 6px 5px 12px;
-    border-bottom: 1px solid var(--border);
-    background: var(--panel-head);
+    padding: 6px 8px 2px 14px;
     flex: none;
-  }
-  /* Next to the time window a narrow column has no room for the dot or the
-     add button; the column's footer adds tasks too. */
-  @container (max-width: 270px) {
-    .col-title .status-dot.tone-low,
-    .window-pills + .col-add-ico {
-      display: none;
-    }
   }
   .col-title {
     display: flex;
@@ -1031,40 +818,17 @@
     gap: 8px;
     min-width: 0;
   }
-  .status-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    flex: none;
-  }
-  .status-dot.tone-muted {
-    background: var(--muted);
-  }
-  .status-dot.tone-accent {
-    background: var(--accent);
-  }
-  .status-dot.tone-low {
-    background: var(--low);
-  }
   .col-head h2 {
     margin: 0;
-    font-size: 13.5px;
-    font-weight: 700;
+    font-size: 13px;
+    font-weight: 600;
     color: var(--bright);
     white-space: nowrap;
   }
   .col-count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 22px;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: var(--radius-sm);
-    background: var(--raised);
-    border: 1px solid var(--border);
-    font-size: 11.5px;
+    font-size: 12.5px;
     color: var(--muted);
+    font-variant-numeric: tabular-nums;
   }
   .col-live {
     display: inline-flex;
@@ -1086,10 +850,6 @@
   }
   .window-pills {
     display: inline-flex;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    padding: 1px;
   }
   .window-pills button {
     border: 0;
@@ -1104,15 +864,9 @@
     color: var(--text);
   }
   .window-pills button.on {
-    background: var(--selected);
-    color: var(--accent);
-    font-weight: 600;
+    background: var(--hover);
+    color: var(--bright);
   }
-  .col-add-ico {
-    width: 26px;
-    height: 26px;
-  }
-
   .drop-banner {
     display: flex;
     align-items: center;
@@ -1136,7 +890,7 @@
     gap: 8px;
     flex: 1;
     min-height: 0;
-    padding: 10px;
+    padding: 8px;
     overflow-y: auto;
   }
 
@@ -1144,111 +898,44 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    padding: 10px 11px;
-    border: 1px solid var(--block-line);
-    border-left-width: 4px;
-    background: var(--block);
-    box-shadow: var(--block-shadow);
+    gap: 8px;
+    padding: 11px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--raised);
     cursor: grab;
-    transition: background 0.12s, border-color 0.12s, transform 0.1s, opacity 0.12s;
+    transition: border-color 0.12s, opacity 0.12s;
   }
   .kanban-card:hover {
-    background: var(--hover);
-  }
-  .kanban-card.pri-high {
-    border-left-color: var(--danger);
-  }
-  .kanban-card.pri-medium {
-    border-left-color: var(--medium);
-  }
-  .kanban-card.pri-low {
-    border-left-color: var(--low);
-  }
-  .kanban-card.live {
-    outline: 2px solid color-mix(in srgb, var(--low) 60%, transparent);
-    outline-offset: 1px;
+    border-color: var(--border-strong);
   }
   .kanban-card.selected {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-  .kanban-card.done {
-    opacity: 0.82;
-  }
-  .kanban-card.done:hover {
-    opacity: 1;
+    border-color: var(--accent);
+    outline: 1px solid var(--accent);
   }
   .kanban-card.ghost-source {
     opacity: 0.32;
     border-style: dashed;
   }
 
-  .card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    min-height: 20px;
-  }
-  .card-top-left {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 5px;
-    min-width: 0;
-  }
-  .pri-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 1px 6px;
-    border-radius: var(--radius-sm);
-    font-size: 11px;
-    font-weight: 600;
-  }
-  .pri-pill.pri-high {
-    background: var(--danger-soft);
-    color: var(--danger);
-  }
-  .pri-pill.pri-medium {
-    background: color-mix(in srgb, var(--medium) 16%, transparent);
-    color: var(--medium);
-  }
-  .pri-pill.pri-low {
-    background: color-mix(in srgb, var(--low) 16%, transparent);
-    color: var(--low);
-  }
-  .proj-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    max-width: 140px;
-    padding: 1px 6px;
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--muted);
-    font-size: 11px;
-  }
-  .proj-chip span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .card-actions {
     display: flex;
+    position: absolute;
+    top: 6px;
+    right: 6px;
     align-items: center;
-    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--raised);
     opacity: 0;
+    pointer-events: none;
     transition: opacity 0.12s;
-    flex: none;
   }
   .kanban-card:hover .card-actions,
-  .kanban-card:focus-within .card-actions,
-  .kanban-card.selected .card-actions {
+  .kanban-card:focus-within .card-actions {
     opacity: 1;
+    pointer-events: auto;
   }
   .card-btn {
     display: inline-grid;
@@ -1271,7 +958,7 @@
 
   .card-title {
     font-size: 13.5px;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.35;
     color: var(--bright);
     display: -webkit-box;
@@ -1285,16 +972,6 @@
     color: var(--muted);
     text-decoration: line-through;
   }
-  .card-snippet {
-    margin: 0;
-    font-size: 12px;
-    line-height: 1.35;
-    color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   .subtasks-row {
     display: flex;
     align-items: center;
@@ -1328,42 +1005,36 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: 4px 10px;
   }
   .meta-chip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 1px 6px;
-    border-radius: var(--radius-sm);
-    background: var(--surface);
+    gap: 5px;
     color: var(--muted);
-    font-size: 11.5px;
+    font-size: 12px;
+  }
+  .meta-chip.proj {
+    display: block;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .meta-chip.danger {
-    background: var(--danger-soft);
     color: var(--danger);
-    font-weight: 600;
   }
   .meta-chip.warn {
-    background: color-mix(in srgb, var(--medium) 16%, transparent);
     color: var(--medium);
-    font-weight: 600;
   }
   .meta-chip.live-time {
-    background: var(--accent-soft);
     color: var(--accent);
-    font-weight: 600;
   }
   .meta-chip.agent-active {
-    background: color-mix(in srgb, var(--info) 18%, transparent);
     color: var(--info);
-    font-weight: 600;
   }
   .meta-chip.agent-review {
-    background: color-mix(in srgb, var(--low) 16%, transparent);
     color: var(--low);
-    font-weight: 600;
   }
   .card-tag {
     font-size: 11px;
@@ -1387,8 +1058,6 @@
   .col-empty {
     padding: 26px 14px;
     text-align: center;
-    border: 1px dashed var(--border);
-    border-radius: var(--radius);
   }
   .empty-title {
     margin: 0 0 4px;
@@ -1404,29 +1073,27 @@
   /* ---- column footer / inline add ---------------------------------------- */
 
   .col-foot {
-    padding: 8px 10px 10px;
-    border-top: 1px solid var(--border);
+    padding: 0 8px 8px;
     flex: none;
   }
   .add-card-btn {
     display: flex;
     align-items: center;
-    justify-content: center;
     gap: 6px;
     width: 100%;
     height: 32px;
-    border: 1px dashed var(--border);
+    padding: 0 8px;
+    border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--muted);
     font-size: 12.5px;
     cursor: pointer;
-    transition: background 0.12s, color 0.12s, border-color 0.12s;
+    transition: background 0.12s, color 0.12s;
   }
   .add-card-btn:hover {
     background: var(--hover);
     color: var(--bright);
-    border-color: var(--border-strong);
   }
   .quick-add {
     display: flex;
@@ -1456,20 +1123,10 @@
     pointer-events: none;
     padding: 10px 12px;
     border: 1px solid var(--accent);
-    border-left: 3px solid var(--accent);
     border-radius: var(--radius);
     background: var(--raised);
     box-shadow: var(--shadow);
     transform: rotate(1.2deg);
-  }
-  .drag-ghost.pri-high {
-    border-left-color: var(--danger);
-  }
-  .drag-ghost.pri-medium {
-    border-left-color: var(--medium);
-  }
-  .drag-ghost.pri-low {
-    border-left-color: var(--low);
   }
   .ghost-title {
     font-size: 13.5px;

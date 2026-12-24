@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
@@ -137,13 +136,12 @@ type taskRow struct {
 }
 
 type App struct {
-	store     *store.Store
-	dbPath    string
-	keys      keymap
-	helpModel help.Model
-	viewport  viewport.Model
-	filter    textinput.Model
-	form      formModel
+	store    *store.Store
+	dbPath   string
+	keys     keymap
+	viewport viewport.Model
+	filter   textinput.Model
+	form     formModel
 
 	width     int
 	height    int
@@ -232,17 +230,11 @@ func New(db *store.Store, dbPath string) App {
 	projectInput.CharLimit = store.MaxProjectName
 	vp := viewport.New()
 	vp.SoftWrap = true
-	help := help.New()
-	help.Styles.ShortKey = keyStyle
-	help.Styles.ShortDesc = mutedStyle
-	help.Styles.ShortSeparator = faintStyle
-	help.Styles.Ellipsis = faintStyle
 	currentStore = db
 	app := App{
 		store:     db,
 		dbPath:    dbPath,
 		keys:      keys,
-		helpModel: help,
 		assistant: newAssistantPanel(),
 		viewport:  vp,
 		filter:    filter,
@@ -1368,7 +1360,6 @@ func (a App) frame(block string) string {
 func (a *App) refreshLayout() {
 	_, listWidth, _, _ := a.paneGeometry()
 	a.filter.SetWidth(max(listWidth-10, 8))
-	a.helpModel.SetWidth(max(a.width-2, 10))
 	a.form.setSize(a.formWidth(), a.height)
 	a.refreshDetail()
 }

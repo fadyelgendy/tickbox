@@ -26,7 +26,7 @@
   // heading and list markers.
   function shortDescription(notes: string): string {
     for (const line of (notes ?? '').split('\n')) {
-      const text = line.trim().replace(/^[#\-*> ]+/, '').trim()
+      const text = line.trim().replace(/^([#>]+|[-*+]) +/, '').replace(/\*\*|__|`/g, '').trim()
       if (text) return text.replace(/\s+/g, ' ')
     }
     return ''
@@ -44,21 +44,9 @@
 </script>
 
 <section class="running" aria-label="Running tasks">
-  <div class="bar">
-    {#if tasks.length}<span class="pulse"></span>{/if}
-    <span class="label">Running</span>
-    <span class="count">{tasks.length}</span>
-  </div>
+  <h2>Running</h2>
   {#if tasks.length}
     <div class="table" bind:this={tableEl} role="listbox" aria-label="Running tasks">
-      <div class="row header" aria-hidden="true">
-        <span></span>
-        <span>Task</span>
-        <span class="c-agent">Agent</span>
-        <span class="c-subs">Subtasks</span>
-        <span class="c-project">Project</span>
-        <span class="c-time">Time</span>
-      </div>
       {#each tasks as t (t.id)}
         {@const entry = runningEntry(t)}
         {@const agent = agentName(t)}
@@ -90,20 +78,16 @@
               <span class="chip agent" class:working title={working ? `${agent} is working on it` : `${agent} starts when the task starts`}>
                 <Icon name="bot" size={12} />{agent}{working ? '' : ' · queued'}
               </span>
-            {:else}
-              <span class="faint">—</span>
             {/if}
           </span>
           <span class="c-subs" title={subs.length ? `${subsDone} of ${subs.length} subtasks done, ${subs.length - subsDone} remaining` : 'No subtasks'}>
             {#if subs.length}
               <span class="meter"><span style="width: {(subsDone / subs.length) * 100}%"></span></span>
               <span class="mono">{subsDone}/{subs.length}</span>
-            {:else}
-              <span class="faint">—</span>
             {/if}
           </span>
           <span class="c-project" title={project}>
-            {#if project}<Icon name="folder" size={12} /><span class="ellipsis">{project}</span>{:else}<span class="faint">—</span>{/if}
+            {#if project}<Icon name="folder" size={12} /><span class="ellipsis">{project}</span>{/if}
           </span>
           <span class="c-time">
             {#if entry}
@@ -116,11 +100,7 @@
       {/each}
     </div>
   {:else}
-    <div class="empty">
-      <div class="empty-icon"><Icon name="play" size={20} /></div>
-      <p>Nothing is running.</p>
-      <p class="muted">Start a task's timer (<kbd>s</kbd>) or hand it to an agent (<kbd>A</kbd>) and it shows up here.</p>
-    </div>
+    <p class="empty muted">Nothing is running. Start a task's timer (<kbd>s</kbd>) or hand it to an agent (<kbd>A</kbd>).</p>
   {/if}
 </section>
 
@@ -128,98 +108,39 @@
   .desc.needs-you {
     color: var(--medium);
   }
-  /* Laid out like the task list: same header, rows and spacing. It fills
-     what Home's stats cards leave and scrolls. */
   .running {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
     container-type: inline-size;
-    padding: 4px 10px 0;
   }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    color: var(--text);
-    font-size: 12px;
+  h2 {
+    margin: 0 0 8px;
+    font-size: 13px;
     font-weight: 600;
+    color: var(--text);
   }
   .empty {
-    display: grid;
-    place-items: center;
-    gap: 6px;
-    margin: 28px auto;
-    max-width: 360px;
-    text-align: center;
-  }
-  .empty p {
     margin: 0;
-  }
-  .empty .muted {
+    padding: 16px 14px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius);
     font-size: 12.5px;
   }
-  .empty-icon {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
-    color: var(--accent);
-    background: var(--accent-soft);
-    margin-bottom: 6px;
-  }
-  .pulse {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--accent);
-    animation: blink 1.6s ease-in-out infinite;
-  }
-  .count {
-    padding: 0 6px;
-    border-radius: var(--radius-sm);
-    background: var(--accent-soft);
-    color: var(--accent);
-    letter-spacing: 0;
-  }
   .table {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    margin: 6px 0 14px;
-    border: 1px solid var(--border-strong);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--raised);
   }
   /* Every row shares one column template so the cells line up. */
   .row {
     display: grid;
-    grid-template-columns: 18px minmax(0, 1fr) minmax(0, 150px) 74px minmax(0, 130px) 96px;
+    grid-template-columns: 20px minmax(0, 1fr) minmax(0, 150px) 64px minmax(0, 120px) 80px;
     align-items: center;
-    column-gap: 10px;
+    column-gap: 12px;
     width: 100%;
-    padding: 0 12px 0 10px;
-  }
-  .header {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    height: 26px;
-    background: var(--panel-head);
-    border-bottom: 1px solid var(--border);
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text);
-  }
-  .header > span {
-    font-size: 12px;
-    color: var(--text);
+    padding: 0 14px 0 12px;
   }
   .task {
-    min-height: 30px;
-    scroll-margin-top: 36px;
-    padding-top: 3px;
-    padding-bottom: 3px;
+    min-height: 40px;
     border: 0;
     border-bottom: 1px solid var(--border);
     background: transparent;
@@ -228,18 +149,23 @@
     font: inherit;
     cursor: pointer;
   }
+  .task:last-child {
+    border-bottom: 0;
+  }
   .task:hover {
     background: var(--hover);
   }
   .task.selected {
     background: var(--selected);
-    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .task:focus-visible {
+    outline-offset: -2px;
   }
   .state {
     display: grid;
     place-items: center;
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     color: var(--accent);
     background: var(--accent-soft);
@@ -295,10 +221,6 @@
   .c-time {
     text-align: right;
   }
-  .faint {
-    color: var(--faint);
-    font-size: 12px;
-  }
   .timer {
     font-size: 12.5px;
     color: var(--muted);
@@ -348,7 +270,7 @@
   /* Narrow columns drop the least important cells first. */
   @container (max-width: 760px) {
     .row {
-      grid-template-columns: 18px minmax(0, 1fr) minmax(0, 140px) minmax(0, 120px) 96px;
+      grid-template-columns: 20px minmax(0, 1fr) minmax(0, 140px) minmax(0, 120px) 96px;
     }
     .c-subs {
       display: none;
@@ -356,7 +278,7 @@
   }
   @container (max-width: 560px) {
     .row {
-      grid-template-columns: 18px minmax(0, 1fr) minmax(0, 110px) 84px;
+      grid-template-columns: 20px minmax(0, 1fr) minmax(0, 110px) 84px;
     }
     .c-agent {
       display: none;
@@ -364,20 +286,10 @@
   }
   @container (max-width: 400px) {
     .row {
-      grid-template-columns: 18px minmax(0, 1fr) 84px;
+      grid-template-columns: 20px minmax(0, 1fr) 84px;
     }
     .c-project {
       display: none;
-    }
-  }
-  @keyframes blink {
-    50% {
-      opacity: 0.3;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .pulse {
-      animation: none;
     }
   }
 </style>

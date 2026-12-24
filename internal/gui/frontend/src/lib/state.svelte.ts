@@ -226,7 +226,8 @@ export function isAgents(): boolean {
 
 /** Home shows the stats cards and the running tasks instead of a project. */
 export function isHome(): boolean {
-  return !app.detailTaskId && !app.agentsOpen && !app.kanbanOpen && !app.query.tag && !app.query.projectId
+  // Searching from Home lists the matches from every project.
+  return !app.detailTaskId && !app.agentsOpen && !app.kanbanOpen && !app.query.tag && !app.query.projectId && !app.query.search
 }
 
 export function openTaskDetail(task: Task) {
@@ -285,6 +286,7 @@ export function goHome() {
   app.kanbanOpen = false
   app.query.projectId = 0
   app.query.tag = ''
+  app.query.search = ''
   reload()
 }
 
@@ -295,6 +297,16 @@ export function openKanban(projectId?: number) {
   app.kanbanOpen = true
   if (projectId !== undefined) app.kanbanProjectId = projectId
   reload()
+}
+
+/** Opens the board on every project with only this due date or done window, as Home's numbers do. */
+export function openKanbanFiltered(filter: { due?: KanbanDueFilter; done?: KanbanDoneWindow; col?: number }) {
+  app.kanbanPriority = -1
+  app.kanbanTag = ''
+  app.kanbanDue = filter.due ?? 'all'
+  app.kanbanDoneWindow = filter.done ?? 'all'
+  app.kanbanCol = filter.col ?? 0
+  openKanban(0)
 }
 
 export function closeKanban() {

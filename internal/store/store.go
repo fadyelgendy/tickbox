@@ -192,9 +192,9 @@ func taskQuery(filter TaskFilter) (string, []any) {
 	}
 	switch filter.View {
 	case ViewToday:
-		where = append(where, `(t.status <> 'done' AND t.due_at IS NOT NULL AND date(t.due_at) <= date('now'))`)
+		where = append(where, `(t.status <> 'done' AND t.due_at IS NOT NULL AND date(t.due_at,'localtime') <= date('now','localtime'))`)
 	case ViewUpcoming:
-		where = append(where, `(t.status <> 'done' AND t.due_at IS NOT NULL AND date(t.due_at) > date('now'))`)
+		where = append(where, `(t.status <> 'done' AND t.due_at IS NOT NULL AND date(t.due_at,'localtime') > date('now','localtime'))`)
 	case ViewDone:
 		where = append(where, `t.status = 'done'`)
 	default:
@@ -753,7 +753,7 @@ func tagNames(tags []model.Tag) []string {
 
 func Counters(ctx context.Context, s *Store) (Stats, error) {
 	var st Stats
-	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(status <> 'done'),0), COALESCE(SUM(status='done'),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at)<date('now')),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at)=date('now')),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at)>date('now')),0), COALESCE(SUM(status = 'done' AND completed_at IS NOT NULL AND date(completed_at,'localtime')=date('now','localtime')),0) FROM tasks`).Scan(&st.Total, &st.Open, &st.Done, &st.Overdue, &st.DueToday, &st.Upcoming, &st.DoneToday)
+	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(status <> 'done'),0), COALESCE(SUM(status='done'),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at,'localtime')<date('now','localtime')),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at,'localtime')=date('now','localtime')),0), COALESCE(SUM(status <> 'done' AND due_at IS NOT NULL AND date(due_at,'localtime')>date('now','localtime')),0), COALESCE(SUM(status = 'done' AND completed_at IS NOT NULL AND date(completed_at,'localtime')=date('now','localtime')),0) FROM tasks`).Scan(&st.Total, &st.Open, &st.Done, &st.Overdue, &st.DueToday, &st.Upcoming, &st.DoneToday)
 	return st, err
 }
 

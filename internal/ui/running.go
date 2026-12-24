@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -454,11 +455,17 @@ func runningAgentName(task model.Task) string {
 	return ""
 }
 
+var (
+	noteMarkers  = regexp.MustCompile(`^([#>]+|[-*+])\s+`)
+	noteEmphasis = strings.NewReplacer("**", "", "__", "", "`", "")
+)
+
 // shortDescription is the first non-empty line of a task's notes, with
-// markdown list and heading markers dropped.
+// markdown markers dropped.
 func shortDescription(notes string) string {
 	for _, line := range strings.Split(notes, "\n") {
-		line = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "#-*> "))
+		line = strings.TrimSpace(noteMarkers.ReplaceAllString(strings.TrimSpace(line), ""))
+		line = noteEmphasis.Replace(line)
 		if line != "" {
 			return strings.Join(strings.Fields(line), " ")
 		}

@@ -223,24 +223,6 @@
       <span>{backLabel}</span>
       <kbd>esc</kbd>
     </button>
-
-    {#if task}
-      <div class="bar-meta">
-        {#if run}
-          <span class="live-pill mono" title="Timer running">
-            <span class="pulse"></span>
-            {stopwatch((app.now - new Date(run.started_at).getTime()) / 1000)}
-          </span>
-        {/if}
-        {#if task.project_name}
-          <button class="project-link" onclick={openInProject} title="Open in {task.project_name}">
-            <Icon name="folder" size={13} />
-            <span>{task.project_name}</span>
-            <Icon name="chevron-right" size={13} />
-          </button>
-        {/if}
-      </div>
-    {/if}
   </div>
 
   {#if task}
@@ -300,14 +282,18 @@
             <dd>
               <button class="inline-link" onclick={openInProject}>{task.project_name}</button>
             </dd>
-            <dt>Tags</dt>
+            {#if task.tags?.length}
+              <dt>Tags</dt>
             <dd class="tags">
-              {#each task.tags ?? [] as tag}<span class="tag" style:--tag={tag.color}>#{tag.name}</span>{:else}<span class="muted">None</span>{/each}
+              {#each task.tags ?? [] as tag}<span class="tag" style:--tag={tag.color}>#{tag.name}</span>{/each}
             </dd>
-            <dt>Skills</dt>
+            {/if}
+            {#if task.skills?.length}
+              <dt>Skills</dt>
             <dd class="tags">
-              {#each task.skills ?? [] as skill}<span class="skill-chip">{skill}</span>{:else}<span class="muted">None</span>{/each}
+              {#each task.skills ?? [] as skill}<span class="skill-chip">{skill}</span>{/each}
             </dd>
+            {/if}
             <dt>Created</dt>
             <dd class="muted">{createdLabel(task.created_at)}</dd>
             <dt>Time</dt>
@@ -327,7 +313,6 @@
           <section class="block">
             <div class="section-title">
               <span class="label">Notes</span>
-              <span class="muted small">Markdown</span>
             </div>
             {#if task.notes?.trim()}
               <div class="notes"><MarkdownView content={task.notes} /></div>
@@ -427,7 +412,7 @@
                 {#if active}
                   <span class="status-badge live">
                     <span class="pulse"></span>
-                    LIVE · {agentStatusText(agentRun!.status)}
+                    {agentStatusText(agentRun!.status)}
                   </span>
                 {:else if queued}
                   <span class="status-badge queued">Queued</span>
@@ -589,8 +574,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    height: 38px;
-    padding: 0 16px;
+    height: 44px;
+    padding: 0 16px 0 12px;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
   }
@@ -614,48 +599,6 @@
     border-color: var(--border);
     color: var(--bright);
   }
-  .bar-meta {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-  .live-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 24px;
-    padding: 0 9px;
-    border-radius: var(--radius-sm);
-    background: color-mix(in srgb, var(--low) 15%, transparent);
-    color: var(--low);
-    font-size: 12px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-  .live-pill .pulse {
-    background: var(--low);
-  }
-  .project-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 8px 0 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg);
-    color: var(--muted);
-    font: inherit;
-    font-size: 12.5px;
-    cursor: pointer;
-  }
-  .project-link:hover {
-    border-color: var(--border-strong);
-    color: var(--bright);
-    background: var(--hover);
-  }
-
   /* ---- two-column body ---- */
   .columns {
     flex: 1;
@@ -677,7 +620,7 @@
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 14px 16px 28px;
+    padding: 18px 20px 28px;
   }
 
   /* ---- left column: task details ---- */
@@ -688,8 +631,9 @@
   }
   h1 {
     margin: 0;
-    font-size: 16px;
+    font-size: 18px;
     line-height: 1.32;
+    letter-spacing: -0.01em;
     font-weight: 650;
     color: var(--bright);
     user-select: text;
@@ -707,7 +651,7 @@
     height: 21px;
     margin-top: 3px;
     padding: 0;
-    border-radius: var(--radius-sm);
+    border-radius: 5px;
     border: 1.5px solid var(--border-strong);
     background: transparent;
     color: var(--on-accent);
@@ -745,24 +689,20 @@
   }
   .props {
     display: grid;
-    grid-template-columns: 78px 1fr;
-    margin: 0 0 18px;
-    border: 1px solid var(--border);
-    border-bottom: 0;
-    background: var(--bg);
+    grid-template-columns: 84px minmax(0, 1fr);
+    row-gap: 2px;
+    margin: 0;
   }
   dt,
   dd {
+    display: flex;
+    align-items: center;
     min-width: 0;
-    min-height: 26px;
+    gap: 5px;
+    min-height: 28px;
     margin: 0;
-    padding: 4px 8px;
-    border-bottom: 1px solid var(--border);
-    font-size: 12.5px;
   }
   dt {
-    border-right: 1px solid var(--border);
-    background: var(--surface);
     color: var(--muted);
   }
   .inline-link {
@@ -782,6 +722,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 5px;
+    padding: 4px 0;
   }
   .status.todo {
     color: var(--text);
@@ -807,7 +748,8 @@
     font-size: 11.5px;
     font-weight: 700;
     cursor: pointer;
-    opacity: 0.55;
+    border-color: transparent;
+    opacity: 0.6;
   }
   .prio-pick button:hover {
     opacity: 1;
@@ -825,16 +767,16 @@
     font-weight: 600;
   }
   .block {
-    margin-top: 20px;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
   }
   .section-title {
     display: flex;
     align-items: center;
     justify-content: space-between;
     min-height: 24px;
-    margin-bottom: 8px;
-    padding: 0 8px;
-    background: var(--panel-head);
+    margin-bottom: 6px;
   }
   .section-title .label {
     margin: 0;
@@ -847,10 +789,6 @@
   }
   .notes {
     margin: 0;
-    padding: 12px 14px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--bg);
     user-select: text;
   }
   .progress {
@@ -1050,7 +988,6 @@
     gap: 12px;
     padding: 14px 20px;
     border-bottom: 1px solid var(--border);
-    background: color-mix(in srgb, var(--surface) 55%, var(--bg));
   }
   .agent-identity {
     display: flex;
