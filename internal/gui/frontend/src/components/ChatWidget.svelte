@@ -78,15 +78,15 @@
   .assistant {
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     position: fixed;
-    top: 62px;
+    top: 38px;
     right: 14px;
     z-index: 40; /* over every screen, under dialogs (50) and toasts */
     display: flex;
     flex-direction: column;
     width: min(440px, calc(100vw - 28px));
-    height: min(640px, calc(100vh - 76px));
+    height: min(640px, calc(100vh - 68px));
     border: 1px solid var(--border);
-    border-radius: 14px;
+    border-radius: var(--radius);
     background: var(--raised);
     box-shadow: var(--shadow);
     overflow: hidden;

@@ -66,9 +66,9 @@
     position: fixed;
     z-index: 60;
     min-width: 190px;
-    padding: 5px;
+    padding: 3px;
     border: 1px solid var(--border-strong);
-    border-radius: 9px;
+    border-radius: var(--radius);
     background: var(--raised);
     box-shadow: var(--shadow);
   }
@@ -77,10 +77,10 @@
     align-items: center;
     gap: 9px;
     width: 100%;
-    height: 32px;
+    height: 26px;
     padding: 0 10px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     background: transparent;
     text-align: left;
     cursor: pointer;

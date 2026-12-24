@@ -34,6 +34,7 @@
     chart: 'M3 3v18h18M18 17V9M13 17V5M8 17v-3',
     'chevron-left': 'M15 18l-6-6 6-6',
     'chevron-right': 'M9 18l6-6-6-6',
+    'chevron-up': 'M18 15l-6-6-6 6',
     'chevron-down': 'M6 9l6 6 6-6',
     'arrow-left': 'M19 12H5M12 19l-7-7 7-7',
     'arrow-right': 'M5 12h14M12 5l7 7-7 7',

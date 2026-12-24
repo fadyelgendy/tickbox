@@ -75,7 +75,7 @@ func Run(db *store.Store, dbPath, version string) error {
 		Height:           820,
 		MinWidth:         760,
 		MinHeight:        520,
-		BackgroundColour: application.NewRGB(0x0B, 0x0B, 0x10),
+		BackgroundColour: application.NewRGB(0x1F, 0x1F, 0x1F),
 		DevToolsEnabled:  os.Getenv("TICKBOX_DEVTOOLS") != "",
 		Linux:            application.LinuxWindow{Icon: icon},
 	})

@@ -609,7 +609,7 @@
   }
   .editor-shell.focused {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
+    box-shadow: 0 0 0 1px var(--accent);
   }
   .toolbar {
     display: flex;
@@ -634,7 +634,7 @@
     height: 26px;
     padding: 0 5px;
     border: 0;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--muted);
     cursor: pointer;
@@ -663,7 +663,7 @@
     display: inline-flex;
     padding: 2px;
     gap: 2px;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border);
     background: var(--bg);
   }
@@ -671,7 +671,7 @@
     height: 22px;
     padding: 0 8px;
     border: 0;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--muted);
     font-size: 11.5px;
@@ -700,7 +700,7 @@
     height: 26px;
     padding: 0 8px;
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--text);
     font-size: 12.5px;
@@ -791,7 +791,7 @@
   }
   .rich-wrap :global(.md-prosemirror code) {
     padding: 1px 5px;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border);
     background: var(--raised);
     font-family: var(--mono);
@@ -801,7 +801,7 @@
   .rich-wrap :global(.md-prosemirror pre) {
     margin: 8px 0;
     padding: 9px 11px;
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border);
     background: var(--surface);
     overflow-x: auto;

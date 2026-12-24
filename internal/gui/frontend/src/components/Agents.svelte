@@ -163,7 +163,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 24px 0 18px;
+    padding: 14px 0;
   }
   .actions {
     display: flex;
@@ -172,7 +172,7 @@
   }
   h1 {
     margin: 0;
-    font-size: 21px;
+    font-size: 16px;
     font-weight: 700;
     color: var(--bright);
     letter-spacing: -0.01em;
@@ -190,17 +190,10 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 18px;
-    border-radius: var(--radius);
-    border: 1px solid var(--border);
-    background: var(--surface);
-    transition: border-color 0.14s ease;
-  }
-  .card:hover {
-    border-color: var(--border-strong);
-  }
-  .card.installed {
-    border-color: color-mix(in srgb, var(--low) 35%, var(--border));
+    padding: 14px;
+    border: 1px solid var(--block-line);
+    background: var(--block);
+    box-shadow: var(--block-shadow);
   }
   .card-top {
     display: flex;
@@ -230,7 +223,7 @@
     place-items: center;
     width: 38px;
     height: 38px;
-    border-radius: 9px;
+    border-radius: var(--radius);
     background: var(--raised);
     border: 1px solid var(--border);
     color: var(--muted);
@@ -261,7 +254,7 @@
     gap: 5px;
     height: 28px;
     padding: 0 10px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     border: 1px solid color-mix(in srgb, var(--low) 40%, var(--border));
     background: color-mix(in srgb, var(--low) 14%, transparent);
     color: var(--low);
@@ -294,8 +287,6 @@
     flex: none;
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(--faint);
   }
   .path,
@@ -331,7 +322,7 @@
     align-items: center;
     height: 20px;
     padding: 0 7px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
     background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);

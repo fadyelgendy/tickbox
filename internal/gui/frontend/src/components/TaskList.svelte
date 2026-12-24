@@ -216,8 +216,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 18px 20px 12px;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 10px 12px;
   }
   .tools {
     display: flex;
@@ -252,7 +253,7 @@
   }
   h1 {
     margin: 0;
-    font-size: 21px;
+    font-size: 16px;
     font-weight: 700;
     color: var(--bright);
     letter-spacing: -0.01em;
@@ -265,7 +266,8 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 0 10px 16px;
+    padding: 0 0 16px;
+    border-top: 1px solid var(--border);
     outline: none;
     container-type: inline-size;
   }
@@ -281,49 +283,40 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    height: 30px;
-    background: var(--bg);
+    height: 26px;
+    background: var(--panel-head);
     border-bottom: 1px solid var(--border);
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--faint);
-    margin-bottom: 6px;
+    color: var(--text);
   }
   .header > span {
-    font-size: 11px;
-    color: var(--faint);
+    font-size: 12px;
+    color: var(--text);
   }
   .task {
-    min-height: 38px;
+    min-height: 30px;
     scroll-margin-top: 36px;
-    padding-top: 4px;
-    padding-bottom: 4px;
-    border-radius: 8px;
-    border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+    padding-top: 3px;
+    padding-bottom: 3px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
     cursor: pointer;
     outline: none;
   }
-  .task + .task {
-    margin-top: 4px;
-  }
   .task:hover {
     background: var(--hover);
-    border-color: var(--border);
   }
   .task.running {
     background: color-mix(in srgb, var(--accent) 9%, transparent);
-    border-color: color-mix(in srgb, var(--accent) 22%, transparent);
   }
   .task.running:hover {
     background: color-mix(in srgb, var(--accent) 14%, transparent);
-    border-color: color-mix(in srgb, var(--accent) 32%, transparent);
   }
   .task.selected,
   .task.running.selected {
     background: var(--selected);
-    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
   .check {
     display: grid;
@@ -331,7 +324,7 @@
     width: 18px;
     height: 18px;
     padding: 0;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     border: 1.5px solid var(--border-strong);
     background: transparent;
     color: var(--on-accent);
@@ -426,7 +419,7 @@
     gap: 4px;
     height: 20px;
     padding: 0 7px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     font-size: 12px;
     color: var(--muted);
     background: var(--surface);
@@ -532,7 +525,7 @@
     place-items: center;
     width: 48px;
     height: 48px;
-    border-radius: 14px;
+    border-radius: var(--radius);
     background: var(--accent-soft);
     color: var(--accent);
   }

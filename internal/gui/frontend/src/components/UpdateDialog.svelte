@@ -82,7 +82,7 @@
     overflow: auto;
     margin: 0;
     padding: 10px 12px;
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     background: var(--raised);
     color: var(--text);
     font: inherit;
@@ -109,7 +109,7 @@
   }
   .error {
     padding: 8px 12px;
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     background: var(--danger-soft);
     color: var(--danger);
   }

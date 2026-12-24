@@ -97,8 +97,6 @@
     padding: 6px 8px;
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
     color: var(--muted);
     text-align: left;
     border-bottom: 1px solid var(--border);

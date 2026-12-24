@@ -488,6 +488,7 @@
         role="region"
         aria-label="{col.title} column, {list.length} tasks"
       >
+        {#if col.index < 2}<span class="wire" aria-hidden="true"></span>{/if}
         <div class="col-head">
           <div class="col-title">
             <span class="status-dot tone-{col.tone}"></span>
@@ -809,7 +810,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 14px 20px 10px;
+    padding: 8px 20px;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
     flex: none;
@@ -847,7 +848,7 @@
   }
   h1 {
     margin: 0;
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 700;
     color: var(--bright);
     letter-spacing: -0.01em;
@@ -866,7 +867,7 @@
     display: inline-flex;
     width: 72px;
     height: 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     overflow: hidden;
     background: var(--border);
   }
@@ -900,7 +901,7 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 8px 12px;
-    padding: 10px 20px;
+    padding: 6px 20px;
     border-bottom: 1px solid var(--border);
     background: var(--bg);
     flex: none;
@@ -976,10 +977,11 @@
   .board {
     display: grid;
     grid-template-columns: repeat(3, minmax(220px, 1fr));
-    gap: 14px;
+    --wire: 36px;
+    gap: var(--wire);
     flex: 1;
     min-height: 0;
-    padding: 16px 20px 18px;
+    padding: 14px 20px 18px;
     overflow-x: auto;
     overflow-y: hidden;
   }
@@ -988,13 +990,14 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    position: relative;
+    border: 1px solid var(--block-line);
     background: var(--surface);
+    box-shadow: var(--block-shadow);
     transition: border-color 0.14s, background 0.14s, box-shadow 0.14s;
   }
   .column.active-col {
-    border-color: var(--border-strong);
+    border-color: var(--accent);
   }
   .column.drop-target {
     border-color: var(--accent);
@@ -1007,8 +1010,9 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 12px 12px 10px 14px;
+    padding: 5px 6px 5px 12px;
     border-bottom: 1px solid var(--border);
+    background: var(--panel-head);
     flex: none;
   }
   .col-title {
@@ -1046,7 +1050,7 @@
     min-width: 22px;
     height: 20px;
     padding: 0 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: var(--raised);
     border: 1px solid var(--border);
     font-size: 11.5px;
@@ -1058,7 +1062,7 @@
     gap: 5px;
     height: 20px;
     padding: 0 7px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: var(--accent-soft);
     color: var(--accent);
     font-size: 11px;
@@ -1073,7 +1077,7 @@
   .window-pills {
     display: inline-flex;
     border: 1px solid var(--border);
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     background: var(--bg);
     padding: 1px;
   }
@@ -1083,7 +1087,7 @@
     color: var(--muted);
     font-size: 11px;
     padding: 2px 6px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     cursor: pointer;
   }
   .window-pills button:hover {
@@ -1107,7 +1111,7 @@
     margin: 10px 10px 0;
     padding: 7px 10px;
     border: 1px dashed var(--accent);
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     background: var(--accent-soft);
     color: var(--accent);
     font-size: 12px;
@@ -1132,16 +1136,15 @@
     flex-direction: column;
     gap: 7px;
     padding: 10px 11px;
-    border: 1px solid var(--border);
-    border-left: 3px solid transparent;
-    border-radius: 9px;
-    background: var(--raised);
+    border: 1px solid var(--block-line);
+    border-left-width: 4px;
+    background: var(--block);
+    box-shadow: var(--block-shadow);
     cursor: grab;
     transition: background 0.12s, border-color 0.12s, transform 0.1s, opacity 0.12s;
   }
   .kanban-card:hover {
     background: var(--hover);
-    border-color: var(--border-strong);
   }
   .kanban-card.pri-high {
     border-left-color: var(--danger);
@@ -1153,11 +1156,12 @@
     border-left-color: var(--low);
   }
   .kanban-card.live {
-    border-color: color-mix(in srgb, var(--border) 45%, var(--accent) 55%);
+    outline: 2px solid color-mix(in srgb, var(--low) 60%, transparent);
+    outline-offset: 1px;
   }
   .kanban-card.selected {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-soft);
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
   .kanban-card.done {
     opacity: 0.82;
@@ -1189,7 +1193,7 @@
     align-items: center;
     gap: 4px;
     padding: 1px 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     font-size: 11px;
     font-weight: 600;
   }
@@ -1211,7 +1215,7 @@
     gap: 4px;
     max-width: 140px;
     padding: 1px 6px;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: var(--surface);
     border: 1px solid var(--border);
     color: var(--muted);
@@ -1242,7 +1246,7 @@
     width: 22px;
     height: 22px;
     border: 0;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--muted);
     cursor: pointer;
@@ -1289,13 +1293,13 @@
   .sub-track {
     flex: 1;
     height: 4px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: var(--border);
     overflow: hidden;
   }
   .sub-fill {
     height: 100%;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: var(--low);
     transition: width 0.2s ease;
   }
@@ -1321,7 +1325,7 @@
     align-items: center;
     gap: 4px;
     padding: 1px 6px;
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: var(--surface);
     color: var(--muted);
     font-size: 11.5px;
@@ -1374,7 +1378,7 @@
     padding: 26px 14px;
     text-align: center;
     border: 1px dashed var(--border);
-    border-radius: 9px;
+    border-radius: var(--radius);
   }
   .empty-title {
     margin: 0 0 4px;
@@ -1402,7 +1406,7 @@
     width: 100%;
     height: 32px;
     border: 1px dashed var(--border);
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--muted);
     font-size: 12.5px;
@@ -1443,7 +1447,7 @@
     padding: 10px 12px;
     border: 1px solid var(--accent);
     border-left: 3px solid var(--accent);
-    border-radius: 9px;
+    border-radius: var(--radius);
     background: var(--raised);
     box-shadow: var(--shadow);
     transform: rotate(1.2deg);

@@ -589,7 +589,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    height: 44px;
+    height: 38px;
     padding: 0 16px;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
@@ -626,7 +626,7 @@
     gap: 6px;
     height: 24px;
     padding: 0 9px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--low) 15%, transparent);
     color: var(--low);
     font-size: 12px;
@@ -677,7 +677,7 @@
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 22px 24px 32px;
+    padding: 14px 16px 28px;
   }
 
   /* ---- left column: task details ---- */
@@ -688,7 +688,7 @@
   }
   h1 {
     margin: 0;
-    font-size: 20px;
+    font-size: 16px;
     line-height: 1.32;
     font-weight: 650;
     color: var(--bright);
@@ -707,7 +707,7 @@
     height: 21px;
     margin-top: 3px;
     padding: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     border: 1.5px solid var(--border-strong);
     background: transparent;
     color: var(--on-accent);
@@ -725,7 +725,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
-    margin: 14px 0 18px 33px;
+    margin: 12px 0 14px;
   }
   .delete-btn {
     margin-left: auto;
@@ -746,21 +746,24 @@
   .props {
     display: grid;
     grid-template-columns: 78px 1fr;
-    gap: 9px 10px;
-    margin: 0 0 20px;
-    padding: 14px 16px;
+    margin: 0 0 18px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-bottom: 0;
     background: var(--bg);
   }
-  dt {
-    color: var(--muted);
-    font-size: 13px;
-  }
+  dt,
   dd {
-    margin: 0;
     min-width: 0;
-    font-size: 13px;
+    min-height: 26px;
+    margin: 0;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12.5px;
+  }
+  dt {
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
   }
   .inline-link {
     padding: 0;
@@ -799,7 +802,7 @@
     height: 22px;
     padding: 0;
     border: 1px solid var(--border);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: transparent;
     font-size: 11.5px;
     font-weight: 700;
@@ -826,9 +829,12 @@
   }
   .section-title {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
-    margin-bottom: 6px;
+    min-height: 24px;
+    margin-bottom: 8px;
+    padding: 0 8px;
+    background: var(--panel-head);
   }
   .section-title .label {
     margin: 0;
@@ -850,7 +856,7 @@
   .progress {
     height: 4px;
     margin-bottom: 10px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--border);
     overflow: hidden;
   }
@@ -919,7 +925,7 @@
     gap: 10px;
     padding: 5px 8px 5px 5px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     background: var(--bg);
     color: var(--text);
     text-align: left;
@@ -933,7 +939,7 @@
     flex: none;
     width: 34px;
     height: 34px;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     object-fit: cover;
     background: var(--surface);
   }
@@ -1011,7 +1017,7 @@
     min-width: 18px;
     height: 17px;
     padding: 0 5px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: var(--hover);
     color: var(--muted);
     font-size: 10.5px;
@@ -1058,7 +1064,7 @@
     place-items: center;
     width: 34px;
     height: 34px;
-    border-radius: 9px;
+    border-radius: var(--radius);
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--muted);
@@ -1103,7 +1109,7 @@
     gap: 5px;
     height: 21px;
     padding: 0 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     border: 1px solid var(--border);
     background: var(--surface);
     color: var(--muted);
@@ -1235,7 +1241,7 @@
     height: 30px;
     padding: 0 12px;
     border: 1px solid var(--accent);
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: var(--raised);
     color: var(--accent);
     box-shadow: var(--shadow);
@@ -1361,7 +1367,7 @@
   .skill-chip {
     display: inline-block;
     padding: 1px 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: var(--accent-soft);
     color: var(--accent);
     font-size: 12px;

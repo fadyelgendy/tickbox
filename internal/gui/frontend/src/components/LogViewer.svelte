@@ -52,7 +52,7 @@
     padding: 14px 16px;
     overflow: auto;
     border: 1px solid var(--border);
-    border-radius: 9px;
+    border-radius: var(--radius);
     background: var(--bg);
     font: 12.5px/1.55 var(--mono);
     white-space: pre-wrap;

@@ -64,6 +64,7 @@
 </script>
 
 <aside class="sidebar">
+  <div class="panel-head">Project Browser</div>
   <ul class="home">
     <li>
       <div
@@ -210,12 +211,6 @@
   {/if}
 
   <div class="spacer" aria-hidden="true"></div>
-  {#if app.snap}
-    <hr class="sep foot-sep" />
-    <div class="foot muted">
-      {app.snap.stats.total} tasks · {app.snap.stats.overdue} overdue · {app.snap.stats.done} done
-    </div>
-  {/if}
 </aside>
 
 {#if menu}
@@ -228,15 +223,18 @@
     flex-direction: column;
     min-height: 0;
     overflow-y: auto;
-    padding: 12px 8px 0;
     background: var(--surface);
+  }
+  .home {
+    padding-top: 5px;
   }
   .section-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 30px;
-    padding: 0 6px 0 10px;
+    flex: none;
+    height: 26px;
+    padding: 0 4px 0 12px;
   }
   .section-head .label {
     margin: 0;
@@ -273,14 +271,11 @@
     align-self: stretch;
     border: 0;
     border-top: 1px solid var(--border);
-    margin: 12px 6px 10px;
+    margin: 6px 0;
   }
   .spacer {
     flex: 1;
     min-height: 12px;
-  }
-  .foot-sep {
-    margin: 0 6px;
   }
   .n.running {
     color: var(--accent);
@@ -295,15 +290,18 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 9px;
-    height: 34px;
-    padding: 0 4px 0 10px;
-    border-radius: 7px;
+    gap: 7px;
+    height: 25px;
+    padding: 0 4px 0 12px;
     cursor: pointer;
     color: var(--text);
+    font-size: 12.5px;
   }
   .row:hover {
     background: var(--hover);
+  }
+  .row:focus-visible {
+    outline-offset: -2px;
   }
   .row.on {
     background: var(--selected);
@@ -341,8 +339,8 @@
   .more {
     position: absolute;
     right: 4px;
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     opacity: 0;
     background: inherit;
   }
@@ -358,10 +356,5 @@
     margin: 4px 10px;
     font-size: 12.5px;
     color: var(--faint);
-  }
-  .foot {
-    line-height: 1.6;
-    padding: 12px 10px 14px;
-    font-size: 12px;
   }
 </style>

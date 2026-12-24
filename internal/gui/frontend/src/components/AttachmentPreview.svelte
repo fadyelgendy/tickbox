@@ -114,7 +114,7 @@
     min-height: 240px;
     max-height: min(64vh, 680px);
     border: 1px solid var(--border);
-    border-radius: 9px;
+    border-radius: var(--radius);
     background: var(--bg);
     overflow: hidden;
   }

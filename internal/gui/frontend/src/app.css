@@ -1,52 +1,74 @@
-/* tickbox's palettes, the same as the terminal app's built-in themes. */
+/* The desktop app's look follows MATLAB Simulink: a navy tab strip over a grey
+   toolstrip, docked panels around a white canvas, and square, outlined blocks
+   joined by signal lines. The dark palette is the same design at night. */
 :root {
-  --bg: #0b0b10;
-  --surface: #13131a;
-  --raised: #1b1b25;
-  --selected: #2a2b3d;
-  --hover: #20212e;
-  --border: #2c2e42;
-  --border-strong: #3b3d57;
-  --accent: #b392f0;
-  --accent-soft: rgba(179, 146, 240, 0.16);
-  --on-accent: #12101a;
-  --text: #d4d6e4;
+  --bg: #1f1f1f;
+  --surface: #2b2b2b;
+  --raised: #343434;
+  --selected: #1f4a66;
+  --hover: #3b4247;
+  --border: #474747;
+  --border-strong: #6e6e6e;
+  --accent: #5ab4f0;
+  --accent-soft: rgba(90, 180, 240, 0.18);
+  --on-accent: #0c1b27;
+  --text: #dcdcdc;
   --bright: #ffffff;
-  --muted: #8a8fa8;
-  --faint: #5c607a;
-  --danger: #f38ba8;
-  --danger-soft: rgba(243, 139, 168, 0.14);
-  --medium: #f5c26b;
-  --low: #7dd3c0;
-  --info: #8ab4f8;
-  --shadow: 0 18px 50px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
-  --radius: 10px;
-  --radius-sm: 6px;
+  --muted: #a9a9a9;
+  --faint: #8c8c8c;
+  --danger: #ff8080;
+  --danger-soft: rgba(255, 128, 128, 0.15);
+  --medium: #edb120;
+  --low: #93cf52;
+  --info: #56cfd6;
+  --shadow: 0 6px 20px rgba(0, 0, 0, 0.5), 0 1px 4px rgba(0, 0, 0, 0.4);
+  --radius: 3px;
+  --radius-sm: 2px;
   --mono: ui-monospace, 'JetBrains Mono', 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Tab strip, panel title bars, blocks and signal lines. */
+  --strip: #10344d;
+  --strip-hover: #1c4a69;
+  --strip-text: #e6eff5;
+  --panel-head: #383838;
+  --block: #2a2a2a;
+  --block-line: #bdbdbd;
+  --block-shadow: 2px 2px 3px rgba(0, 0, 0, 0.45);
+  --scope: #111111;
+  --scope-grid: #3a3a3a;
+  --scope-text: #b4b4b4;
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-  --bg: #fafafc;
-  --surface: #f2f2f7;
+  --bg: #ffffff;
+  --surface: #f3f3f3;
   --raised: #ffffff;
-  --selected: #e4e2f3;
-  --hover: #ebebf2;
-  --border: #dcdde6;
-  --border-strong: #c3c5d4;
-  --accent: #7c4ddb;
-  --accent-soft: rgba(124, 77, 219, 0.12);
+  --selected: #cce4f7;
+  --hover: #e3eff8;
+  --border: #cfcfcf;
+  --border-strong: #939393;
+  --accent: #0068b0;
+  --accent-soft: rgba(0, 104, 176, 0.12);
   --on-accent: #ffffff;
-  --text: #2e3040;
+  --text: #262626;
   --bright: #000000;
-  --muted: #6b6f85;
-  --faint: #9a9db0;
-  --danger: #c8304f;
-  --danger-soft: rgba(200, 48, 79, 0.1);
-  --medium: #a86a12;
-  --low: #14806a;
-  --info: #2f66d0;
-  --shadow: 0 18px 50px rgba(30, 30, 60, 0.18), 0 2px 8px rgba(30, 30, 60, 0.1);
+  --muted: #595959;
+  --faint: #707070;
+  --danger: #a2142f;
+  --danger-soft: rgba(162, 20, 47, 0.1);
+  --medium: #945800;
+  --low: #3d7a12;
+  --info: #00717a;
+  --shadow: 0 6px 20px rgba(0, 0, 0, 0.22), 0 1px 4px rgba(0, 0, 0, 0.14);
+
+  --strip: #004b78;
+  --strip-hover: #1a6594;
+  --strip-text: #ffffff;
+  --panel-head: #e4e4e4;
+  --block: #ffffff;
+  --block-line: #2b2b2b;
+  --block-shadow: 2px 2px 3px rgba(0, 0, 0, 0.25);
   color-scheme: light;
 }
 
@@ -64,7 +86,7 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', 'Inter', Roboto, 'Noto Sans', sans-serif;
+  font: 13px/1.4 Arial, 'Liberation Sans', 'Helvetica Neue', Helvetica, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
@@ -98,13 +120,13 @@ textarea {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 10px;
-  border: 3px solid transparent;
+  background: var(--border-strong);
+  border-radius: 0;
+  border: 2px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: var(--border-strong);
+  background-color: var(--muted);
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -116,10 +138,10 @@ textarea {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
+  height: 28px;
   padding: 0 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   background: var(--raised);
   color: var(--text);
   cursor: pointer;
@@ -157,9 +179,9 @@ textarea {
   background: var(--hover);
 }
 .btn.small {
-  height: 26px;
+  height: 24px;
   padding: 0 8px;
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .icon-btn {
   display: inline-grid;
@@ -179,10 +201,10 @@ textarea {
 
 .input {
   width: 100%;
-  height: 36px;
-  padding: 0 11px;
+  height: 30px;
+  padding: 0 9px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   background: var(--bg);
   outline: none;
   transition: border-color 0.12s, box-shadow 0.12s;
@@ -196,7 +218,7 @@ textarea.input {
 }
 .input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 select.input {
   appearance: none;
@@ -216,10 +238,8 @@ select.input {
 .label {
   display: block;
   margin-bottom: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -227,7 +247,7 @@ kbd {
   display: inline-block;
   min-width: 18px;
   padding: 0 5px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   border-bottom-width: 2px;
   background: var(--surface);
@@ -241,7 +261,7 @@ kbd {
   align-items: center;
   height: 20px;
   padding: 0 7px;
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
@@ -277,17 +297,17 @@ kbd {
 
 .segmented {
   display: inline-flex;
-  padding: 3px;
-  gap: 2px;
-  border-radius: 8px;
+  padding: 2px;
+  gap: 1px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   border: 1px solid var(--border);
 }
 .segmented button {
-  height: 28px;
-  padding: 0 12px;
+  height: 24px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   cursor: pointer;
@@ -299,7 +319,7 @@ kbd {
 .segmented button.on {
   background: var(--raised);
   color: var(--bright);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
 /* Tag colours are stored for dark backgrounds; darken them on light ones. */
@@ -318,7 +338,7 @@ kbd {
   align-items: flex-start;
   padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--medium) 45%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--medium) 12%, transparent);
   color: var(--text);
   font-size: 12.5px;
@@ -337,7 +357,7 @@ kbd {
   align-items: flex-start;
   padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--info) 45%, transparent);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--info) 11%, transparent);
   color: var(--text);
   font-size: 12.5px;
@@ -347,4 +367,42 @@ kbd {
   flex: none;
   margin-top: 1px;
   color: var(--info);
+}
+
+/* ---- docked panels and blocks -------------------------------------------- */
+
+/* Title bar of a docked panel (Project Browser, Property Inspector). */
+.panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-head);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* A signal line with its arrowhead, drawn from the right edge of the block it
+   sits in to the next one; --wire is the distance between them. */
+.wire {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: var(--wire);
+  height: 1px;
+  background: var(--block-line);
+  pointer-events: none;
+}
+.wire::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: 0;
+  border-left: 7px solid var(--block-line);
+  border-top: 4.5px solid transparent;
+  border-bottom: 4.5px solid transparent;
 }

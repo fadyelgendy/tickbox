@@ -11,10 +11,15 @@
   const tasks = $derived(app.snap?.active ?? [])
   let tableEl: HTMLDivElement | undefined = $state()
 
-  // Keep the selected row in view when it moves by keyboard.
+  // Keep the selected row in view when it moves by keyboard. The row selected
+  // when Home opens is left alone, so Home starts at the top.
+  let shownId = 0
   $effect(() => {
     const id = app.selectedId
-    tableEl?.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' })
+    if (shownId && id !== shownId) {
+      tableEl?.querySelector(`[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' })
+    }
+    shownId = id
   })
 
   // shortDescription is the first line of the notes, without markdown
@@ -137,18 +142,15 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    margin: 0 0 0 10px;
-    color: var(--muted);
-    font-size: 11.5px;
+    color: var(--text);
+    font-size: 12px;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
   }
   .empty {
     display: grid;
     place-items: center;
     gap: 6px;
-    margin: 48px auto;
+    margin: 28px auto;
     max-width: 360px;
     text-align: center;
   }
@@ -177,7 +179,7 @@
   }
   .count {
     padding: 0 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: var(--accent-soft);
     color: var(--accent);
     letter-spacing: 0;
@@ -186,8 +188,8 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    margin-top: 6px;
-    padding-bottom: 16px;
+    margin: 6px 0 14px;
+    border: 1px solid var(--border-strong);
   }
   /* Every row shares one column template so the cells line up. */
   .row {
@@ -202,43 +204,36 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    height: 30px;
-    background: var(--bg);
+    height: 26px;
+    background: var(--panel-head);
     border-bottom: 1px solid var(--border);
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--faint);
-    margin-bottom: 6px;
+    color: var(--text);
   }
   .header > span {
-    font-size: 11px;
-    color: var(--faint);
+    font-size: 12px;
+    color: var(--text);
   }
   .task {
-    min-height: 38px;
+    min-height: 30px;
     scroll-margin-top: 36px;
-    padding-top: 4px;
-    padding-bottom: 4px;
-    border-radius: 8px;
-    border: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+    padding-top: 3px;
+    padding-bottom: 3px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
     background: transparent;
     color: var(--text);
     text-align: left;
     font: inherit;
     cursor: pointer;
   }
-  .task + .task {
-    margin-top: 4px;
-  }
   .task:hover {
     background: var(--hover);
-    border-color: var(--border);
   }
   .task.selected {
     background: var(--selected);
-    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
   .state {
     display: grid;
@@ -320,7 +315,7 @@
     max-width: 100%;
     height: 20px;
     padding: 0 7px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     font-size: 12px;
     color: var(--muted);
     background: var(--surface);
